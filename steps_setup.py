@@ -23,26 +23,61 @@ def make_dirs(p) -> None:
 
 
 # ---------- check ----------
+def sandbox_invocations() -> list[list[str]]:
+    """Possible ways to run a command in the Codex sandbox, depending on the Codex version: each sub-command
+    listed by `codex sandbox --help` (and none), with each known way of asking for workspace-write."""
+    r = subprocess.run(["codex", "sandbox", "--help"], capture_output=True, text=True)
+    subs, in_cmds = [], False
+    for line in (r.stdout + r.stderr).splitlines():
+        if line.strip().lower().startswith("commands:"):
+            in_cmds = True
+            continue
+        if in_cmds:
+            if not line.startswith("  ") or not line.strip():
+                in_cmds = False
+                continue
+            name = line.split()[0]
+            if name != "help":
+                subs.append(name)
+    linux_first = sorted(subs, key=lambda s: 0 if s in ("linux", "landlock") else 1 if s not in ("macos", "seatbelt", "windows") else 2)
+    flags = [["--full-auto"], ["-s", "workspace-write"], ["--sandbox", "workspace-write"], ["--sandbox-mode", "workspace-write"]]
+    out = [["codex", "sandbox", sub, *f] for sub in linux_first for f in flags]
+    out += [["codex", "sandbox", *f] for f in flags] + [["codex", "debug", "landlock", "--full-auto"]]
+    return out
+
+
 def sandbox_test(p) -> tuple[bool | None, str]:
     """Runs a command inside the Codex sandbox (no model call): writing to the workspace must work,
     writing to the harness must be refused."""
     probe_in, probe_out = p.work / ".sandbox_test", p.harness / ".sandbox_test"
-    for f in (probe_in, probe_out):
-        f.unlink(missing_ok=True)
-    for sub in (["sandbox", "linux"], ["debug", "landlock"]):   # command name depends on the Codex version
-        if subprocess.run(["codex", *sub, "--help"], capture_output=True).returncode != 0:
+    script = f"touch {probe_in}; touch {probe_out}"
+    for base in sandbox_invocations():
+        for f in (probe_in, probe_out):
+            f.unlink(missing_ok=True)
+        try:
+            r = subprocess.run([*base, "--", "sh", "-c", script], cwd=p.work, capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log.debug("sandbox test %s: %s", " ".join(base), e)
             continue
-        r = subprocess.run(["codex", *sub, "--full-auto", "--", "sh", "-c", f"touch {probe_in}; touch {probe_out}"],
-                           cwd=p.work, capture_output=True, text=True, timeout=120)
         wrote_in, wrote_out = probe_in.exists(), probe_out.exists()
         for f in (probe_in, probe_out):
             f.unlink(missing_ok=True)
+        out = (r.stdout + r.stderr).strip()
+        log.debug("sandbox test %s -> code %s, workspace %s, harness %s\n%s", " ".join(base), r.returncode,
+                  wrote_in, wrote_out, out[-800:])
+        if r.returncode == 2 and not wrote_in and ("error:" in out.lower() or "usage:" in out.lower()):
+            continue                                   # this invocation does not exist in this Codex version
         if wrote_in and not wrote_out:
-            return True, "sandbox OK (Astra can write to its workspace, not to the harness)"
-        if not wrote_in:
-            return False, "the sandbox does not start on this machine:\n" + (r.stdout + r.stderr)[-1500:]
-        return False, "the sandbox does not prevent writing to the harness"
-    return None, "cannot be tested with this Codex version (no `codex sandbox linux` or `codex debug landlock` command)"
+            return True, f"sandbox OK with `{' '.join(base)}` (Astra can write to its workspace, not to the harness)"
+        if wrote_out:
+            return False, f"`{' '.join(base)}` does not prevent writing to the harness"
+        if not wrote_in and r.returncode != 0:
+            last_failure = f"`{' '.join(base)}`: the sandbox does not start on this machine:\n{out[-1500:]}"
+            if "--full-auto" in base or "workspace-write" in base:
+                return False, last_failure
+    helptext = subprocess.run(["codex", "sandbox", "--help"], capture_output=True, text=True)
+    log.info("`codex sandbox --help`, for diagnosis:\n%s", (helptext.stdout + helptext.stderr).strip())
+    return None, "cannot be tested with this Codex version (no known way to run a command in its sandbox)"
 
 
 def check(ctx):
