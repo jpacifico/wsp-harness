@@ -23,9 +23,9 @@ def make_dirs(p) -> None:
 
 
 # ---------- check ----------
-def sandbox_invocations() -> list[list[str]]:
-    """Possible ways to run a command in the Codex sandbox, depending on the Codex version: each sub-command
-    listed by `codex sandbox --help` (and none), with each known way of asking for workspace-write."""
+def sandbox_invocations(work) -> list[list[str]]:
+    """Possible ways to run a command in the Codex sandbox with workspace-write, depending on the Codex version.
+    Only sub-commands known to run a command are tried: never anything else listed by the help (e.g. `uninstall`)."""
     r = subprocess.run(["codex", "sandbox", "--help"], capture_output=True, text=True)
     subs, in_cmds = [], False
     for line in (r.stdout + r.stderr).splitlines():
@@ -36,13 +36,13 @@ def sandbox_invocations() -> list[list[str]]:
             if not line.startswith("  ") or not line.strip():
                 in_cmds = False
                 continue
-            name = line.split()[0]
-            if name != "help":
-                subs.append(name)
-    linux_first = sorted(subs, key=lambda s: 0 if s in ("linux", "landlock") else 1 if s not in ("macos", "seatbelt", "windows") else 2)
-    flags = [["--full-auto"], ["-s", "workspace-write"], ["--sandbox", "workspace-write"], ["--sandbox-mode", "workspace-write"]]
-    out = [["codex", "sandbox", sub, *f] for sub in linux_first for f in flags]
-    out += [["codex", "sandbox", *f] for f in flags] + [["codex", "debug", "landlock", "--full-auto"]]
+            subs.append(line.split()[0])
+    flags = [["--full-auto"], ["-s", "workspace-write"], ["--sandbox", "workspace-write"]]
+    out = []
+    # Codex >= 0.16x: `codex sandbox [OPTIONS] COMMAND` runs the command under the Linux sandbox; mode from the config
+    out.append(["codex", "sandbox", "-C", str(work), "-c", 'sandbox_mode="workspace-write"'])
+    out += [["codex", "sandbox", sub, *f] for sub in subs if sub in ("linux", "landlock") for f in flags]
+    out += [["codex", "debug", "landlock", "--full-auto"]]
     return out
 
 
@@ -51,7 +51,7 @@ def sandbox_test(p) -> tuple[bool | None, str]:
     writing to the harness must be refused."""
     probe_in, probe_out = p.work / ".sandbox_test", p.harness / ".sandbox_test"
     script = f"touch {probe_in}; touch {probe_out}"
-    for base in sandbox_invocations():
+    for base in sandbox_invocations(p.work):
         for f in (probe_in, probe_out):
             f.unlink(missing_ok=True)
         try:
@@ -73,7 +73,7 @@ def sandbox_test(p) -> tuple[bool | None, str]:
             return False, f"`{' '.join(base)}` does not prevent writing to the harness"
         if not wrote_in and r.returncode != 0:
             last_failure = f"`{' '.join(base)}`: the sandbox does not start on this machine:\n{out[-1500:]}"
-            if "--full-auto" in base or "workspace-write" in base:
+            if any(x == "--full-auto" or "workspace-write" in x for x in base):
                 return False, last_failure
     helptext = subprocess.run(["codex", "sandbox", "--help"], capture_output=True, text=True)
     log.info("`codex sandbox --help`, for diagnosis:\n%s", (helptext.stdout + helptext.stderr).strip())
