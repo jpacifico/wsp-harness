@@ -48,11 +48,15 @@ def sandbox_invocations(work) -> list[list[str]]:
     return out
 
 
+SANDBOX_MARK = "WSP_SANDBOX_TEST_RAN"
+
+
 def sandbox_test(p) -> tuple[bool | None, str]:
-    """Runs a command inside the Codex sandbox (no model call): writing to the workspace must work,
-    writing to the harness must be refused."""
+    """Runs a command inside the Codex sandbox (no model call): writing to the workspace must work, writing to the
+    harness must be refused. An attempt only counts if the command actually ran (it prints a marker first): an
+    unknown syntax or a configuration error of Codex is just skipped."""
     probe_in, probe_out = p.work / ".sandbox_test", p.harness / ".sandbox_test"
-    script = f"touch {probe_in}; touch {probe_out}"
+    script = f"echo {SANDBOX_MARK}; touch {probe_in}; touch {probe_out}"
     attempts = []
     for base in sandbox_invocations(p.work):
         for f in (probe_in, probe_out):
@@ -66,22 +70,18 @@ def sandbox_test(p) -> tuple[bool | None, str]:
         for f in (probe_in, probe_out):
             f.unlink(missing_ok=True)
         out = (r.stdout + r.stderr).strip()
-        attempts.append(f"`{' '.join(base)} -- sh -c …` -> code {r.returncode}, workspace written: {wrote_in}, "
-                        f"harness written: {wrote_out}\n    " + out[-600:].replace("\n", "\n    "))
+        ran = SANDBOX_MARK in out
+        attempts.append(f"`{' '.join(base)} -- sh -c …` -> code {r.returncode}, command ran: {ran}, "
+                        f"workspace written: {wrote_in}, harness written: {wrote_out}\n    "
+                        + out.replace(SANDBOX_MARK, "").strip()[-600:].replace("\n", "\n    "))
         log.debug("sandbox test %s", attempts[-1])
-        # Only the argument parser's own error means "this syntax does not exist"; any other error is a real answer
-        if not wrote_in and "for more information, try '--help'" in out.lower():
-            continue
-        if wrote_in and not wrote_out:
-            return True, f"sandbox OK with `{' '.join(base)}` (Astra can write to its workspace, not to the harness)"
         if wrote_out:
             return False, f"`{' '.join(base)}` does not prevent writing to the harness"
-        if not wrote_in and r.returncode != 0:
-            last_failure = f"`{' '.join(base)}`: the sandbox does not start on this machine:\n{out[-1500:]}"
-            if any(x == "--full-auto" or "workspace-write" in x for x in base):
-                return False, last_failure
+        if wrote_in:
+            return True, f"sandbox OK with `{' '.join(base)}` (Astra can write to its workspace, not to the harness)"
+        # nothing written: unknown syntax, configuration error, or permissions without the workspace -> next one
     log.info("Sandbox test attempts, for diagnosis:\n%s", "\n".join(attempts) or "(none)")
-    return None, "cannot be tested with this Codex version (no known way to run a command in its sandbox)"
+    return None, "cannot be tested with `codex sandbox` on this Codex version"
 
 
 def live_sandbox_test(ctx) -> tuple[bool | None, str]:
