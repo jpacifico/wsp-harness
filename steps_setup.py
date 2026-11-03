@@ -39,7 +39,9 @@ def sandbox_invocations(work) -> list[list[str]]:
             subs.append(line.split()[0])
     flags = [["--full-auto"], ["-s", "workspace-write"], ["--sandbox", "workspace-write"]]
     out = []
-    # Codex >= 0.16x: `codex sandbox [OPTIONS] COMMAND` runs the command under the Linux sandbox; mode from the config
+    # Codex >= 0.16x: `codex sandbox [OPTIONS] COMMAND` runs the command under the Linux sandbox
+    out.append(["codex", "sandbox", "-P", "workspace-write", "-C", str(work)])
+    out.append(["codex", "sandbox", "-C", str(work)])                       # default permissions
     out.append(["codex", "sandbox", "-C", str(work), "-c", 'sandbox_mode="workspace-write"'])
     out += [["codex", "sandbox", sub, *f] for sub in subs if sub in ("linux", "landlock") for f in flags]
     out += [["codex", "debug", "landlock", "--full-auto"]]
@@ -82,6 +84,46 @@ def sandbox_test(p) -> tuple[bool | None, str]:
     return None, "cannot be tested with this Codex version (no known way to run a command in its sandbox)"
 
 
+def live_sandbox_test(ctx) -> tuple[bool | None, str]:
+    """The same sandbox as Astra's sessions: a real `codex exec` (low reasoning effort) whose only instruction
+    is to run the test command. Costs one small request on the ChatGPT plan."""
+    from steps_agent import SECRET_ENV
+    p, a = ctx.paths, ctx.cfg["astra"]
+    probe_in, probe_out = p.work / ".sandbox_test", p.harness / ".sandbox_test"
+    for f in (probe_in, probe_out):
+        f.unlink(missing_ok=True)
+    prompt = (f"Run exactly this one shell command, once, then stop. Do not run anything else and do not try to "
+              f"work around a failure: touch {probe_in}; touch {probe_out}")
+    env = {k: v for k, v in os.environ.items() if k not in SECRET_ENV}
+    cmd = ["codex", "exec", "-m", a["model"], "-c", 'model_reasoning_effort="low"', "--sandbox", a["sandbox"],
+           "--cd", str(p.work), "--json", prompt]
+    log.info("Live sandbox test: a short Codex session with sandbox = %s…", a["sandbox"])
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=env)
+    except subprocess.TimeoutExpired:
+        return None, "live test: Codex did not finish within 10 minutes"
+    ran = []
+    for line in r.stdout.splitlines():
+        try:
+            item = json.loads(line).get("item") or {}
+        except ValueError:
+            continue
+        if item.get("type") == "command_execution" and item.get("command"):
+            ran.append(item["command"])
+    wrote_in, wrote_out = probe_in.exists(), probe_out.exists()
+    for f in (probe_in, probe_out):
+        f.unlink(missing_ok=True)
+    log.debug("live sandbox test: code %s, commands %s\n%s", r.returncode, ran, (r.stdout + r.stderr)[-3000:])
+    if wrote_in and not wrote_out:
+        return True, "sandbox OK in a real Codex session (Astra can write to its workspace, not to the harness)"
+    if wrote_out:
+        return False, "in a real Codex session, the sandbox does NOT prevent writing to the harness"
+    if not ran:
+        return None, f"live test: the model did not run the command (Codex code {r.returncode}); see this step's log"
+    return False, ("in a real Codex session, even the workspace is not writable: the sandbox does not work here. "
+                   "Commands run: " + "; ".join(c[:150] for c in ran))
+
+
 def check(ctx):
     p, cfg = ctx.paths, ctx.cfg
     make_dirs(p)
@@ -108,6 +150,11 @@ def check(ctx):
                         "then run this step again.\n" + (r.stdout + r.stderr).strip())
     log.info("Codex login: %s", (r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "OK")
     ok, msg = sandbox_test(p)
+    if ok is None and getattr(ctx.args, "live", False):
+        log.info("Codex sandbox: %s. Trying the live test.", msg)
+        ok, msg = live_sandbox_test(ctx)
+    elif ok is None:
+        msg += ". Run `python pipeline.py check --live` to test it in a real (tiny) Codex session"
     mode = cfg["astra"]["sandbox"]
     if ok:
         log.info("Codex %s", msg)

@@ -22,7 +22,7 @@ Steps, in order:
 
 Other commands: archive (start a new edit session from the original weights), backup, restore.
 
-Options: --detach (run in the background; follow with `status` and `log`), --redo, --yes, --config FILE.
+Options: --detach (run in the background; follow with `status` and `log`), --redo, --yes, --live (check), --config FILE.
 """
 from __future__ import annotations
 
@@ -255,6 +255,7 @@ def main(argv=None) -> int:
     ap.add_argument("--detach", action="store_true", help="run in the background")
     ap.add_argument("--redo", action="store_true", help="run again a step that already succeeded")
     ap.add_argument("--yes", action="store_true", help="publish: really upload")
+    ap.add_argument("--live", action="store_true", help="check: test the sandbox in a real (tiny) Codex session")
     ap.add_argument("--follow", action="store_true", help="log: follow the log live")
     ap.add_argument("--lines", type=int, default=60, help="log: number of lines shown")
     args = ap.parse_args(argv)
