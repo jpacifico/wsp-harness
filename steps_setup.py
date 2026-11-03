@@ -23,7 +23,7 @@ def make_dirs(p) -> None:
 
 
 # ---------- check ----------
-def sandbox_test(p) -> tuple[bool, str]:
+def sandbox_test(p) -> tuple[bool | None, str]:
     """Runs a command inside the Codex sandbox (no model call): writing to the workspace must work,
     writing to the harness must be refused."""
     probe_in, probe_out = p.work / ".sandbox_test", p.harness / ".sandbox_test"
@@ -42,7 +42,7 @@ def sandbox_test(p) -> tuple[bool, str]:
         if not wrote_in:
             return False, "the sandbox does not start on this machine:\n" + (r.stdout + r.stderr)[-1500:]
         return False, "the sandbox does not prevent writing to the harness"
-    return False, "this Codex version has no sandbox test command; check by hand with the `review` step"
+    return None, "cannot be tested with this Codex version (no `codex sandbox linux` or `codex debug landlock` command)"
 
 
 def check(ctx):
@@ -74,13 +74,17 @@ def check(ctx):
     mode = cfg["astra"]["sandbox"]
     if ok:
         log.info("Codex %s", msg)
+    elif ok is None:
+        log.warning("Codex sandbox NOT verified: %s. Astra will still run with sandbox = %s; "
+                    "the `review` step checks afterwards what it ran and wrote.", msg, mode)
     elif mode == "workspace-write":
         raise StepError(f"Codex sandbox: {msg}\nWith sandbox = \"danger-full-access\" in config.toml, Astra could write "
                         "anywhere (harness, budget, weights): the rules would then only hold through AGENTS.md and the "
                         "`review` step. Change it only if you accept that.")
     else:
         log.warning("Codex sandbox: %s. sandbox = %s: the rules only hold through AGENTS.md and `review`.", msg, mode)
-    return f"{gpu}; Codex logged in; sandbox {'OK' if ok else 'NOT OK (' + mode + ')'}"
+    sandbox = {True: "OK", None: "NOT verified", False: "NOT OK (" + mode + ")"}[ok]
+    return f"{gpu}; Codex logged in; sandbox {sandbox}"
 
 
 # ---------- download ----------
@@ -131,9 +135,11 @@ def setup(ctx):
     wrapper = p.harness / "bin" / "wsp"
     wrapper.write_text(f'#!/bin/bash\nexec {sys.executable} {p.wsp} "$@"\n')
     wrapper.chmod(0o755)
-    if not p.current.exists():
+    flag = p.harness / "rebuild_needed"            # left by an `archive` whose rebuild did not finish
+    if not p.current.exists() or flag.exists():
         log.info("Building the current weights (original + recorded edits)…")
         wsp(p, "rebuild")
+        flag.unlink(missing_ok=True)
     if not (p.work / ".git").exists():
         (p.work / ".gitignore").write_text("cache/\nqueue/\n")
         run(["git", "-C", p.work, "init", "-q"])

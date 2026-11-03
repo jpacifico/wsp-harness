@@ -120,6 +120,14 @@ def wsp(paths: Paths, *args, check: bool = True, echo: bool = True) -> int:
 
 
 # ---------- harness state ----------
+def require_harness(paths: Paths) -> None:
+    """Steps that use the harness refuse to start, before touching anything, when it is not installed."""
+    missing = [f for f in (paths.wsp, paths.harness / "config.json", paths.original / "config.json") if not f.exists()]
+    if missing:
+        raise StepError("The harness is not installed (missing: " + ", ".join(map(str, missing)) + "). "
+                        "Run `python pipeline.py download setup` first.")
+
+
 def harness_state(paths: Paths) -> dict:
     with open(paths.harness_state, encoding="utf-8") as f:
         return json.load(f)

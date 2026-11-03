@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from common import StepError, backup, file_sha, harness_state, log, run, src_path, wsp
+from common import StepError, backup, file_sha, harness_state, log, require_harness, run, src_path, wsp
 
 
 def md_table(headers: list[str], rows: list[list]) -> str:
@@ -55,6 +55,7 @@ def export(ctx):
     """Rebuilds the weights from the original and the recorded edits, copies the model and the edits,
     then compares the exported model with the original, tensor by tensor."""
     p, cfg = ctx.paths, ctx.cfg
+    require_harness(p)
     wsp(p, "rebuild")
     st = harness_state(p)
     if p.export.exists():

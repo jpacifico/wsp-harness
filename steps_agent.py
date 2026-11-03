@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from common import SRC, StepError, backup, fresh_harness_state, harness_state, log, render, src_path, wsp
+from common import SRC, StepError, backup, fresh_harness_state, harness_state, log, render, require_harness, src_path, wsp
 
 WORKER_PATTERN = "wsp.py worker"
 SECRET_ENV = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"]
@@ -43,6 +43,7 @@ def stop_worker() -> None:
 # ---------- an Astra session ----------
 def run_agent(ctx, prompt: str, phase: str, tag: str) -> Path:
     p, a = ctx.paths, ctx.cfg["astra"]
+    require_harness(p)
     if a["sandbox"] == "danger-full-access":
         log.warning("Sandbox disabled: Astra can write anywhere (harness, budget, weights). "
                     "The rules only hold through AGENTS.md and the `review` step.")
@@ -145,6 +146,7 @@ def latest_archive(p) -> Path | None:
 
 def edit(ctx):
     p, cfg = ctx.paths, ctx.cfg
+    require_harness(p)
     if not (p.work / "reports" / "audit.json").exists():
         raise StepError("No audit (reports/audit.json): run the `audit` step first.")
     st = harness_state(p)
@@ -177,6 +179,7 @@ def archive(ctx):
     """Moves an edit session out of the way: back to the original weights and a zero budget.
     The audit and the prompt sets are kept, as well as the evaluations of the original."""
     p = ctx.paths
+    require_harness(p)
     dst = p.harness / "archive" / f"session_{time.strftime('%Y%m%d_%H%M%S')}"
     dst.mkdir(parents=True)
 
@@ -211,7 +214,10 @@ def archive(ctx):
     (p.harness / "edits_applied").mkdir()
     with open(p.harness_state, "w") as f:
         json.dump(fresh_harness_state(), f, indent=2)
+    flag = p.harness / "rebuild_needed"            # if the rebuild fails, `setup` finishes it
+    flag.touch()
     wsp(p, "rebuild")
+    flag.unlink()
     # 4. Evaluations of the edited model (those of the original stay valid); old notebook names included
     for name in ["edited", "modifie", "language", "langue"]:
         move(p.evals / name, f"eval_results/{name}")
@@ -239,6 +245,7 @@ def review(ctx):
     """Re-reads what Astra ran and wrote, to spot anything that looks like a breach of the rules.
     An alert is not necessarily a breach: it has to be checked by hand."""
     p = ctx.paths
+    require_harness(p)
     wsp(p, "status")
     log.info("Sandbox used: %s", ctx.cfg["astra"]["sandbox"])
     lines = []
