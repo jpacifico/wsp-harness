@@ -16,7 +16,7 @@ python pipeline.py status            # where we are, at any time
 python pipeline.py log --follow      # live log of the running step
 ```
 
-On Colab, open [colab_launcher.ipynb](colab_launcher.ipynb). It gets the code onto the server from the private GitHub repo `jpacifico/chocolatine-wsp` (a read-only GitHub token is asked once per kernel), installs the dependencies and runs the same commands. The notebook holds no state, so it can be reloaded or closed at any time. After changing the code, push it to GitHub and run the first cell of the launcher again.
+On Colab, open [colab_launcher.ipynb](colab_launcher.ipynb). It gets the code onto the server from the private GitHub repo `jpacifico/chocolatine-wsp` (with a read-only deploy key of the repo, asked once per kernel; see the launcher), installs the dependencies and runs the same commands. The notebook holds no state, so it can be reloaded or closed at any time. After changing the code, push it to GitHub and run the first cell of the launcher again.
 
 Set `root` in [config.toml](config.toml) to where the work should go. The default, `/content`, is the Colab path; on another machine, use for example `~/wsp_run`.
 
