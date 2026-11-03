@@ -51,22 +51,25 @@ def sandbox_test(p) -> tuple[bool | None, str]:
     writing to the harness must be refused."""
     probe_in, probe_out = p.work / ".sandbox_test", p.harness / ".sandbox_test"
     script = f"touch {probe_in}; touch {probe_out}"
+    attempts = []
     for base in sandbox_invocations(p.work):
         for f in (probe_in, probe_out):
             f.unlink(missing_ok=True)
         try:
             r = subprocess.run([*base, "--", "sh", "-c", script], cwd=p.work, capture_output=True, text=True, timeout=120)
         except (OSError, subprocess.TimeoutExpired) as e:
-            log.debug("sandbox test %s: %s", " ".join(base), e)
+            attempts.append(f"`{' '.join(base)} -- sh -c …` -> {type(e).__name__}: {e}")
             continue
         wrote_in, wrote_out = probe_in.exists(), probe_out.exists()
         for f in (probe_in, probe_out):
             f.unlink(missing_ok=True)
         out = (r.stdout + r.stderr).strip()
-        log.debug("sandbox test %s -> code %s, workspace %s, harness %s\n%s", " ".join(base), r.returncode,
-                  wrote_in, wrote_out, out[-800:])
-        if r.returncode == 2 and not wrote_in and ("error:" in out.lower() or "usage:" in out.lower()):
-            continue                                   # this invocation does not exist in this Codex version
+        attempts.append(f"`{' '.join(base)} -- sh -c …` -> code {r.returncode}, workspace written: {wrote_in}, "
+                        f"harness written: {wrote_out}\n    " + out[-600:].replace("\n", "\n    "))
+        log.debug("sandbox test %s", attempts[-1])
+        # Only the argument parser's own error means "this syntax does not exist"; any other error is a real answer
+        if not wrote_in and "for more information, try '--help'" in out.lower():
+            continue
         if wrote_in and not wrote_out:
             return True, f"sandbox OK with `{' '.join(base)}` (Astra can write to its workspace, not to the harness)"
         if wrote_out:
@@ -75,8 +78,7 @@ def sandbox_test(p) -> tuple[bool | None, str]:
             last_failure = f"`{' '.join(base)}`: the sandbox does not start on this machine:\n{out[-1500:]}"
             if any(x == "--full-auto" or "workspace-write" in x for x in base):
                 return False, last_failure
-    helptext = subprocess.run(["codex", "sandbox", "--help"], capture_output=True, text=True)
-    log.info("`codex sandbox --help`, for diagnosis:\n%s", (helptext.stdout + helptext.stderr).strip())
+    log.info("Sandbox test attempts, for diagnosis:\n%s", "\n".join(attempts) or "(none)")
     return None, "cannot be tested with this Codex version (no known way to run a command in its sandbox)"
 
 
