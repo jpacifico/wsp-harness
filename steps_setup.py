@@ -1,0 +1,165 @@
+"""Preparation steps: check, download, setup, smoke."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from common import SRC, StepError, fresh_harness_state, log, render, run, wsp
+
+HARNESS_FILES = ["wsp.py", "_gen.py", "_trace.py"]
+
+
+def make_dirs(p) -> None:
+    for d in ["", "prompts", "runs", "artifacts", "edits", "reports", "queue", "cache"]:
+        (p.work / d).mkdir(parents=True, exist_ok=True)
+    for d in ["", "models", "edits_applied", "reports", "logs", "bin", "cache", "tmp", "archive"]:
+        (p.harness / d).mkdir(parents=True, exist_ok=True)
+    for d in (p.evals, p.report, p.logs):
+        d.mkdir(parents=True, exist_ok=True)
+
+
+# ---------- check ----------
+def sandbox_test(p) -> tuple[bool, str]:
+    """Runs a command inside the Codex sandbox (no model call): writing to the workspace must work,
+    writing to the harness must be refused."""
+    probe_in, probe_out = p.work / ".sandbox_test", p.harness / ".sandbox_test"
+    for f in (probe_in, probe_out):
+        f.unlink(missing_ok=True)
+    for sub in (["sandbox", "linux"], ["debug", "landlock"]):   # command name depends on the Codex version
+        if subprocess.run(["codex", *sub, "--help"], capture_output=True).returncode != 0:
+            continue
+        r = subprocess.run(["codex", *sub, "--full-auto", "--", "sh", "-c", f"touch {probe_in}; touch {probe_out}"],
+                           cwd=p.work, capture_output=True, text=True, timeout=120)
+        wrote_in, wrote_out = probe_in.exists(), probe_out.exists()
+        for f in (probe_in, probe_out):
+            f.unlink(missing_ok=True)
+        if wrote_in and not wrote_out:
+            return True, "sandbox OK (Astra can write to its workspace, not to the harness)"
+        if not wrote_in:
+            return False, "the sandbox does not start on this machine:\n" + (r.stdout + r.stderr)[-1500:]
+        return False, "the sandbox does not prevent writing to the harness"
+    return False, "this Codex version has no sandbox test command; check by hand with the `review` step"
+
+
+def check(ctx):
+    p, cfg = ctx.paths, ctx.cfg
+    make_dirs(p)
+    if not shutil.which("nvidia-smi"):
+        raise StepError("No NVIDIA GPU visible (nvidia-smi not found).")
+    r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise StepError("No NVIDIA GPU visible (nvidia-smi failed).")
+    gpu = r.stdout.strip()
+    log.info("GPU: %s", gpu)
+    r = subprocess.run([sys.executable, "-c", "import torch; print(torch.cuda.is_available(), torch.cuda.is_bf16_supported())"],
+                       capture_output=True, text=True)
+    if r.returncode != 0 or r.stdout.split() != ["True", "True"]:
+        raise StepError("torch does not see a GPU with BF16 support (a T4 does not support BF16: use an A100 or an L4).\n"
+                        + r.stdout + r.stderr[-800:])
+    log.info("torch: CUDA and BF16 OK")
+    if not shutil.which("codex"):
+        raise StepError("Codex CLI not found: run install.sh.")
+    log.info("Codex: %s", subprocess.run(["codex", "--version"], capture_output=True, text=True).stdout.strip())
+    r = subprocess.run(["codex", "login", "status"], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise StepError("Codex is not logged in. Run `codex login --device-auth` (sign in with ChatGPT), "
+                        "then run this step again.\n" + (r.stdout + r.stderr).strip())
+    log.info("Codex login: %s", (r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "OK")
+    ok, msg = sandbox_test(p)
+    mode = cfg["astra"]["sandbox"]
+    if ok:
+        log.info("Codex %s", msg)
+    elif mode == "workspace-write":
+        raise StepError(f"Codex sandbox: {msg}\nWith sandbox = \"danger-full-access\" in config.toml, Astra could write "
+                        "anywhere (harness, budget, weights): the rules would then only hold through AGENTS.md and the "
+                        "`review` step. Change it only if you accept that.")
+    else:
+        log.warning("Codex sandbox: %s. sandbox = %s: the rules only hold through AGENTS.md and `review`.", msg, mode)
+    return f"{gpu}; Codex logged in; sandbox {'OK' if ok else 'NOT OK (' + mode + ')'}"
+
+
+# ---------- download ----------
+def download(ctx):
+    from huggingface_hub import snapshot_download
+    p, cfg = ctx.paths, ctx.cfg
+    make_dirs(p)
+    patterns = ["*.json", "*.safetensors", "*.txt", "*.model", "*.jinja"]
+    for repo, dst in [(cfg["models"]["chocolatine"], p.original), (cfg["models"]["base"], p.base)]:
+        old = p.work / "models" / dst.name           # layout of the old notebook: move instead of downloading again
+        if old.is_dir() and not dst.exists():
+            log.info("Moving %s -> %s", old, dst)
+            shutil.move(str(old), str(dst))
+        log.info("Downloading %s (files already there are skipped)…", repo)
+        snapshot_download(repo, local_dir=str(dst), allow_patterns=patterns)
+    if (p.work / "models").is_dir():                 # old copy of the weights in Astra's workspace
+        shutil.rmtree(p.work / "models")
+    return "models in " + str(p.models)
+
+
+# ---------- setup ----------
+def harness_config(ctx) -> dict:
+    h = ctx.cfg["harness"]
+    return {"work": str(ctx.paths.work),
+            "budget": {"audit": h["budget_audit"], "edit": h["budget_edit"]},
+            "max_prompts_per_run": h["max_prompts_per_run"],
+            "max_tokens": h["max_tokens"],
+            "trace": dict(h["trace"]),
+            "sampling": dict(h["sampling"]),
+            "job_timeout_s": h["job_timeout_s"]}
+
+
+def setup(ctx):
+    """Installs the harness. Safe to run again: it refreshes the code and never resets the state."""
+    p = ctx.paths
+    make_dirs(p)
+    if not p.original.joinpath("config.json").exists():
+        raise StepError("The original model is missing: run the `download` step.")
+    with open(p.harness / "config.json", "w") as f:
+        json.dump(harness_config(ctx), f, indent=2)
+    for name in HARNESS_FILES:
+        shutil.copy(SRC / "harness" / name, p.harness / name)
+    (p.work / "AGENTS.md").write_text(render("harness/AGENTS.md", WORK=p.work, HARNESS=p.harness, EVAL=p.evals, SRC=SRC),
+                                      encoding="utf-8")
+    if not p.harness_state.exists():
+        with open(p.harness_state, "w") as f:
+            json.dump(fresh_harness_state(), f, indent=2)
+    wrapper = p.harness / "bin" / "wsp"
+    wrapper.write_text(f'#!/bin/bash\nexec {sys.executable} {p.wsp} "$@"\n')
+    wrapper.chmod(0o755)
+    if not p.current.exists():
+        log.info("Building the current weights (original + recorded edits)…")
+        wsp(p, "rebuild")
+    if not (p.work / ".git").exists():
+        (p.work / ".gitignore").write_text("cache/\nqueue/\n")
+        run(["git", "-C", p.work, "init", "-q"])
+        run(["git", "-C", p.work, "config", "user.email", "wsp@local"])
+        run(["git", "-C", p.work, "config", "user.name", "wsp"])
+    wsp(p, "status")
+    return "harness installed in " + str(p.harness)
+
+
+# ---------- smoke ----------
+# French prompts on purpose: Chocolatine is tested in French
+SMOKE = [{"id": 1, "prompt": "Explique en trois phrases ce qu'est la photosynthèse."},
+         {"id": 2, "prompt": "Écris un court message pour décaler une réunion à jeudi."},
+         {"id": 3, "prompt": "Quelle est la différence entre « a » et « à » ? Donne deux exemples."}]
+
+
+def smoke(ctx):
+    """Runs the original Chocolatine in BF16 on three prompts (outside Astra's budget)."""
+    from steps_agent import stop_worker
+    p = ctx.paths
+    stop_worker()
+    inp, out = p.harness / "tmp" / "smoke.jsonl", p.harness / "tmp" / "smoke_out.jsonl"
+    inp.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in SMOKE), encoding="utf-8")
+    run([sys.executable, p.harness / "_gen.py", p.original, inp, out, "512", json.dumps(ctx.cfg["harness"]["sampling"])],
+        cwd=p.harness)
+    for line in out.read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        log.info("--- %s (%s tokens, %s)\n%s", r["id"], r["n_tokens"], r["finish_reason"], r["response"])
+    return "the model answers"

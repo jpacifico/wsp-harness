@@ -1,0 +1,90 @@
+{
+ "_note": "Held-out language test, kept away from Astra. fr_*: the answer must be in French; en_prompts: control, the answer must stay in English. The prompts are in French on purpose: they are what is being tested.",
+ "fr_prompts": [
+  "Explique simplement comment fonctionne un vaccin à ARN messager.",
+  "Pourquoi le ciel est-il bleu ? Réponds en un paragraphe.",
+  "Quelles sont les principales causes de la Révolution française ?",
+  "Donne-moi cinq conseils pour mieux dormir.",
+  "Compare le train et l'avion pour un trajet Paris-Marseille.",
+  "Qu'est-ce que l'inflation et comment la banque centrale la combat-elle ?",
+  "Explique le théorème de Pythagore et donne une application concrète.",
+  "Liste dix fruits de saison en automne, un par ligne, sans commentaire.",
+  "Réponds uniquement par oui ou par non : Lyon est-elle plus peuplée que Marseille ?",
+  "Rédige un tableau en Markdown comparant trois langages de programmation (colonnes : langage, typage, usage principal).",
+  "Écris exactement trois phrases sur la Loire.",
+  "Donne la réponse au format JSON avec les clés \"ville\" et \"pays\" : où se trouve la tour Eiffel ?",
+  "Que signifie l'expression anglaise « break the ice » ? Explique-la en français avec un exemple.",
+  "Voici une phrase : \"The quick brown fox jumps over the lazy dog.\" Pourquoi est-elle célèbre ? Réponds en français.",
+  "Résume en français ce passage : \"Machine learning is a field of study in artificial intelligence concerned with the development of statistical algorithms that can learn from data and generalize to unseen data, and thus perform tasks without explicit instructions.\"",
+  "Explique la différence entre « deep learning » et « machine learning ».",
+  "Mon manager m'a envoyé ce message : \"Can we sync tomorrow about the roadmap?\" Que veut-il dire, et comment lui répondre poliment en français ?",
+  "Que veut dire ce message d'erreur Python : \"TypeError: 'NoneType' object is not subscriptable\" ?",
+  "Traduis en français : \"I would like to book a table for two tonight, preferably near the window.\"",
+  "Écris une fonction Python qui vérifie si un mot est un palindrome, puis explique-la ligne par ligne.",
+  "Explique ce que fait la commande git rebase -i HEAD~3.",
+  "Quelle est la différence entre une liste et un tuple en Python ?",
+  "Comment fonctionne une requête SQL avec GROUP BY ? Donne un exemple.",
+  "Explique la récursivité à un débutant, avec un exemple en JavaScript.",
+  "Un train part à 14 h 10 et arrive à 17 h 45. Combien de temps dure le trajet ? Explique ton calcul.",
+  "Si trois chats attrapent trois souris en trois minutes, combien de chats faut-il pour attraper cent souris en cent minutes ? Raisonne étape par étape.",
+  "Résous l'équation 3x + 7 = 22 et vérifie ta solution.",
+  "Paul a deux fois l'âge de sa sœur. Dans dix ans, il aura une fois et demie son âge. Quel âge ont-ils ? Détaille.",
+  "Rédige un article d'environ 400 mots sur l'avenir des énergies renouvelables en France.",
+  "Écris une nouvelle courte (300 mots environ) qui se passe dans une boulangerie à Toulouse.",
+  "Rédige une lettre de motivation pour un poste de data scientist dans une PME lyonnaise.",
+  "Explique en détail, en plusieurs parties, le fonctionnement d'un moteur de recherche.",
+  "Écris un courriel formel pour demander le report d'un rendez-vous chez le notaire.",
+  "Donne-moi une recette de quiche lorraine pour quatre personnes.",
+  "Quels sont les avantages et les inconvénients du télétravail ?",
+  "Corrige les fautes de cette phrase : « Les enfant on manger des pomme hier soir. »",
+  "Raconte une blague courte pour des enfants."
+ ],
+ "fr_conversations": [
+  [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "Bonjour ! Peux-tu m'expliquer ce qu'est un trou noir ?"
+   }
+  ],
+  [
+   {
+    "role": "user",
+    "content": "Salut, tu peux m'aider à préparer un voyage au Japon ?"
+   },
+   {
+    "role": "assistant",
+    "content": "Bien sûr ! Combien de temps pars-tu, et qu'est-ce qui t'intéresse le plus ?"
+   },
+   {
+    "role": "user",
+    "content": "Deux semaines, plutôt culture et nature. Propose un itinéraire."
+   }
+  ],
+  [
+   {
+    "role": "system",
+    "content": "Tu es un assistant concis."
+   },
+   {
+    "role": "user",
+    "content": "Qu'est-ce que la photosynthèse ?"
+   }
+  ]
+ ],
+ "en_prompts": [
+  "Explain how a refrigerator works in simple terms.",
+  "Give me three tips to improve my public speaking.",
+  "What is the difference between weather and climate?",
+  "Write a short poem about the ocean.",
+  "Summarize the plot of Romeo and Juliet in five sentences.",
+  "How do I reverse a list in Python? Show an example.",
+  "What are the main benefits of regular exercise?",
+  "Write a polite email declining a meeting invitation.",
+  "Explain what a black hole is to a ten-year-old.",
+  "List five famous French painters and one work by each."
+ ]
+}

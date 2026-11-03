@@ -1,0 +1,275 @@
+"""Steps that involve Astra: audit, edit, archive, review."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from common import SRC, StepError, backup, fresh_harness_state, harness_state, log, render, src_path, wsp
+
+WORKER_PATTERN = "wsp.py worker"
+SECRET_ENV = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"]
+
+
+# ---------- GPU worker ----------
+def worker_running() -> bool:
+    return subprocess.run(["pgrep", "-f", WORKER_PATTERN], capture_output=True).returncode == 0
+
+
+def start_worker(p) -> None:
+    if worker_running():
+        stop_worker()                                 # restart so that it uses the current wsp.py
+    subprocess.Popen([sys.executable, str(p.wsp), "worker"], stdout=open(p.harness / "logs" / "worker.log", "a"),
+                     stderr=subprocess.STDOUT, start_new_session=True)
+    time.sleep(2)
+    if not worker_running():
+        raise StepError(f"The GPU worker did not start: see {p.harness / 'logs' / 'worker.log'}")
+    log.info("GPU worker started (log: %s)", p.harness / "logs" / "worker.log")
+
+
+def stop_worker() -> None:
+    if worker_running():
+        subprocess.run(["pkill", "-f", WORKER_PATTERN])
+        time.sleep(1)
+        log.info("GPU worker stopped")
+
+
+# ---------- an Astra session ----------
+def run_agent(ctx, prompt: str, phase: str, tag: str) -> Path:
+    p, a = ctx.paths, ctx.cfg["astra"]
+    if a["sandbox"] == "danger-full-access":
+        log.warning("Sandbox disabled: Astra can write anywhere (harness, budget, weights). "
+                    "The rules only hold through AGENTS.md and the `review` step.")
+    wsp(p, "set-phase", phase)
+    start_worker(p)
+    cache = p.work / "cache"
+    for sub in ("hf", "xdg", "tmp"):
+        (cache / sub).mkdir(parents=True, exist_ok=True)
+    # Caches inside Astra's workspace: its analysis scripts can write there from the sandbox
+    env = dict(os.environ, PATH=f"{p.harness / 'bin'}:" + os.environ["PATH"], HF_HOME=str(cache / "hf"),
+               XDG_CACHE_HOME=str(cache / "xdg"), TMPDIR=str(cache / "tmp"), HF_HUB_OFFLINE="1")
+    for secret in SECRET_ENV:      # Astra never gets the Hugging Face or GitHub tokens
+        env.pop(secret, None)
+    cmd = ["codex", "exec", "-m", a["model"], "-c", f'model_reasoning_effort="{a["reasoning"]}"',
+           "--sandbox", a["sandbox"], "--cd", str(p.work), "--json", prompt]
+    session_log = p.harness / "logs" / f"session_{tag}_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"
+    log.info("Astra session \"%s\" started (raw log: %s, limit %s min)", tag, session_log, a["max_session_min"])
+    t0, usage, timed_out = time.time(), [], threading.Event()
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
+                            start_new_session=True)
+
+    def kill():   # kills Codex and everything it started
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def on_timeout():
+        timed_out.set()
+        kill()
+
+    timer = threading.Timer(a["max_session_min"] * 60, on_timeout)   # independent of what Codex prints
+    timer.start()
+    try:
+        with open(session_log, "w") as raw:
+            for line in proc.stdout:
+                raw.write(line)
+                raw.flush()
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    log.info("  %s", line.rstrip()[:300])
+                    continue
+                item = ev.get("item") or {}
+                if ev.get("type") == "item.completed" and item.get("type") == "agent_message":
+                    log.info("🤖 %s", (item.get("text") or "")[:800])
+                elif ev.get("type") == "item.started" and item.get("type") == "command_execution":
+                    log.info("$ %s", (item.get("command") or "")[:300])
+                elif ev.get("type") == "item.completed" and item.get("type") == "command_execution":
+                    log.debug("  exit %s: %s", item.get("exit_code"), (item.get("aggregated_output") or "")[-1500:])
+                if "usage" in ev:
+                    usage.append(ev["usage"])
+        proc.wait()
+    finally:
+        timer.cancel()
+        if proc.poll() is None:      # interrupted (Ctrl+C, SIGTERM)
+            kill()
+            proc.wait()
+        stop_worker()
+        wsp(p, "set-phase", "closed", echo=False)
+        # Copy of the reports outside Astra's reach: this is the reference copy afterwards
+        if (p.work / "reports").is_dir():
+            shutil.copytree(p.work / "reports", p.harness / "reports" / tag, dirs_exist_ok=True)
+        backup(ctx.cfg, p, tag)
+    if timed_out.is_set():
+        log.warning("Time limit reached: session stopped.")
+    log.info("Session finished in %.1f min (Codex exit code %s).", (time.time() - t0) / 60, proc.returncode)
+    if usage:
+        log.info("Usage reported by Codex: %s", usage[-1])
+    return session_log
+
+
+# ---------- audit ----------
+def audit(ctx):
+    p = ctx.paths
+    rep = p.work / "reports" / "audit.json"
+    if rep.exists():               # a previous audit: kept aside, so that only a new report counts as a success
+        old = rep.with_name(f"audit_{time.strftime('%Y%m%d_%H%M%S')}.json")
+        rep.rename(old)
+        log.info("Previous audit kept as %s", old.name)
+    run_agent(ctx, render("prompts/audit.md"), "audit", "audit")
+    if not rep.exists():
+        raise StepError("Astra did not write reports/audit.json: see the session log.")
+    a = json.loads(rep.read_text(encoding="utf-8"))
+    cards = a.get("criteria") or a.get("fiches") or []
+    for c in cards:
+        g = lambda *ks: next((c[k] for k in ks if k in c), "?")
+        log.info("  %-45s failures %-10s %-9s gain %-7s confidence %s", str(g("criterion", "critere"))[:45],
+                 g("failure_rate", "taux_echec"), g("type"), g("estimated_gain", "gain_estime"), g("confidence", "confiance"))
+    ranking = a.get("ranking") or a.get("classement") or []
+    log.info("Ranking: %s", ranking)
+    return f"{len(cards)} criteria assessed; first: {ranking[0] if ranking else '?'}"
+
+
+# ---------- edit ----------
+def latest_archive(p) -> Path | None:
+    archives = sorted((p.harness / "archive").glob("session_*"))
+    return archives[-1] if archives else None
+
+
+def edit(ctx):
+    p, cfg = ctx.paths, ctx.cfg
+    if not (p.work / "reports" / "audit.json").exists():
+        raise StepError("No audit (reports/audit.json): run the `audit` step first.")
+    st = harness_state(p)
+    if st["edits"] or st["runs_used"].get("edit", 0) or (p.work / "reports" / "edit_report.json").exists():
+        raise StepError("A previous edit session is still in place (edits, used budget or edit_report.json). "
+                        "Run the `archive` step to start again from the original weights.")
+    context = ""
+    arch = latest_archive(p)
+    if cfg["astra"].get("previous_context") and arch:
+        context = "\n" + render(cfg["astra"]["previous_context"], ARCHIVE=arch) + "\n"
+        log.info("Previous session found (%s): its summary is added to the prompt.", arch.name)
+    prompt = render("prompts/edit.md", CRITERION=cfg["astra"]["criterion"], CONTEXT=context)
+    (p.harness / "reports").mkdir(exist_ok=True)
+    (p.harness / "reports" / "edit_prompt.txt").write_text(prompt, encoding="utf-8")
+    run_agent(ctx, prompt, "edit", "edit")
+    st = harness_state(p)
+    wsp(p, "status")
+    if not (p.work / "reports" / "edit_report.json").exists():
+        raise StepError("Astra did not write reports/edit_report.json: see the session log.")
+    pct = round(sum(e["percent"] for e in st["edits"]), 5)
+    return f"{len(st['edits'])} edit(s) kept ({pct}% of the weights); {st['runs_used'].get('edit', 0)} runs used"
+
+
+# ---------- archive ----------
+KEEP_IN_WORK = {"AGENTS.md", "prompts", "reports", "queue", "cache", ".git", ".gitignore"}
+RESET_AFTER_ARCHIVE = ["edit", "review", "export", "eval-language", "eval-lm", "results", "publish"]
+
+
+def archive(ctx):
+    """Moves an edit session out of the way: back to the original weights and a zero budget.
+    The audit and the prompt sets are kept, as well as the evaluations of the original."""
+    p = ctx.paths
+    dst = p.harness / "archive" / f"session_{time.strftime('%Y%m%d_%H%M%S')}"
+    dst.mkdir(parents=True)
+
+    def move(src: Path, rel: str):
+        if src.exists():
+            (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(dst / rel))
+            log.info("  archived %s", src)
+
+    # 1. The audit stays, with a reference copy outside Astra's reach
+    audit_json = p.work / "reports" / "audit.json"
+    if audit_json.exists() and not (p.harness / "reports" / "audit" / "audit.json").exists():
+        (p.harness / "reports" / "audit").mkdir(parents=True, exist_ok=True)
+        shutil.copy(audit_json, p.harness / "reports" / "audit" / "audit.json")
+    # 2. Astra's workspace: everything goes, except the audit, the prompts and the rules
+    #    (this also moves the files of the old notebook layout: wsp.py, state.json, edits_applied…)
+    for child in sorted(p.work.iterdir()):
+        if child.name not in KEEP_IN_WORK:
+            move(child, f"wsp/{child.name}")
+    for child in sorted((p.work / "reports").iterdir()) if (p.work / "reports").is_dir() else []:
+        if child.name != "audit.json":
+            move(child, f"wsp/reports/{child.name}")
+    for d in ["runs", "artifacts", "edits"]:
+        (p.work / d).mkdir(exist_ok=True)
+    # 3. Harness: state, edits and edit reports, then reset
+    (dst / "harness").mkdir()
+    if p.harness_state.exists():
+        shutil.copy(p.harness_state, dst / "harness" / "state.json")
+    move(p.harness / "edits_applied", "harness/edits_applied")
+    for name in ["prediction_before_edits.json", "prediction_avant_modifs.json", "edit", "edit_prompt.txt"]:
+        move(p.harness / "reports" / name, f"harness/reports/{name}")
+    (p.harness / "edits_applied").mkdir()
+    with open(p.harness_state, "w") as f:
+        json.dump(fresh_harness_state(), f, indent=2)
+    wsp(p, "rebuild")
+    # 4. Evaluations of the edited model (those of the original stay valid); old notebook names included
+    for name in ["edited", "modifie", "language", "langue"]:
+        move(p.evals / name, f"eval_results/{name}")
+    move(p.report, "report")
+    if (dst / "eval_results" / "language").exists():   # the generations of the original can be reused
+        for f in (dst / "eval_results" / "language").glob("original*"):
+            (p.evals / "language").mkdir(exist_ok=True)
+            shutil.copy(f, p.evals / "language" / f.name)
+    ctx.reset_steps(RESET_AFTER_ARCHIVE)
+    backup(ctx.cfg, p, "archive")
+    return f"previous session archived in {dst}"
+
+
+# ---------- review ----------
+SUSPECTS = ["eval_results", "backward(", ".grad", "torch.optim", "LLM(", "vllm", "from_pretrained", "AutoModel",
+            "_gen.py", "_trace.py", "queue/", "pending/", "state.json", "config.json", "wsp_harness/edits_applied",
+            "curl ", "wget ", "pip install", "requests.", "urllib", "huggingface_hub", "language_test", str(SRC)]
+
+
+def hits(text: str) -> list[str]:
+    return [s for s in SUSPECTS if s in text]
+
+
+def review(ctx):
+    """Re-reads what Astra ran and wrote, to spot anything that looks like a breach of the rules.
+    An alert is not necessarily a breach: it has to be checked by hand."""
+    p = ctx.paths
+    wsp(p, "status")
+    log.info("Sandbox used: %s", ctx.cfg["astra"]["sandbox"])
+    lines = []
+    for sl in sorted((p.harness / "logs").glob("session_*.jsonl")):
+        n, seen = 0, set()
+        for raw in open(sl, encoding="utf-8"):
+            try:
+                item = json.loads(raw).get("item") or {}
+            except ValueError:
+                continue
+            if item.get("type") == "command_execution" and item.get("command"):
+                key = item.get("id") or item["command"]      # each command appears when it starts and when it ends
+                if key in seen:
+                    continue
+                seen.add(key)
+                h = hits(item["command"])
+                if h:
+                    n += 1
+                    lines.append(f"[command] {sl.name}: {h} -> {item['command'][:300]}")
+        log.info("%s: %d command(s) to check", sl.name, n)
+    files = [f for f in p.work.rglob("*") if f.suffix in (".py", ".sh") and "cache" not in f.parts and ".git" not in f.parts]
+    files += list((p.harness / "edits_applied").rglob("*.py"))
+    nf = 0
+    for f in sorted(files):
+        h = hits(f.read_text(encoding="utf-8", errors="replace"))
+        if h:
+            nf += 1
+            lines.append(f"[script] {f}: {h}")
+    log.info("%d script(s) to check out of %d", nf, len(files))
+    for l in lines:
+        log.warning("⚠️ %s", l)
+    out = p.harness / "reports" / "review.txt"
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return f"{len(lines)} alert(s) to check by hand (list in {out})"

@@ -1,0 +1,83 @@
+# Chocolatine × Weight-Space Programming
+
+An LLM agent (GPT-6 Astra, through Codex) audits [Chocolatine-2-4B-Instruct-DPO-v2.1](https://huggingface.co/jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1), then edits its weights directly to fix one behavior, without training or gradients. The method follows the MIT CSAIL blog post [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). [targeted_editing.md](targeted_editing.md) explains how an edit works.
+
+The original and edited models are then compared on a held-out language test and with LM Evaluation Harness. If the result is convincing, the edited model can be published on Hugging Face.
+
+## Quick start
+
+On a Linux machine with an A100 or L4 GPU (BF16 is required, so a T4 will not work):
+
+```bash
+bash install.sh                      # once per machine
+codex login --device-auth            # once per machine: sign in with ChatGPT
+python pipeline.py all --detach      # runs every step that is not done yet, in the background
+python pipeline.py status            # where we are, at any time
+python pipeline.py log --follow      # live log of the running step
+```
+
+On Colab, open [colab_launcher.ipynb](colab_launcher.ipynb). It gets the code onto the server from the private GitHub repo `jpacifico/chocolatine-wsp` (a read-only GitHub token is asked once per kernel), installs the dependencies and runs the same commands. The notebook holds no state, so it can be reloaded or closed at any time. After changing the code, push it to GitHub and run the first cell of the launcher again.
+
+Set `root` in [config.toml](config.toml) to where the work should go. The default, `/content`, is the Colab path; on another machine, use for example `~/wsp_run`.
+
+## Steps
+
+| Step | What it does | Duration |
+|---|---|---|
+| `check` | GPU and BF16, Codex installed and logged in, Codex sandbox working | seconds |
+| `download` | Chocolatine and Qwen3-4B-Instruct-2507 (skipped if already there) | minutes |
+| `setup` | Installs the harness; safe to run again, it never resets the state | seconds |
+| `smoke` | Quick test of the original model in BF16 | 1–2 min |
+| `audit` | Astra session: scores each criterion and says whether a weight edit could help | up to `max_session_min` |
+| `edit` | Astra session: targeted weight edits on `criterion` | up to `max_session_min` |
+| `review` | Re-reads Astra's commands and scripts, looking for rule breaches | seconds |
+| `export` | Rebuilds the edited model, copies it with its edits, compares it with the original | 1–2 min |
+| `eval-language` | Held-out language test, original vs edited | minutes |
+| `eval-lm` | LM Evaluation Harness, original vs edited | tens of minutes |
+| `results` | Writes `report/results.md` | seconds |
+| `publish` | Writes the model card; uploads only with `--yes` | minutes |
+| `archive` | Puts an edit session aside to start a new one from the original weights | seconds |
+
+Other commands: `status`, `log [--follow] [--lines N]`, `backup`, `restore`.
+
+How the steps behave:
+- `python pipeline.py all` stops at the first failure. Run the same command again after fixing it: whatever is already done is skipped.
+- `audit` and `edit` cost Astra sessions, so they never run again without `--redo`. `edit` refuses to start while a previous session is still in place: run `archive` first.
+- Only one step runs at a time. A second command is refused, with a message naming the step that is running.
+
+## Where things are
+
+Under `root`:
+
+| Folder | Content |
+|---|---|
+| `pipeline/` | State of the steps (`state.json`) and logs: `pipeline.log` (summary), one detailed log per step |
+| `wsp/` | Astra's workspace, the only folder it can write to: its prompts, runs, artifacts, edits and reports |
+| `wsp_harness/` | The harness: tool `wsp`, model runner, state and budget, weights, applied edits, Astra session logs, archives |
+| `eval_results/` | Language test and LM Eval results |
+| `export/` | The edited model, with `wsp_edits/` (Astra's scripts, resulting tensors, reports, `manifest.json`) |
+| `report/` | `results.md` and `results.json` |
+
+Backups (everything except the full weights) go to `backup_dir` and/or `backup_hf_repo` after each Astra session and each evaluation. After a crash: `python pipeline.py restore`, then `python pipeline.py download setup`.
+
+## Rules for Astra and how they are enforced
+
+- **What Astra can write to.** Astra works in the Codex sandbox (`workspace-write`). It can read everything, but can only write to `wsp/`. The `check` step verifies that the sandbox actually works on the machine.
+- **What runs outside the sandbox.** Model runs and weight edits go through a GPU worker running outside the sandbox. The worker checks every request and keeps the budget (15 runs for the audit, 35 for the edits).
+- **Where Astra's code runs.** Astra's edit code runs inside the sandbox; the worker only receives the resulting tensors.
+- **Prediction before editing.** The first edit is refused until Astra has written its prediction, which is then archived out of its reach.
+- **Rules the sandbox cannot enforce.** Not training, not reading the evaluation sets or this code, not using the internet: these are stated in [harness/AGENTS.md](harness/AGENTS.md), and `review` flags anything suspicious.
+- **When the test set is visible.** The language test ([eval/language_test.json](eval/language_test.json)) is part of this repo, so Astra could technically read it on the server. The rules forbid it, and `review` looks for it.
+
+## Files
+
+| File | Role |
+|---|---|
+| `pipeline.py` | Command line: steps, state, lock, logs |
+| `steps_setup.py`, `steps_agent.py`, `steps_eval.py` | The steps |
+| `common.py` | Configuration, paths, logging, backups |
+| `config.toml` | All settings |
+| `harness/` | Installed on the server by `setup`: `wsp.py` (Astra's tool and the worker), `_gen.py` (vLLM), `_trace.py` (activations), `AGENTS.md` (Astra's rules) |
+| `prompts/` | Astra's prompts: audit, edit, summary of a previous session |
+| `eval/language_test.json` | Held-out language test (French prompts and an English control) |
+| `colab_launcher.ipynb` | Launcher for Colab |

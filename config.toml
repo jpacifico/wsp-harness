@@ -1,0 +1,59 @@
+# Configuration of the Chocolatine × Weight-Space Programming pipeline.
+# Another file can be used with --config or the WSP_CONFIG environment variable.
+
+[paths]
+# Everything is created under this folder: wsp/ (Astra's workspace), wsp_harness/ (harness), eval_results/,
+# export/, pipeline/ (pipeline state and logs), report/
+root = "/content"
+# Backups: a folder (e.g. Google Drive mounted on Colab; skipped if its parent folder does not exist)
+# and/or a private Hugging Face repo
+backup_dir = "/content/drive/MyDrive/wsp_backups"
+backup_hf_repo = ""          # e.g. "jpacifico/wsp-chocolatine-logs"; "" to disable
+
+[models]
+chocolatine = "jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1"
+base = "Qwen/Qwen3-4B-Instruct-2507"          # starting model, for the diffs
+export_name = "Chocolatine-2-4B-Instruct-DPO-v2.1-wsp"
+
+[astra]
+model = "gpt-6-astra"
+reasoning = "high"                             # low / medium / high / xhigh
+sandbox = "workspace-write"                    # "danger-full-access" only if `check` says the sandbox does not start
+max_session_min = 180                          # a session is stopped beyond this
+criterion = "Language consistency (answers in French, does not switch language mid-answer)"
+# Summary of a previous session, added to the edit prompt when an archive exists; "" to send nothing
+previous_context = "prompts/previous_context.md"
+
+[harness]
+budget_audit = 15                              # model runs per phase (50 in total, as in the blog post)
+budget_edit = 35
+max_prompts_per_run = 512
+max_tokens = 2048
+job_timeout_s = 3600
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 32
+max_texts_attn = 8
+max_layers_detailed = 4
+max_length = 2048
+max_length_detailed = 1024
+
+[harness.sampling]                             # recommended settings for Qwen3-4B-Instruct-2507
+temperature = 0.7
+top_p = 0.8
+top_k = 20
+min_p = 0.0
+
+[eval]
+language_test = "eval/language_test.json"
+language_samples = 2                           # samples per prompt in the language test
+mc_tasks = ["french_bench_arc_challenge", "french_bench_hellaswag", "french_bench_grammar", "french_bench_vocab"]
+gen_tasks = ["ifeval"]
+limit = 300                                    # examples per LM Eval task; 0 for the full evaluation
+
+[publish]
+repo = "jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1-wsp"
+private = true                                 # you make it public yourself afterwards
+license = "apache-2.0"                         # align with the license of Chocolatine-2-4B-Instruct-DPO-v2.1
+include_edit_tensors = true                    # wsp_edits/NNN.safetensors: useful to reproduce, but heavy

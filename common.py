@@ -1,0 +1,192 @@
+"""Shared helpers of the pipeline: configuration, paths, logging, subprocesses, backups."""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import time
+from collections import deque
+from pathlib import Path
+
+if sys.version_info < (3, 11):
+    sys.exit("Python 3.11 or newer is required (tomllib module).")
+import tomllib
+
+SRC = Path(__file__).resolve().parent          # folder of the code (this repo)
+log = logging.getLogger("wsp")
+
+
+class StepError(Exception):
+    """A step failed, with a message meant for the user."""
+
+
+# ---------- configuration and paths ----------
+def load_config(path: str | Path | None = None) -> dict:
+    path = Path(path or os.environ.get("WSP_CONFIG") or SRC / "config.toml")
+    with open(path, "rb") as f:
+        cfg = tomllib.load(f)
+    cfg["_file"] = str(path)
+    return cfg
+
+
+class Paths:
+    def __init__(self, cfg: dict):
+        self.root = Path(cfg["paths"]["root"]).expanduser()
+        self.work = self.root / "wsp"                    # Astra's workspace (the only folder it can write to)
+        self.harness = self.root / "wsp_harness"         # tools, state, budget, weights
+        self.evals = self.root / "eval_results"
+        self.export = self.root / "export" / cfg["models"]["export_name"]
+        self.pipeline = self.root / "pipeline"           # pipeline state and logs
+        self.logs = self.pipeline / "logs"
+        self.state = self.pipeline / "state.json"
+        self.lock = self.pipeline / "lock.json"
+        self.report = self.root / "report"
+        self.models = self.harness / "models"
+        self.original = self.models / "original"
+        self.base = self.models / "qwen_base"
+        self.current = self.models / "current"
+        self.wsp = self.harness / "wsp.py"
+        self.harness_state = self.harness / "state.json"
+
+
+def src_path(rel: str) -> Path:
+    p = Path(rel)
+    return p if p.is_absolute() else SRC / p
+
+
+def render(template: str, **values) -> str:
+    """Fill the {{KEYS}} of a file from prompts/ or harness/."""
+    text = src_path(template).read_text(encoding="utf-8")
+    for k, v in values.items():
+        text = text.replace("{{" + k + "}}", str(v))
+    return text
+
+
+# ---------- logging ----------
+CONSOLE_FMT = logging.Formatter("%(asctime)s %(message)s", "%H:%M:%S")
+FILE_FMT = logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S")
+
+
+def setup_logging(paths: Paths) -> None:
+    paths.logs.mkdir(parents=True, exist_ok=True)
+    log.handlers.clear()
+    log.setLevel(logging.DEBUG)
+    log.propagate = False
+    console = logging.StreamHandler(sys.stdout)
+    console.setLevel(logging.INFO)
+    console.setFormatter(CONSOLE_FMT)
+    log.addHandler(console)
+    main = logging.FileHandler(paths.logs / "pipeline.log", encoding="utf-8")
+    main.setLevel(logging.INFO)
+    main.setFormatter(FILE_FMT)
+    log.addHandler(main)
+
+
+def add_step_log(path: Path) -> logging.Handler:
+    """Detailed log of a step: everything, including the full output of subprocesses."""
+    h = logging.FileHandler(path, encoding="utf-8")
+    h.setLevel(logging.DEBUG)
+    h.setFormatter(FILE_FMT)
+    log.addHandler(h)
+    return h
+
+
+# ---------- subprocesses ----------
+def run(cmd, *, cwd=None, env=None, echo: bool = False, check: bool = True) -> int:
+    """Run a command. Its output goes to the step log (and to the screen with echo).
+    On failure, the last 40 lines are included in the error message."""
+    shown = " ".join(map(str, cmd))
+    log.debug("$ %s", shown)
+    last = deque(maxlen=40)
+    with subprocess.Popen([str(c) for c in cmd], cwd=cwd, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, errors="replace") as p:
+        for line in p.stdout:
+            line = line.rstrip()
+            last.append(line)
+            (log.info if echo else log.debug)("  " + line)
+        rc = p.wait()
+    if check and rc != 0:
+        raise StepError(f"Command failed (code {rc}): {shown[:200]}\n--- end of output ---\n" + "\n".join(last))
+    return rc
+
+
+def wsp(paths: Paths, *args, check: bool = True, echo: bool = True) -> int:
+    """Run the harness tool wsp (outside the sandbox)."""
+    return run([sys.executable, paths.wsp, *args], check=check, echo=echo)
+
+
+# ---------- harness state ----------
+def harness_state(paths: Paths) -> dict:
+    with open(paths.harness_state, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def fresh_harness_state() -> dict:
+    return {"phase": "closed", "runs_used": {"audit": 0, "edit": 0}, "edits": [], "log": []}
+
+
+def file_sha(path: Path, n: int = 16) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()[:n]
+
+
+def fmt_duration(seconds: float | None) -> str:
+    if seconds is None:
+        return ""
+    s = int(seconds)
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+def now() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+# ---------- backups ----------
+BACKUP_MEMBERS = ["wsp", "wsp_harness", "eval_results", "pipeline", "report"]
+BACKUP_EXCLUDES = ["wsp/cache", "wsp/queue", "wsp_harness/models", "wsp_harness/cache", "wsp_harness/tmp",
+                   "wsp_harness/archive/*/wsp/models", "wsp_harness/archive/*/wsp/cache", "pipeline/lock.json"]
+
+
+def backup(cfg: dict, paths: Paths, tag: str) -> None:
+    """Archive Astra's workspace, the harness state, the evaluations, the pipeline state and logs
+    (without the full weights), then copy the archive to the backup folder and/or Hugging Face."""
+    if (paths.work / ".git").exists():
+        subprocess.run(f'git -C "{paths.work}" add -A && git -C "{paths.work}" commit -qm "backup {tag}"',
+                       shell=True, capture_output=True)
+    members = [m for m in BACKUP_MEMBERS if (paths.root / m).exists()]
+    if not members:
+        return
+    tgz = paths.root / "wsp_backup.tgz"
+    cmd = ["tar", "czf", str(tgz)] + [f"--exclude={e}" for e in BACKUP_EXCLUDES] + ["-C", str(paths.root)] + members
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        log.warning("Backup: could not create the archive: %s", r.stderr[-500:])
+        return
+    done = []
+    dest = cfg["paths"].get("backup_dir")
+    if dest and Path(dest).parent.exists():
+        Path(dest).mkdir(parents=True, exist_ok=True)
+        shutil.copy(tgz, Path(dest) / "wsp_backup.tgz")
+        done.append(dest)
+    repo = cfg["paths"].get("backup_hf_repo")
+    if repo:
+        try:
+            from huggingface_hub import HfApi
+            api = HfApi()
+            api.create_repo(repo, private=True, exist_ok=True)
+            api.upload_file(path_or_fileobj=str(tgz), path_in_repo="wsp_backup.tgz", repo_id=repo)
+            done.append(f"hf:{repo}")
+        except Exception as e:
+            log.warning("Hugging Face backup failed: %s", e)
+    size = tgz.stat().st_size / 1e6
+    if done:
+        log.info("Backup \"%s\" (%.0f MB) -> %s", tag, size, ", ".join(done))
+    else:
+        log.info("Backup \"%s\" (%.0f MB) kept locally only: %s (no destination available)", tag, size, tgz)

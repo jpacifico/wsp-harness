@@ -1,0 +1,63 @@
+# Records activations. Called by the worker only.
+#   summary: mean over tokens + last token, for mlp_out, attn_out and resid
+#   tokens : token-by-token activations (float16) for the requested keys, with the list of tokens
+#   attn   : attention patterns [heads, query, key] (float16), with the list of tokens
+import sys, json, torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+model_dir, inp, out, layers_s, mode, keys_s, max_len = sys.argv[1:8]
+layers = [int(x) for x in layers_s.split(",")]
+keys = [k for k in keys_s.split(",") if k]
+max_len = int(max_len)
+
+tok = AutoTokenizer.from_pretrained(model_dir)
+extra = {"attn_implementation": "eager"} if mode == "attn" else {}   # only "eager" attention returns the attention weights
+model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype=torch.bfloat16, device_map="cuda", **extra).eval()
+n_layers = len(model.model.layers)
+for L in layers:
+    assert 0 <= L < n_layers, f"Layer {L} out of range (0..{n_layers - 1})"
+
+cap = {}
+def hook(key):
+    def f(module, inputs, output):
+        cap[key] = (output[0] if isinstance(output, tuple) else output).detach()
+    return f
+if mode in ("summary", "tokens"):
+    wanted = ["mlp_out", "attn_out", "resid"] if mode == "summary" else keys
+    for L in layers:
+        block = model.model.layers[L]
+        modules = {"mlp_out": block.mlp, "attn_out": block.self_attn, "resid": block}
+        for k in wanted:
+            modules[k].register_forward_hook(hook(f"{k}.{L}"))
+
+rows = [json.loads(l) for l in open(inp, encoding="utf-8") if l.strip()]
+ids, tokens, acts, attn = [], [], {}, {}
+with torch.no_grad():
+    for i, r in enumerate(rows):
+        text = tok.apply_chat_template(r["messages"], tokenize=False) if "messages" in r else r["text"]
+        enc = tok(text, return_tensors="pt", truncation=True, max_length=max_len).to("cuda")
+        cap.clear()
+        o = model(**enc, output_attentions=(mode == "attn"))
+        ids.append(r.get("id", i))
+        if mode != "summary":
+            tokens.append([tok.decode([t]) for t in enc["input_ids"][0].tolist()])
+        if mode == "summary":
+            for k, v in cap.items():
+                v = v[0].float()                       # [tokens, hidden]
+                acts.setdefault(k, {"mean": [], "last": []})
+                acts[k]["mean"].append(v.mean(0).cpu())
+                acts[k]["last"].append(v[-1].cpu())
+        elif mode == "tokens":
+            for k, v in cap.items():
+                acts.setdefault(k, []).append(v[0].to(torch.float16).cpu())
+        else:
+            for L in layers:
+                attn.setdefault(f"attn.{L}", []).append(o.attentions[L][0].to(torch.float16).cpu())
+
+res = {"ids": ids, "layers": layers, "mode": mode}
+if mode == "summary":
+    res["activations"] = {k: {"mean": torch.stack(v["mean"]), "last": torch.stack(v["last"])} for k, v in acts.items()}
+elif mode == "tokens":
+    res.update(tokens=tokens, activations=acts)
+else:
+    res.update(tokens=tokens, attention=attn)
+torch.save(res, out)
