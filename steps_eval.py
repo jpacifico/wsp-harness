@@ -449,7 +449,7 @@ def results(ctx):
     pred = read_json(p.harness / "reports" / "prediction_before_edits.json")
     edit_report = read_json(p.harness / "reports" / "edit" / "edit_report.json")
     review = (p.harness / "reports" / "review.txt")
-    n_alerts = len([l for l in review.read_text().splitlines() if l.strip()]) if review.exists() else None
+    n_alerts = len([l for l in review.read_text().splitlines() if l.startswith("[")]) if review.exists() else None
     if lang and lang.get("model_fingerprint") != m["fingerprint"]:
         log.warning("The language test was run on another version of the edited model: run eval-language again.")
     if tasks and tasks.get("model_fingerprint") != m["fingerprint"]:
