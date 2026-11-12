@@ -319,7 +319,7 @@ def main(argv=None) -> int:
     ap.add_argument("--follow", action="store_true", help="log: follow the log live")
     ap.add_argument("--lines", type=int, default=60, help="log: number of lines shown")
     ap.add_argument("--to", help="collect: destination folder (the reports go to DIR/<model>/)")
-    args = ap.parse_args(argv)
+    args = ap.parse_intermixed_args(argv)          # options may come anywhere, e.g. check --live download
     cfg = load_config(args.config)
     p = Paths(cfg)
     ctx = SimpleNamespace(cfg=cfg, paths=p, args=args, reset_steps=lambda names: reset_steps(p, names))
