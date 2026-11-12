@@ -32,7 +32,7 @@ SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC))
 import pipeline  # noqa: E402  (list of the steps)
 
-ALLOWED = set(pipeline.BY_NAME) | {"all", "status", "backup"} | {"--live", "--redo"}
+ALLOWED = set(pipeline.BY_NAME) | {"all", "status", "backup", "restore"} | {"--live", "--redo"}
 SECRET_ENV = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "WSP_CONFIG"]
 
 

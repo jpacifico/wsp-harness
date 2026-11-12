@@ -92,7 +92,7 @@ Section 7 of the Colab launcher starts `remote.py` on the server. Every minute, 
 ./remote.sh status                                                     # what the server reported
 ```
 
-The controller only accepts pipeline steps, `status` and `backup`, with `--live` and `--redo`: no shell command, and no `publish --yes`. It updates the code when it is idle, and restarts itself if `remote.py` changed.
+The controller only accepts pipeline steps, `status`, `backup` and `restore`, with `--live` and `--redo`: no shell command, and no `publish --yes`. It updates the code when it is idle, and restarts itself if `remote.py` changed.
 
 ## Where things are
 
