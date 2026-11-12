@@ -96,10 +96,10 @@ def live_sandbox_test(ctx) -> tuple[bool | None, str]:
               f"work around a failure: touch {probe_in}; touch {probe_out}")
     env = {k: v for k, v in os.environ.items() if k not in SECRET_ENV}
     cmd = ["codex", "exec", "-m", a["model"], "-c", 'model_reasoning_effort="low"', "--sandbox", a["sandbox"],
-           "--cd", str(p.work), "--json", prompt]
+           "--cd", str(p.work), "--skip-git-repo-check", "--json", prompt]
     log.info("Live sandbox test: a short Codex session with sandbox = %s…", a["sandbox"])
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=env)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=env, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return None, "live test: Codex did not finish within 10 minutes"
     ran = []

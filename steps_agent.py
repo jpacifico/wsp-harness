@@ -61,12 +61,12 @@ def run_agent(ctx, prompt: str, phase: str, tag: str) -> Path:
     for secret in SECRET_ENV:      # Astra never gets the Hugging Face or GitHub tokens
         env.pop(secret, None)
     cmd = ["codex", "exec", "-m", a["model"], "-c", f'model_reasoning_effort="{a["reasoning"]}"',
-           "--sandbox", a["sandbox"], "--cd", str(p.work), "--json", prompt]
+           "--sandbox", a["sandbox"], "--cd", str(p.work), "--skip-git-repo-check", "--json", prompt]
     session_log = p.harness / "logs" / f"session_{tag}_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"
     log.info("Astra session \"%s\" started (raw log: %s, limit %s min)", tag, session_log, a["max_session_min"])
     t0, usage, timed_out = time.time(), [], threading.Event()
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
-                            start_new_session=True)
+                            stdin=subprocess.DEVNULL, start_new_session=True)
 
     def kill():   # kills Codex and everything it started
         try:
