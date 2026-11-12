@@ -46,6 +46,7 @@ This page describes what each step of the pipeline does, what it produces, and h
 
 - **What happens:** the original Chocolatine answers three French questions in BF16. The answers are shown in the log.
 - **Purpose:** checks that the model loads and answers correctly before spending Astra sessions. It does not count against Astra's budget.
+- **Engine:** vLLM, or transformers for a model vLLM does not run, such as Aramis-2B-BitNet (`backend` in the configuration). The same engine is used by Astra's runs and by the evaluations.
 
 ## 5. `audit`: the diagnosis (Astra session)
 

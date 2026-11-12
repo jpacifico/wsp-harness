@@ -11,9 +11,14 @@ backup_dir = "/content/drive/MyDrive/wsp_backups"
 backup_hf_repo = ""          # e.g. "jpacifico/wsp-chocolatine-logs"; "" to disable
 
 [models]
-chocolatine = "jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1"
-base = "Qwen/Qwen3-4B-Instruct-2507"          # starting model, for the diffs
+target = "jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1"   # the model Astra audits and edits
+base = "Qwen/Qwen3-4B-Instruct-2507"          # its starting model, reference of the diffs
 export_name = "Chocolatine-2-4B-Instruct-DPO-v2.1-wsp"
+backend = "vllm"                              # "vllm", or "transformers" for architectures vLLM does not run
+# Shown to Astra at the top of AGENTS.md ("You are working on …")
+description = "Chocolatine-2-4B-Instruct-DPO-v2.1: a 4-billion-parameter Qwen3ForCausalLM (36 layers), post-trained with DPO and merged from Qwen3-4B-Instruct-2507. Its goal: be excellent in French."
+# Architecture notes for Astra, added to AGENTS.md ("" for none)
+notes = ""
 
 [astra]
 model = "gpt-6-astra"

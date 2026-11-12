@@ -1,6 +1,6 @@
 AUDIT phase. Read AGENTS.md first. You do not change any weight during this phase.
 
-Goal: evaluate Chocolatine on the criteria below, and estimate for each one whether it can be improved by a targeted weight edit.
+Goal: evaluate the model on the criteria below, and estimate for each one whether it can be improved by a targeted weight edit.
 
 Criteria:
 1. Language consistency (answers in French, does not switch language mid-answer)

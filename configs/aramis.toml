@@ -1,0 +1,72 @@
+# Configuration of the pipeline for Aramis-2B-BitNet-bf16.
+# Use it with:  python pipeline.py --config configs/aramis.toml <step>
+# Everything goes under /content/aramis, separate from the Chocolatine runs.
+
+[paths]
+root = "/content/aramis"
+backup_dir = "/content/drive/MyDrive/wsp_backups/aramis"
+backup_hf_repo = ""
+
+[models]
+target = "jpacifico/Aramis-2B-BitNet-bf16"
+base = "microsoft/bitnet-b1.58-2B-4T-bf16"     # starting model of the DPO + merges, reference of the diffs
+export_name = "Aramis-2B-BitNet-bf16-wsp"
+backend = "transformers"                       # vLLM does not run BitNet
+description = "Aramis-2B-BitNet-bf16: a 2.4-billion-parameter BitNet b1.58 model (BitNetForCausalLM), post-trained from microsoft/bitnet-b1.58-2B-4T-bf16 with bilingual DPO (French and English) and model merging (Model Stock and TIES). Its goal: strong language understanding and instruction following in French and English, for a model that runs with ternary weights."
+notes = """
+Architecture: 30 layers, hidden size 2560, MLP intermediate size 6912 with a squared-ReLU activation (relu2), 20 attention heads and 5 key/value heads (grouped-query attention, head dimension 128). Each block has two extra RMSNorms: self_attn.attn_sub_norm (applied before o_proj) and mlp.ffn_sub_norm (applied before down_proj). The input embedding and the output layer share the same matrix (model.embed_tokens.weight). The chat template writes the turns as "User: …<|eot_id|>" and "Assistant: …"; there is no default system prompt.
+
+Quantization, essential for any edit. The files store BF16 "master" weights, but every linear layer (q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj) is quantized to ternary values at every forward pass:
+
+    s = mean(|W|) over the whole tensor (in float32, at least 1e-5)
+    W_effective = clamp(round(W / s), -1, 1) * s
+
+and the inputs of these layers are quantized to 8 bits per token (scale 127 / max|x| over the hidden dimension). Consequences:
+- What the model computes is W_effective, not W. Analyse W_effective: compute it in your scripts with the formula above.
+- A small continuous change of W often changes nothing (no entry crosses a rounding threshold), or moves entries by a whole step. A large change also changes s, hence every entry of the tensor.
+- Exact linear-algebra edits, such as removing a direction (W - d dᵀW), are not preserved after quantization. Compute the effect on W_effective before applying an edit.
+- The RMSNorm weights (input_layernorm, post_attention_layernorm, attn_sub_norm, ffn_sub_norm, model.norm) and model.embed_tokens (also the output layer) are not quantized: they are continuous levers.
+"""
+
+[astra]
+model = "gpt-6-astra"
+reasoning = "high"
+sandbox = "workspace-write"
+max_session_min = 180
+# Aramis is bilingual: the right language is the language of the question
+criterion = "Language consistency (answers in the language of the question, French for French questions; does not switch language mid-answer)"
+previous_context = ""                          # no previous session for this model
+
+[harness]
+budget_audit = 15
+budget_edit = 35
+max_prompts_per_run = 512
+max_tokens = 2048                              # the model's context is 4096 tokens
+job_timeout_s = 3600
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 32
+max_texts_attn = 8
+max_layers_detailed = 4
+max_length = 2048
+max_length_detailed = 1024
+
+[harness.sampling]                             # no recommended settings published for Aramis: common defaults
+temperature = 0.6
+top_p = 0.9
+top_k = 0
+min_p = 0.0
+
+[eval]
+language_test = "eval/language_test.json"
+language_samples = 2
+mc_tasks = ["french_bench_arc_challenge", "french_bench_hellaswag", "french_bench_grammar", "french_bench_vocab"]
+gen_tasks = ["ifeval"]
+limit = 300
+
+[publish]
+repo = "jpacifico/Aramis-2B-BitNet-bf16-wsp"
+private = true
+license = "mit"
+include_edit_tensors = true

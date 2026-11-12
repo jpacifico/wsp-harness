@@ -46,6 +46,7 @@ Cette page décrit ce que fait chaque étape du pipeline, ce qu'elle produit, et
 
 - **Ce qui se passe :** Chocolatine d'origine répond à trois questions en français, en BF16. Les réponses s'affichent dans le journal.
 - **But :** vérifier que le modèle se charge et répond correctement avant de dépenser des sessions d'Astra. Ce test ne compte pas dans le budget d'Astra.
+- **Moteur :** vLLM, ou transformers pour un modèle que vLLM ne sait pas faire tourner, comme Aramis-2B-BitNet (`backend` dans la configuration). Le même moteur sert aux lancements d'Astra et aux évaluations.
 
 ## 5. `audit` : le diagnostic (session d'Astra)
 

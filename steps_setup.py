@@ -8,9 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from common import SRC, StepError, fresh_harness_state, log, render, run, wsp
+from common import SRC, StepError, fresh_harness_state, gen_script, log, render, run, wsp
 
-HARNESS_FILES = ["wsp.py", "_gen.py", "_trace.py"]
+HARNESS_FILES = ["wsp.py", "_gen.py", "_gen_hf.py", "_trace.py"]
 
 
 def make_dirs(p) -> None:
@@ -141,6 +141,13 @@ def check(ctx):
         raise StepError("torch does not see a GPU with BF16 support (a T4 does not support BF16: use an A100 or an L4).\n"
                         + r.stdout + r.stderr[-800:])
     log.info("torch: CUDA and BF16 OK")
+    backend = cfg["models"]["backend"]
+    probe = "import vllm; print('vLLM', vllm.__version__)" if backend == "vllm" else \
+            "import transformers; print('transformers', transformers.__version__)"
+    r = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise StepError(f"The generation backend ({backend}) cannot be imported: run install.sh.\n" + r.stderr[-800:])
+    log.info("Generation backend: %s", r.stdout.strip())
     if not shutil.which("codex"):
         raise StepError("Codex CLI not found: run install.sh.")
     log.info("Codex: %s", subprocess.run(["codex", "--version"], capture_output=True, text=True).stdout.strip())
@@ -177,8 +184,8 @@ def download(ctx):
     p, cfg = ctx.paths, ctx.cfg
     make_dirs(p)
     patterns = ["*.json", "*.safetensors", "*.txt", "*.model", "*.jinja"]
-    for repo, dst in [(cfg["models"]["chocolatine"], p.original), (cfg["models"]["base"], p.base)]:
-        old = p.work / "models" / dst.name           # layout of the old notebook: move instead of downloading again
+    for repo, dst in [(cfg["models"]["target"], p.original), (cfg["models"]["base"], p.base)]:
+        old = p.work / "models" / ("original" if dst == p.original else "qwen_base")   # old notebook layout: move it
         if old.is_dir() and not dst.exists():
             log.info("Moving %s -> %s", old, dst)
             shutil.move(str(old), str(dst))
@@ -198,7 +205,8 @@ def harness_config(ctx) -> dict:
             "max_tokens": h["max_tokens"],
             "trace": dict(h["trace"]),
             "sampling": dict(h["sampling"]),
-            "job_timeout_s": h["job_timeout_s"]}
+            "job_timeout_s": h["job_timeout_s"],
+            "backend": ctx.cfg["models"]["backend"]}
 
 
 def setup(ctx):
@@ -211,8 +219,11 @@ def setup(ctx):
         json.dump(harness_config(ctx), f, indent=2)
     for name in HARNESS_FILES:
         shutil.copy(SRC / "harness" / name, p.harness / name)
-    (p.work / "AGENTS.md").write_text(render("harness/AGENTS.md", WORK=p.work, HARNESS=p.harness, EVAL=p.evals, SRC=SRC),
-                                      encoding="utf-8")
+    m = ctx.cfg["models"]
+    notes = f"\n## About this model\n{m['notes'].strip()}\n" if m["notes"].strip() else ""
+    (p.work / "AGENTS.md").write_text(render("harness/AGENTS.md", WORK=p.work, HARNESS=p.harness, EVAL=p.evals, SRC=SRC,
+                                             MODEL_DESCRIPTION=m["description"].strip(), TARGET=m["target"],
+                                             BASE=m["base"], BASE_DIR=p.base, MODEL_NOTES=notes), encoding="utf-8")
     if not p.harness_state.exists():
         with open(p.harness_state, "w") as f:
             json.dump(fresh_harness_state(), f, indent=2)
@@ -244,10 +255,10 @@ def smoke(ctx):
     """Runs the original Chocolatine in BF16 on three prompts (outside Astra's budget)."""
     from steps_agent import stop_worker
     p = ctx.paths
-    stop_worker()
+    stop_worker(p)
     inp, out = p.harness / "tmp" / "smoke.jsonl", p.harness / "tmp" / "smoke_out.jsonl"
     inp.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in SMOKE), encoding="utf-8")
-    run([sys.executable, p.harness / "_gen.py", p.original, inp, out, "512", json.dumps(ctx.cfg["harness"]["sampling"])],
+    run([sys.executable, p.harness / gen_script(ctx.cfg), p.original, inp, out, "512", json.dumps(ctx.cfg["harness"]["sampling"])],
         cwd=p.harness)
     for line in out.read_text(encoding="utf-8").splitlines():
         r = json.loads(line)

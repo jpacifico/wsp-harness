@@ -5,7 +5,7 @@ Reading the weights (free; `wsp <command> -h` for details):
   status                          phase, remaining budget, applied edits
   list [--filter TXT]             list of tensors (name, shape)
   stats NAME [--topk K]           statistics of a tensor (current weights)
-  diff NAME [--ref base|original] difference with the original Qwen3 (base) or the original Chocolatine
+  diff NAME [--ref base|original] difference with the reference model (base) or the original model
   diff-summary [--ref ...]        most modified tensors and layers
 
 Model runs (1 run each):
@@ -27,11 +27,16 @@ HARNESS = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HARNESS, "config.json")))
 WORK = CFG["work"]
 STATE_PATH = os.path.join(HARNESS, "state.json")
-ORIG, BASE, CUR = (os.path.join(HARNESS, "models", x) for x in ("original", "qwen_base", "current"))
+ORIG, CUR = os.path.join(HARNESS, "models", "original"), os.path.join(HARNESS, "models", "current")
+# Reference model for the diffs (models/base; models/qwen_base in the first Chocolatine runs)
+BASE = next((d for d in (os.path.join(HARNESS, "models", x) for x in ("base", "qwen_base")) if os.path.isdir(d)),
+            os.path.join(HARNESS, "models", "base"))
 APPLIED = os.path.join(HARNESS, "edits_applied")
 QUEUE = os.path.join(WORK, "queue")
 PENDING = os.path.join(WORK, "cache", "pending")
-GEN, TRACE = os.path.join(HARNESS, "_gen.py"), os.path.join(HARNESS, "_trace.py")
+# Generation backend: vLLM, or transformers for architectures vLLM does not run (e.g. BitNet)
+GEN = os.path.join(HARNESS, "_gen_hf.py" if CFG.get("backend") == "transformers" else "_gen.py")
+TRACE = os.path.join(HARNESS, "_trace.py")
 ADMIN = {"worker", "rebuild", "set-phase"}
 PHASES = ("audit", "edit", "closed")
 

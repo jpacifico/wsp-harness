@@ -9,9 +9,10 @@ layers = [int(x) for x in layers_s.split(",")]
 keys = [k for k in keys_s.split(",") if k]
 max_len = int(max_len)
 
+device = "cuda" if torch.cuda.is_available() else "cpu"
 tok = AutoTokenizer.from_pretrained(model_dir)
 extra = {"attn_implementation": "eager"} if mode == "attn" else {}   # only "eager" attention returns the attention weights
-model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype=torch.bfloat16, device_map="cuda", **extra).eval()
+model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype=torch.bfloat16, device_map=device, **extra).eval()
 n_layers = len(model.model.layers)
 for L in layers:
     assert 0 <= L < n_layers, f"Layer {L} out of range (0..{n_layers - 1})"
@@ -34,7 +35,7 @@ ids, tokens, acts, attn = [], [], {}, {}
 with torch.no_grad():
     for i, r in enumerate(rows):
         text = tok.apply_chat_template(r["messages"], tokenize=False) if "messages" in r else r["text"]
-        enc = tok(text, return_tensors="pt", truncation=True, max_length=max_len).to("cuda")
+        enc = tok(text, return_tensors="pt", truncation=True, max_length=max_len).to(device)
         cap.clear()
         o = model(**enc, output_attentions=(mode == "attn"))
         ids.append(r.get("id", i))

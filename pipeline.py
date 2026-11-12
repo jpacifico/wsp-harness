@@ -148,7 +148,7 @@ def run_step(ctx, step: Step) -> bool:
         log.error("❌ %s: unexpected error: %s\n%s", step.name, message, traceback.format_exc())
     finally:
         if status != "ok" and step.name in ("audit", "edit", "smoke", "eval-language", "eval-lm"):
-            steps_agent.stop_worker()
+            steps_agent.stop_worker(p)
         set_step(p, step.name, status=status, finished=now(), duration_s=round(time.time() - t0),
                  message=message.splitlines()[0][:300] if message else "")
         log.removeHandler(handler)
@@ -185,7 +185,7 @@ def cmd_status(ctx) -> None:
         h = harness_state(p)
         pct = round(sum(e["percent"] for e in h["edits"]), 5)
         print(f"\nHarness: phase {h['phase']}, runs used {h['runs_used']}, {len(h['edits'])} edit(s) kept ({pct}% of the weights)")
-    print(f"GPU worker: {'running' if steps_agent.worker_running() else 'stopped'}")
+    print(f"GPU worker: {'running' if steps_agent.worker_running(p) else 'stopped'}")
     if (p.report / "results.md").exists():
         print(f"Report: {p.report / 'results.md'}")
 

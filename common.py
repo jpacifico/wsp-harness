@@ -27,10 +27,23 @@ class StepError(Exception):
 # ---------- configuration and paths ----------
 def load_config(path: str | Path | None = None) -> dict:
     path = Path(path or os.environ.get("WSP_CONFIG") or SRC / "config.toml")
+    if not path.is_absolute() and not path.exists():
+        path = SRC / path
     with open(path, "rb") as f:
         cfg = tomllib.load(f)
     cfg["_file"] = str(path)
+    m = cfg["models"]
+    if "target" not in m and "chocolatine" in m:     # older config files
+        m["target"] = m["chocolatine"]
+    m.setdefault("backend", "vllm")
+    m.setdefault("description", m["target"])
+    m.setdefault("notes", "")
     return cfg
+
+
+def gen_script(cfg: dict) -> str:
+    """Generation script of the harness for this model: vLLM, or transformers (e.g. BitNet)."""
+    return "_gen_hf.py" if cfg["models"]["backend"] == "transformers" else "_gen.py"
 
 
 class Paths:
@@ -47,7 +60,8 @@ class Paths:
         self.report = self.root / "report"
         self.models = self.harness / "models"
         self.original = self.models / "original"
-        self.base = self.models / "qwen_base"
+        # reference model for the diffs: models/base (models/qwen_base in the first Chocolatine runs)
+        self.base = self.models / ("qwen_base" if (self.models / "qwen_base").is_dir() else "base")
         self.current = self.models / "current"
         self.wsp = self.harness / "wsp.py"
         self.harness_state = self.harness / "state.json"

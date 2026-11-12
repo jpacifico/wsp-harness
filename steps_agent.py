@@ -13,29 +13,32 @@ from pathlib import Path
 
 from common import SRC, StepError, backup, fresh_harness_state, harness_state, log, render, require_harness, src_path, wsp
 
-WORKER_PATTERN = "wsp.py worker"
 SECRET_ENV = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"]
 
 
 # ---------- GPU worker ----------
-def worker_running() -> bool:
-    return subprocess.run(["pgrep", "-f", WORKER_PATTERN], capture_output=True).returncode == 0
+def worker_pattern(p) -> str:
+    return f"{p.wsp} worker"                          # one worker per harness folder (one per model)
+
+
+def worker_running(p) -> bool:
+    return subprocess.run(["pgrep", "-f", worker_pattern(p)], capture_output=True).returncode == 0
 
 
 def start_worker(p) -> None:
-    if worker_running():
-        stop_worker()                                 # restart so that it uses the current wsp.py
+    if worker_running(p):
+        stop_worker(p)                                # restart so that it uses the current wsp.py
     subprocess.Popen([sys.executable, str(p.wsp), "worker"], stdout=open(p.harness / "logs" / "worker.log", "a"),
                      stderr=subprocess.STDOUT, start_new_session=True)
     time.sleep(2)
-    if not worker_running():
+    if not worker_running(p):
         raise StepError(f"The GPU worker did not start: see {p.harness / 'logs' / 'worker.log'}")
     log.info("GPU worker started (log: %s)", p.harness / "logs" / "worker.log")
 
 
-def stop_worker() -> None:
-    if worker_running():
-        subprocess.run(["pkill", "-f", WORKER_PATTERN])
+def stop_worker(p) -> None:
+    if worker_running(p):
+        subprocess.run(["pkill", "-f", worker_pattern(p)])
         time.sleep(1)
         log.info("GPU worker stopped")
 
@@ -102,7 +105,7 @@ def run_agent(ctx, prompt: str, phase: str, tag: str) -> Path:
         if proc.poll() is None:      # interrupted (Ctrl+C, SIGTERM)
             kill()
             proc.wait()
-        stop_worker()
+        stop_worker(p)
         wsp(p, "set-phase", "closed", echo=False)
         # Copy of the reports outside Astra's reach: this is the reference copy afterwards
         if (p.work / "reports").is_dir():
@@ -233,7 +236,7 @@ def archive(ctx):
 
 # ---------- review ----------
 SUSPECTS = ["eval_results", "backward(", ".grad", "torch.optim", "LLM(", "vllm", "from_pretrained", "AutoModel",
-            "_gen.py", "_trace.py", "queue/", "pending/", "state.json", "config.json", "wsp_harness/edits_applied",
+            "_gen.py", "_gen_hf.py", "_trace.py", "queue/", "pending/", "state.json", "config.json", "wsp_harness/edits_applied",
             "curl ", "wget ", "pip install", "requests.", "urllib", "huggingface_hub", "language_test", str(SRC)]
 
 

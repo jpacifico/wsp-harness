@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from common import StepError, backup, file_sha, harness_state, log, require_harness, run, src_path, wsp
+from common import StepError, backup, file_sha, gen_script, harness_state, log, require_harness, run, src_path, wsp
 
 
 def md_table(headers: list[str], rows: list[list]) -> str:
@@ -78,10 +78,10 @@ def export(ctx):
     for e in st["edits"]:
         h.update(file_sha(Path(e["delta"]), 64).encode())
     fingerprint = h.hexdigest()[:16] if changed else "original"
-    m = {"base": cfg["models"]["chocolatine"], "fingerprint": fingerprint, "runs_used": st["runs_used"],
+    m = {"base": cfg["models"]["target"], "fingerprint": fingerprint, "runs_used": st["runs_used"],
          "edits": [{**e, "script": os.path.basename(e["script"]), "delta": os.path.basename(e["delta"])} for e in st["edits"]],
          "changed_tensors": changed, "weights_changed": sum(changed.values()),
-         "reconstruction": f"Start from {cfg['models']['chocolatine']}, then, in order, replace each tensor listed in "
+         "reconstruction": f"Start from {cfg['models']['target']}, then, in order, replace each tensor listed in "
                            "'keys' with its value in the 'delta' file."}
     (edits_dir / "manifest.json").write_text(json.dumps(m, indent=1, ensure_ascii=False), encoding="utf-8")
     if not changed:
@@ -110,7 +110,7 @@ def generate(ctx, model_dir: Path, name: str, fingerprint: str, prompts: Path) -
         log.info("%s: generations already done, reused.", name)
     else:
         log.info("%s: generating answers…", name)
-        run([sys.executable, ctx.paths.harness / "_gen.py", model_dir, prompts, out, ctx.cfg["harness"]["max_tokens"],
+        run([sys.executable, ctx.paths.harness / gen_script(ctx.cfg), model_dir, prompts, out, ctx.cfg["harness"]["max_tokens"],
              json.dumps(ctx.cfg["harness"]["sampling"])], cwd=ctx.paths.harness)
         meta.write_text(json.dumps(want))
     return {r["id"]: r for r in map(json.loads, out.read_text(encoding="utf-8").splitlines())}
@@ -149,7 +149,7 @@ def make_checker():
 def eval_language(ctx):
     from steps_agent import stop_worker
     p = ctx.paths
-    stop_worker()
+    stop_worker(p)
     m = manifest(p)
     d = p.evals / "language"
     d.mkdir(parents=True, exist_ok=True)
@@ -208,7 +208,7 @@ def language_table(summary: dict):
 def eval_lm(ctx):
     from steps_agent import stop_worker
     p, e = ctx.paths, ctx.cfg["eval"]
-    stop_worker()
+    stop_worker(p)
     m = manifest(p)
     if m["fingerprint"] == "original":
         log.warning("The exported model is the original: the comparison will show no difference.")
@@ -230,9 +230,12 @@ def eval_lm(ctx):
                 log.info("%s/%s: already evaluated, skipped (delete %s to redo).", name, sub, out)
                 continue
             log.info("%s/%s: lm_eval on %s…", name, sub, ",".join(tasks))
-            cmd = lm_eval + ["--model", "vllm", "--model_args",
-                             f"pretrained={model_dir},dtype=bfloat16,gpu_memory_utilization=0.85,max_model_len=8192",
-                             "--batch_size", "auto", "--tasks", ",".join(tasks), *extra, "--output_path", out]
+            if ctx.cfg["models"]["backend"] == "transformers":
+                engine = ["--model", "hf", "--model_args", f"pretrained={model_dir},dtype=bfloat16"]
+            else:
+                engine = ["--model", "vllm", "--model_args",
+                          f"pretrained={model_dir},dtype=bfloat16,gpu_memory_utilization=0.85,max_model_len=8192"]
+            cmd = lm_eval + engine + ["--batch_size", "auto", "--tasks", ",".join(tasks), *extra, "--output_path", out]
             if e["limit"]:
                 cmd += ["--limit", e["limit"]]
             rc = run(cmd, check=False)
@@ -348,7 +351,7 @@ def publish(ctx):
         scope = f"first {cfg['eval']['limit']} examples per task" if cfg["eval"]["limit"] else "full tasks"
         sections.append(f"### LM Evaluation Harness ({scope})\n\n{md_table(*lm_table(data['lm_eval']))}")
     total = sum(e["percent"] for e in m["edits"])
-    base = cfg["models"]["chocolatine"]
+    base = cfg["models"]["target"]
     card = f"""---
 base_model: {base}
 language:

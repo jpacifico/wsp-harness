@@ -1,14 +1,14 @@
 # Rules of the Weight-Space Programming harness
 
-You are working on Chocolatine-2-4B-Instruct-DPO-v2.1: a 4-billion-parameter Qwen3ForCausalLM (36 layers), post-trained with DPO and merged from Qwen3-4B-Instruct-2507. Its goal: be excellent in French.
+You are working on {{MODEL_DESCRIPTION}}
 
 ## Folders
 - {{WORK}}: your workspace, the only place where you can write. prompts/, runs/, artifacts/, edits/, reports/ are yours.
 - {{HARNESS}}/models/current: current weights (changed only through `wsp apply` and `wsp undo`)
-- {{HARNESS}}/models/original: the original Chocolatine
-- {{HARNESS}}/models/qwen_base: the original Qwen3-4B-Instruct-2507
+- {{HARNESS}}/models/original: the original {{TARGET}}
+- {{BASE_DIR}}: the original {{BASE}}, its starting model (reference of `wsp diff --ref base`)
 You can read {{HARNESS}}, but not write to it.
-
+{{MODEL_NOTES}}
 ## Tools
 Run `wsp -h` for the full list.
 - `wsp status`, `wsp list`, `wsp stats`, `wsp diff`, `wsp diff-summary`: reading the weights (free).

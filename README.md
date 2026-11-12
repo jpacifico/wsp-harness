@@ -20,6 +20,27 @@ On Colab, open [colab_launcher.ipynb](colab_launcher.ipynb). It gets the code on
 
 Set `root` in [config.toml](config.toml) to where the work should go. The default, `/content`, is the Colab path; on another machine, use for example `~/wsp_run`.
 
+## Working on another model
+
+Each model has its own configuration file. [config.toml](config.toml) is for Chocolatine; [configs/aramis.toml](configs/aramis.toml) is for [Aramis-2B-BitNet-bf16](https://huggingface.co/jpacifico/Aramis-2B-BitNet-bf16). Choose one with `--config` or the `WSP_CONFIG` environment variable (on Colab, `MODEL_CONFIG` in the first cell of the launcher):
+
+```bash
+python pipeline.py --config configs/aramis.toml all --detach
+python pipeline.py --config configs/aramis.toml status
+```
+
+Each configuration has its own `root`, so the folders, the state, the budget and the backups of one model never touch the other's. Run one model at a time: they share the GPU.
+
+For a new model, copy a configuration and set, in `[models]`:
+- `target`, the model to audit and edit, and `base`, its starting model (reference of the diffs);
+- `backend`: `vllm`, or `transformers` for an architecture vLLM does not run;
+- `description` and `notes`, shown to Astra in its rules: what the model is, and anything about its architecture that matters for an edit.
+
+Aramis is a BitNet b1.58 model, which changes three things:
+- vLLM does not run BitNet, so generation and LM Eval go through transformers (`backend = "transformers"`);
+- its linear weights are stored in BF16 but quantized to ternary values at every forward pass. A small edit of these weights may have no effect at all, so `notes` gives Astra the quantization formula, and points it to the continuous levers (the RMSNorm weights and the embeddings);
+- the reference of the diffs is `microsoft/bitnet-b1.58-2B-4T-bf16`.
+
 ## Steps
 
 [docs/phases.md](docs/phases.md) explains in detail what happens in each step and how to read its result ([version française](docs/phases.fr.md)).
@@ -78,8 +99,8 @@ Backups (everything except the full weights) go to `backup_dir` and/or `backup_h
 | `pipeline.py` | Command line: steps, state, lock, logs |
 | `steps_setup.py`, `steps_agent.py`, `steps_eval.py` | The steps |
 | `common.py` | Configuration, paths, logging, backups |
-| `config.toml` | All settings |
-| `harness/` | Installed on the server by `setup`: `wsp.py` (Astra's tool and the worker), `_gen.py` (vLLM), `_trace.py` (activations), `AGENTS.md` (Astra's rules) |
+| `config.toml`, `configs/` | All settings, one file per model |
+| `harness/` | Installed on the server by `setup`: `wsp.py` (Astra's tool and the worker), `_gen.py` (vLLM), `_gen_hf.py` (transformers), `_trace.py` (activations), `AGENTS.md` (Astra's rules) |
 | `prompts/` | Astra's prompts: audit, edit, summary of a previous session |
 | `eval/language_test.json` | Held-out language test (French prompts and an English control) |
 | `colab_launcher.ipynb` | Launcher for Colab |
