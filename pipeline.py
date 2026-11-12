@@ -16,6 +16,7 @@ Steps, in order:
   review         re-read Astra's commands and scripts for rule breaches
   export         rebuild and export the edited model, compare it with the original
   eval-language  held-out language test, original vs edited
+  eval-tasks     held-out test of small agentic-pipeline tasks (if configured), original vs edited
   eval-lm        LM Evaluation Harness, original vs edited
   results        report/results.md
   publish        model card; upload to Hugging Face only with --yes
@@ -57,10 +58,11 @@ STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download
               done_if=lambda p: (p.work / "reports" / "audit.json").exists()),
          Step("edit", steps_agent.edit, costly=True), Step("review", steps_agent.review),
          Step("export", steps_eval.export), Step("eval-language", steps_eval.eval_language),
-         Step("eval-lm", steps_eval.eval_lm), Step("results", steps_eval.results), Step("publish", steps_eval.publish),
+         Step("eval-tasks", steps_eval.eval_tasks), Step("eval-lm", steps_eval.eval_lm), Step("results", steps_eval.results), Step("publish", steps_eval.publish),
          Step("archive", steps_agent.archive)]
 BY_NAME = {s.name: s for s in STEPS}
-ALL = ["check", "download", "setup", "smoke", "audit", "edit", "review", "export", "eval-language", "eval-lm", "results"]
+ALL = ["check", "download", "setup", "smoke", "audit", "edit", "review", "export", "eval-language", "eval-tasks", "eval-lm",
+       "results"]
 COMMANDS = ["status", "log", "backup", "restore", "all"]
 
 
@@ -147,7 +149,7 @@ def run_step(ctx, step: Step) -> bool:
         message = f"{type(e).__name__}: {e}"
         log.error("❌ %s: unexpected error: %s\n%s", step.name, message, traceback.format_exc())
     finally:
-        if status != "ok" and step.name in ("audit", "edit", "smoke", "eval-language", "eval-lm"):
+        if status != "ok" and step.name in ("audit", "edit", "smoke", "eval-language", "eval-tasks", "eval-lm"):
             steps_agent.stop_worker(p)
         set_step(p, step.name, status=status, finished=now(), duration_s=round(time.time() - t0),
                  message=message.splitlines()[0][:300] if message else "")

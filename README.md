@@ -36,10 +36,14 @@ For a new model, copy a configuration and set, in `[models]`:
 - `backend`: `vllm`, or `transformers` for an architecture vLLM does not run;
 - `description` and `notes`, shown to Astra in its rules: what the model is, and anything about its architecture that matters for an edit.
 
+In `[astra]`, `audit_criteria` lists the criteria of the audit, and `criterion` the target of the edit phase (choose it after reading the audit). In `[eval]`, `tasks_test` adds the held-out test of agentic tasks.
+
 Aramis is a BitNet b1.58 model, which changes three things:
 - vLLM does not run BitNet, so generation and LM Eval go through transformers (`backend = "transformers"`);
 - its linear weights are stored in BF16 but quantized to ternary values at every forward pass. A small edit of these weights may have no effect at all, so `notes` gives Astra the quantization formula, and points it to the continuous levers (the RMSNorm weights and the embeddings);
 - the reference of the diffs is `microsoft/bitnet-b1.58-2B-4T-bf16`.
+
+Aramis is a bilingual French/English "agentic" model, meant to perform small tasks inside agentic pipelines. Its audit therefore looks at instruction following, structured outputs (JSON, tool calls, labels), the requested language, multi-turn consistency and concision. Its evaluation adds [eval/agentic_tasks.json](eval/agentic_tasks.json): 32 small pipeline tasks in French and English, checked automatically.
 
 ## Steps
 
@@ -56,6 +60,7 @@ Aramis is a BitNet b1.58 model, which changes three things:
 | `review` | Re-reads Astra's commands and scripts, looking for rule breaches | seconds |
 | `export` | Rebuilds the edited model, copies it with its edits, compares it with the original | 1–2 min |
 | `eval-language` | Held-out language test, original vs edited | minutes |
+| `eval-tasks` | Held-out test of small agentic-pipeline tasks (if `tasks_test` is set), original vs edited | minutes |
 | `eval-lm` | LM Evaluation Harness, original vs edited | tens of minutes |
 | `results` | Writes `report/results.md` | seconds |
 | `publish` | Writes the model card; uploads only with `--yes` | minutes |
@@ -103,4 +108,5 @@ Backups (everything except the full weights) go to `backup_dir` and/or `backup_h
 | `harness/` | Installed on the server by `setup`: `wsp.py` (Astra's tool and the worker), `_gen.py` (vLLM), `_gen_hf.py` (transformers), `_trace.py` (activations), `AGENTS.md` (Astra's rules) |
 | `prompts/` | Astra's prompts: audit, edit, summary of a previous session |
 | `eval/language_test.json` | Held-out language test (French prompts and an English control) |
+| `eval/agentic_tasks.json` | Held-out test of small agentic-pipeline tasks, in French and English |
 | `colab_launcher.ipynb` | Launcher for Colab |

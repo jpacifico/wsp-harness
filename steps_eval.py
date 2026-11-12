@@ -101,8 +101,8 @@ def language_rows(cfg) -> list[dict]:
 
 
 def generate(ctx, model_dir: Path, name: str, fingerprint: str, prompts: Path) -> dict:
-    """Generations of one model on the test set, reused if neither the prompts nor the model changed."""
-    d = ctx.paths.evals / "language"
+    """Generations of one model on a test set (next to its prompts), reused if neither the prompts nor the model changed."""
+    d = prompts.parent
     out, meta = d / f"{name}.jsonl", d / f"{name}.meta.json"
     want = {"prompts": file_sha(prompts), "model": fingerprint, "sampling": ctx.cfg["harness"]["sampling"],
             "max_tokens": ctx.cfg["harness"]["max_tokens"]}
@@ -204,6 +204,149 @@ def language_table(summary: dict):
     return headers, rows
 
 
+# ---------- agentic tasks test ----------
+def parse_json(text: str):
+    t = text.strip()
+    m = re.fullmatch(r"```[a-zA-Z]*\s*\n?(.*?)\n?```", t, flags=re.S)     # one surrounding code fence is tolerated
+    if m:
+        t = m.group(1).strip()
+    try:
+        return json.loads(t)
+    except ValueError:
+        return None
+
+
+def norm_answer(text: str) -> str:
+    t = text.strip().strip("\"'«»“” ").rstrip(".!").strip()
+    return re.sub(r"\s+", " ", t).lower()
+
+
+BULLET = re.compile(r"\s*(?:[-*•–]|\d+[.)])\s+\S")
+
+
+def check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, str]:
+    """All the checks of an item must pass; returns the first failure."""
+    r = response.strip()
+    for c in checks:
+        kind = c["type"]
+        if kind == "json":
+            obj = parse_json(r)
+            if obj is None:
+                return False, "invalid JSON"
+            if "keys" in c and (not isinstance(obj, dict) or any(k not in obj for k in c["keys"])):
+                return False, f"JSON keys missing (expected {c['keys']})"
+            for k, n in c.get("list_len", {}).items():
+                if not isinstance(obj.get(k), list) or len(obj[k]) != n:
+                    return False, f"\"{k}\" is not a list of {n} items"
+            if "array_len" in c and (not isinstance(obj, list) or len(obj) != c["array_len"]):
+                return False, f"not a JSON array of {c['array_len']} items"
+        elif kind == "tool_call":
+            obj = parse_json(r)
+            if not isinstance(obj, dict) or obj.get("tool") != c["tool"] or not isinstance(obj.get("arguments"), dict):
+                return False, f"not a call to {c['tool']} in the requested format"
+            for k, v in c.get("args", {}).items():
+                if k not in obj["arguments"] or (v is not None and v.lower() not in str(obj["arguments"][k]).lower()):
+                    return False, f"argument {k} missing or wrong"
+        elif kind == "one_of":
+            if norm_answer(r) not in [norm_answer(v) for v in c["values"]]:
+                return False, f"answer is not exactly one of {c['values']}"
+        elif kind == "regex":
+            if not re.fullmatch(c["pattern"], r, flags=re.S):
+                return False, "does not match the requested format"
+        elif kind == "contains":
+            missing = [v for v in c["values"] if v.lower() not in r.lower()]
+            if missing:
+                return False, f"missing: {missing}"
+        elif kind == "max_words":
+            n = len(re.findall(r"[^\W_]+(?:['’-][^\W_]+)*", r))
+            if n > c["value"]:
+                return False, f"{n} words (at most {c['value']})"
+        elif kind == "bullets":
+            lines = [l for l in r.splitlines() if l.strip()]
+            if not lines or not all(BULLET.match(l) for l in lines):
+                return False, "not only bullet lines"
+            if len(lines) != c["count"]:
+                return False, f"{len(lines)} bullets (expected {c['count']})"
+        elif kind == "language":
+            if not lang_check(r, c["lang"])[2]:
+                return False, f"not in {c['lang']}"
+        else:
+            raise StepError(f"Unknown check type in the tasks test: {kind}")
+    return True, ""
+
+
+def task_rows(cfg) -> tuple[list[dict], dict]:
+    data = json.loads(src_path(cfg["eval"]["tasks_test"]).read_text(encoding="utf-8"))
+    rows, items = [], {}
+    for it in data["items"]:
+        items[it["id"]] = it
+        for s in range(cfg["eval"].get("tasks_samples", 2)):
+            r = {"id": f"{it['id']}_s{s}", "seed": s}
+            if "messages" in it:
+                r["messages"] = it["messages"]
+            else:
+                r["prompt"] = it["prompt"]
+                if it.get("system"):
+                    r["system"] = it["system"]
+            rows.append(r)
+    return rows, items
+
+
+def eval_tasks(ctx):
+    """Held-out test of small agentic-pipeline tasks (JSON, tool calls, labels, formats, languages, multi-turn)."""
+    from steps_agent import stop_worker
+    p = ctx.paths
+    if not ctx.cfg["eval"].get("tasks_test"):
+        return "skipped (no tasks_test in the configuration)"
+    stop_worker(p)
+    m = manifest(p)
+    d = p.evals / "tasks"
+    d.mkdir(parents=True, exist_ok=True)
+    rows, items = task_rows(ctx.cfg)
+    prompts = d / "prompts.jsonl"
+    prompts.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+    lang_check = make_checker()
+    scores = {}
+    for name, model_dir, fp in [("original", p.original, "original"), ("edited", p.export, m["fingerprint"])]:
+        res = generate(ctx, model_dir, name, fp, prompts)
+        scores[name] = {}
+        for r in rows:
+            it = items[r["id"].rsplit("_s", 1)[0]]
+            ok, why = check_task(res[r["id"]]["response"], it["checks"], lang_check)
+            scores[name][r["id"]] = {"item": it["id"], "lang": it["lang"], "category": it["category"], "ok": ok, "why": why,
+                                     "cut": res[r["id"]]["finish_reason"] == "length", "response": res[r["id"]]["response"]}
+    summary = {"n_generations": len(rows), "model_fingerprint": m["fingerprint"], "models": {}, "pairs": {}, "flagged": {}}
+    for name, sc in scores.items():
+        v = list(sc.values())
+        groups = {"all": v, **{f"lang:{l}": [x for x in v if x["lang"] == l] for l in sorted({x["lang"] for x in v})},
+                  **{c: [x for x in v if x["category"] == c] for c in sorted({x["category"] for x in v})}}
+        summary["models"][name] = {g: {"n": len(xs), "pass_pct": round(100 * sum(x["ok"] for x in xs) / len(xs), 1)}
+                                   for g, xs in groups.items() if xs}
+        summary["flagged"][name] = [{"id": i, "why": x["why"], "excerpt": x["response"][:300]}
+                                    for i, x in sc.items() if not x["ok"]][:8]
+    ids = list(scores["original"])
+    summary["pairs"] = {"fixed": sum(1 for i in ids if not scores["original"][i]["ok"] and scores["edited"][i]["ok"]),
+                        "broken": sum(1 for i in ids if scores["original"][i]["ok"] and not scores["edited"][i]["ok"])}
+    (d / "summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False), encoding="utf-8")
+    (d / "scores.json").write_text(json.dumps(scores, ensure_ascii=False), encoding="utf-8")
+    log.info("\n%s", text_table(*tasks_table(summary)))
+    log.info("%d answer(s) fixed, %d broken by the edit", summary["pairs"]["fixed"], summary["pairs"]["broken"])
+    for name, fl in summary["flagged"].items():
+        for f in fl[:4]:
+            log.info("[%s, failed] %s: %s | %s", name, f["id"], f["why"], f["excerpt"][:160].replace("\n", " "))
+    backup(ctx.cfg, p, "eval-tasks")
+    s = summary["models"]
+    return f"tasks passed: original {s['original']['all']['pass_pct']}% -> edited {s['edited']['all']['pass_pct']}%"
+
+
+def tasks_table(summary: dict):
+    groups = list(summary["models"]["original"])
+    headers = ["group", "n", "original pass %", "edited pass %"]
+    rows = [[g, summary["models"]["original"][g]["n"], summary["models"]["original"][g]["pass_pct"],
+             summary["models"]["edited"].get(g, {}).get("pass_pct", "")] for g in groups]
+    return headers, rows
+
+
 # ---------- LM Evaluation Harness ----------
 def eval_lm(ctx):
     from steps_agent import stop_worker
@@ -286,6 +429,7 @@ def results(ctx):
     p = ctx.paths
     m = manifest(p)
     lang = read_json(p.evals / "language" / "summary.json")
+    tasks = read_json(p.evals / "tasks" / "summary.json") if ctx.cfg["eval"].get("tasks_test") else None
     lm = lm_results(p)
     pred = read_json(p.harness / "reports" / "prediction_before_edits.json")
     edit_report = read_json(p.harness / "reports" / "edit" / "edit_report.json")
@@ -293,8 +437,10 @@ def results(ctx):
     n_alerts = len([l for l in review.read_text().splitlines() if l.strip()]) if review.exists() else None
     if lang and lang.get("model_fingerprint") != m["fingerprint"]:
         log.warning("The language test was run on another version of the edited model: run eval-language again.")
+    if tasks and tasks.get("model_fingerprint") != m["fingerprint"]:
+        log.warning("The tasks test was run on another version of the edited model: run eval-tasks again.")
     data = {"date": time.strftime("%Y-%m-%d %H:%M"), "manifest": {k: m[k] for k in ("fingerprint", "runs_used", "edits", "weights_changed")},
-            "language": lang, "lm_eval": lm, "prediction": pred, "edit_report": edit_report, "review_alerts": n_alerts}
+            "language": lang, "tasks": tasks, "lm_eval": lm, "prediction": pred, "edit_report": edit_report, "review_alerts": n_alerts}
     p.report.mkdir(exist_ok=True)
     (p.report / "results.json").write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
 
@@ -308,6 +454,9 @@ def results(ctx):
     if lang:
         parts += ["## Language test", "", md_table(*language_table(lang)), ""]
         parts += [f"- `{k}` prompts: {v['fixed']} fixed, {v['broken']} broken" for k, v in lang["pairs"].items()] + [""]
+    if tasks:
+        parts += ["## Agentic tasks test", "", md_table(*tasks_table(tasks)), "",
+                  f"- {tasks['pairs']['fixed']} answer(s) fixed, {tasks['pairs']['broken']} broken", ""]
     if lm:
         parts += ["## LM Evaluation Harness", "", md_table(*lm_table(lm)), ""]
     for title, obj in [("Astra's prediction (before the edits)", pred), ("Astra's edit report", edit_report)]:
@@ -316,6 +465,8 @@ def results(ctx):
     (p.report / "results.md").write_text("\n".join(parts), encoding="utf-8")
     if lang:
         log.info("Language test:\n%s", text_table(*language_table(lang)))
+    if tasks:
+        log.info("Agentic tasks test:\n%s", text_table(*tasks_table(tasks)))
     if lm:
         log.info("LM Eval:\n%s", text_table(*lm_table(lm)))
     backup(ctx.cfg, p, "results")
@@ -347,6 +498,12 @@ def publish(ctx):
         sections.append("### Language consistency (held-out test)\n\nAnswers written entirely in the language of the prompt "
                         f"({lang['n_generations']} generations per model; the `en` prompts are a control).\n\n"
                         f"{md_table(*language_table(lang))}\n\n{pairs}")
+    if data.get("tasks"):
+        t = data["tasks"]
+        sections.append("### Agentic tasks (held-out test)\n\nSmall pipeline tasks in French and English (valid JSON, tool calls, "
+                        "single labels, format and length constraints, requested language, multi-turn formats), checked "
+                        f"automatically ({t['n_generations']} generations per model).\n\n{md_table(*tasks_table(t))}\n\n"
+                        f"- {t['pairs']['fixed']} answer(s) fixed, {t['pairs']['broken']} broken (same prompts and seeds)")
     if data.get("lm_eval"):
         scope = f"first {cfg['eval']['limit']} examples per task" if cfg["eval"]["limit"] else "full tasks"
         sections.append(f"### LM Evaluation Harness ({scope})\n\n{md_table(*lm_table(data['lm_eval']))}")

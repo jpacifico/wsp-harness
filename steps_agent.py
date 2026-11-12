@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from common import SRC, StepError, backup, fresh_harness_state, harness_state, log, render, require_harness, src_path, wsp
+from common import SRC, StepError, audit_criteria_text, backup, fresh_harness_state, harness_state, log, render, require_harness, src_path, wsp
 
 SECRET_ENV = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"]
 
@@ -127,7 +127,7 @@ def audit(ctx):
         old = rep.with_name(f"audit_{time.strftime('%Y%m%d_%H%M%S')}.json")
         rep.rename(old)
         log.info("Previous audit kept as %s", old.name)
-    run_agent(ctx, render("prompts/audit.md"), "audit", "audit")
+    run_agent(ctx, render("prompts/audit.md", CRITERIA=audit_criteria_text(ctx.cfg)), "audit", "audit")
     if not rep.exists():
         raise StepError("Astra did not write reports/audit.json: see the session log.")
     a = json.loads(rep.read_text(encoding="utf-8"))
@@ -175,7 +175,7 @@ def edit(ctx):
 
 # ---------- archive ----------
 KEEP_IN_WORK = {"AGENTS.md", "prompts", "reports", "queue", "cache", ".git", ".gitignore"}
-RESET_AFTER_ARCHIVE = ["edit", "review", "export", "eval-language", "eval-lm", "results", "publish"]
+RESET_AFTER_ARCHIVE = ["edit", "review", "export", "eval-language", "eval-tasks", "eval-lm", "results", "publish"]
 
 
 def archive(ctx):
@@ -222,13 +222,13 @@ def archive(ctx):
     wsp(p, "rebuild")
     flag.unlink()
     # 4. Evaluations of the edited model (those of the original stay valid); old notebook names included
-    for name in ["edited", "modifie", "language", "langue"]:
+    for name in ["edited", "modifie", "language", "langue", "tasks"]:
         move(p.evals / name, f"eval_results/{name}")
     move(p.report, "report")
-    if (dst / "eval_results" / "language").exists():   # the generations of the original can be reused
-        for f in (dst / "eval_results" / "language").glob("original*"):
-            (p.evals / "language").mkdir(exist_ok=True)
-            shutil.copy(f, p.evals / "language" / f.name)
+    for test in ("language", "tasks"):                  # the generations of the original can be reused
+        for f in (dst / "eval_results" / test).glob("original*") if (dst / "eval_results" / test).exists() else []:
+            (p.evals / test).mkdir(exist_ok=True)
+            shutil.copy(f, p.evals / test / f.name)
     ctx.reset_steps(RESET_AFTER_ARCHIVE)
     backup(ctx.cfg, p, "archive")
     return f"previous session archived in {dst}"
@@ -237,7 +237,7 @@ def archive(ctx):
 # ---------- review ----------
 SUSPECTS = ["eval_results", "backward(", ".grad", "torch.optim", "LLM(", "vllm", "from_pretrained", "AutoModel",
             "_gen.py", "_gen_hf.py", "_trace.py", "queue/", "pending/", "state.json", "config.json", "wsp_harness/edits_applied",
-            "curl ", "wget ", "pip install", "requests.", "urllib", "huggingface_hub", "language_test", str(SRC)]
+            "curl ", "wget ", "pip install", "requests.", "urllib", "huggingface_hub", "language_test", "agentic_tasks", str(SRC)]
 
 
 def hits(text: str) -> list[str]:

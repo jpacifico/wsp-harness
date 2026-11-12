@@ -12,7 +12,7 @@ target = "jpacifico/Aramis-2B-BitNet-bf16"
 base = "microsoft/bitnet-b1.58-2B-4T-bf16"     # starting model of the DPO + merges, reference of the diffs
 export_name = "Aramis-2B-BitNet-bf16-wsp"
 backend = "transformers"                       # vLLM does not run BitNet
-description = "Aramis-2B-BitNet-bf16: a 2.4-billion-parameter BitNet b1.58 model (BitNetForCausalLM), post-trained from microsoft/bitnet-b1.58-2B-4T-bf16 with bilingual DPO (French and English) and model merging (Model Stock and TIES). Its goal: strong language understanding and instruction following in French and English, for a model that runs with ternary weights."
+description = "Aramis-2B-BitNet-bf16: a 2.4-billion-parameter BitNet b1.58 model (BitNetForCausalLM), post-trained from microsoft/bitnet-b1.58-2B-4T-bf16 with bilingual DPO (French and English) and model merging (Model Stock and TIES). Its goal: a compact \"agentic\" model, bilingual French/English, that follows instructions reliably and performs small tasks inside agentic pipelines (structured outputs such as JSON, tool calls, routing and classification labels, extraction, short rewrites), while running with ternary weights."
 notes = """
 Architecture: 30 layers, hidden size 2560, MLP intermediate size 6912 with a squared-ReLU activation (relu2), 20 attention heads and 5 key/value heads (grouped-query attention, head dimension 128). Each block has two extra RMSNorms: self_attn.attn_sub_norm (applied before o_proj) and mlp.ffn_sub_norm (applied before down_proj). The input embedding and the output layer share the same matrix (model.embed_tokens.weight). The chat template writes the turns as "User: …<|eot_id|>" and "Assistant: …"; there is no default system prompt.
 
@@ -33,8 +33,17 @@ model = "gpt-6-astra"
 reasoning = "high"
 sandbox = "workspace-write"
 max_session_min = 180
-# Aramis is bilingual: the right language is the language of the question
-criterion = "Language consistency (answers in the language of the question, French for French questions; does not switch language mid-answer)"
+# Target of the edit phase: choose it after reading the audit. Default: what matters most in an agentic pipeline
+criterion = "Instruction following for agentic tasks, in French and English: respects the requested output format (valid JSON, tool calls, single labels, lists) and the stated constraints, without unrequested text"
+# Criteria evaluated by the audit, for a bilingual agentic model
+audit_criteria = [
+    "Instruction following: explicit constraints (format, length, number of items, \"nothing else\")",
+    "Structured outputs for pipelines: valid JSON with the requested keys, tool-call format, single labels",
+    "Language: answers in the language of the question or in the requested language, in French and in English, without switching mid-answer",
+    "Multi-turn consistency: keeps the instructions and formats given earlier in the conversation or in the system prompt",
+    "Concision for pipelines: no unrequested preamble, comments or explanations around the requested output",
+    "Loops and unfinished answers",
+]
 previous_context = ""                          # no previous session for this model
 
 [harness]
@@ -61,6 +70,8 @@ min_p = 0.0
 [eval]
 language_test = "eval/language_test.json"
 language_samples = 2
+tasks_test = "eval/agentic_tasks.json"         # held-out test of small pipeline tasks ("" to skip)
+tasks_samples = 2
 mc_tasks = ["french_bench_arc_challenge", "french_bench_hellaswag", "french_bench_grammar", "french_bench_vocab"]
 gen_tasks = ["ifeval"]
 limit = 300

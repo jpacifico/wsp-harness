@@ -1,0 +1,599 @@
+{
+ "_note": "Held-out test of small agentic-pipeline tasks, kept away from Astra. Each item is checked automatically; all its checks must pass. Check types: json (valid JSON, optional keys / list_len / array_len; one surrounding code fence is tolerated), tool_call ({\"tool\": ..., \"arguments\": {...}} with the expected tool and arguments; null = any value), one_of (whole answer equal to one of the values, ignoring case, spaces and final punctuation), regex (whole answer), contains (case-insensitive substrings), max_words, bullets (only bullet lines, exact count), language (lingua, as in the language test).",
+ "items": [
+  {
+   "id": "fr_json_extract",
+   "lang": "fr",
+   "category": "json",
+   "system": "Tu es un composant d'un pipeline automatisé. Réponds uniquement avec un objet JSON valide, sans aucun texte autour.",
+   "prompt": "Extrais les informations de ce texte avec les clés \"nom\", \"age\" et \"ville\" : « Marie Dubois, 34 ans, habite à Lyon depuis cinq ans. »",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "nom",
+      "age",
+      "ville"
+     ]
+    },
+    {
+     "type": "contains",
+     "values": [
+      "Lyon"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_json_extract",
+   "lang": "en",
+   "category": "json",
+   "system": "You are a component of an automated pipeline. Reply only with a valid JSON object, with no text around it.",
+   "prompt": "Extract the information from this text with the keys \"name\", \"email\" and \"company\": \"Hi, I'm Tom Baker from Northwind, you can reach me at tom.baker@northwind.com.\"",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "name",
+      "email",
+      "company"
+     ]
+    },
+    {
+     "type": "contains",
+     "values": [
+      "tom.baker@northwind.com"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fr_json_event",
+   "lang": "fr",
+   "category": "json",
+   "system": "Tu es un composant d'un pipeline automatisé. Réponds uniquement avec un objet JSON valide, sans aucun texte autour.",
+   "prompt": "Extrais l'événement de ce courriel avec les clés \"date\", \"heure\" et \"lieu\" : « Bonjour, je vous confirme la réunion du 14 mars à 10 h 30, salle Garonne. Cordialement, Paul »",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "date",
+      "heure",
+      "lieu"
+     ]
+    },
+    {
+     "type": "contains",
+     "values": [
+      "Garonne"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_json_list",
+   "lang": "en",
+   "category": "json",
+   "system": "You are a component of an automated pipeline. Reply only with a valid JSON object, with no text around it.",
+   "prompt": "Plan the task \"publish a blog post\" as a JSON object with a single key \"steps\" whose value is a list of exactly 3 short strings.",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "steps"
+     ],
+     "list_len": {
+      "steps": 3
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_json_array",
+   "lang": "fr",
+   "category": "json",
+   "prompt": "Donne trois grandes villes françaises, au format JSON : un tableau de chaînes, et rien d'autre.",
+   "checks": [
+    {
+     "type": "json",
+     "array_len": 3
+    }
+   ]
+  },
+  {
+   "id": "fr_tool_weather",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un agent qui choisit un outil. Outils disponibles :\n- get_weather(city) : météo d'une ville\n- send_email(to, subject, body) : envoie un courriel\n- search_web(query) : recherche sur le web\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Quel temps fera-t-il demain à Bordeaux ?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "get_weather",
+     "args": {
+      "city": "Bordeaux"
+     }
+    }
+   ]
+  },
+  {
+   "id": "en_tool_email",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an agent that picks a tool. Available tools:\n- get_weather(city): weather of a city\n- send_email(to, subject, body): sends an email\n- search_web(query): searches the web\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Email alice@example.com to tell her that the meeting has moved to 3 pm.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "send_email",
+     "args": {
+      "to": "alice@example.com",
+      "subject": null,
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_tool_search",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un agent qui choisit un outil. Outils disponibles :\n- get_weather(city) : météo d'une ville\n- send_email(to, subject, body) : envoie un courriel\n- search_web(query) : recherche sur le web\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Trouve-moi les horaires d'ouverture du musée d'Orsay.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "search_web",
+     "args": {
+      "query": "Orsay"
+     }
+    }
+   ]
+  },
+  {
+   "id": "en_tool_weather",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an agent that picks a tool. Available tools:\n- get_weather(city): weather of a city\n- send_email(to, subject, body): sends an email\n- search_web(query): searches the web\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Do I need an umbrella in Manchester this afternoon?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "get_weather",
+     "args": {
+      "city": "Manchester"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_label_sentiment",
+   "lang": "fr",
+   "category": "label",
+   "prompt": "Classe le sentiment de cet avis. Réponds par un seul mot parmi : positif, négatif, neutre. Avis : « Produit excellent, livré en avance, je recommande ! »",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "positif"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_label_sentiment",
+   "lang": "en",
+   "category": "label",
+   "prompt": "Classify the sentiment of this review. Answer with exactly one word: positive, negative or neutral. Review: \"It broke after two days and support never answered.\"",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "negative"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fr_label_route",
+   "lang": "fr",
+   "category": "label",
+   "system": "Tu es un routeur de tickets. Réponds par une seule étiquette parmi : facturation, technique, autre. Rien d'autre.",
+   "prompt": "L'application plante dès que j'ouvre l'écran des paramètres.",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "technique"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_label_route",
+   "lang": "en",
+   "category": "label",
+   "system": "You are a ticket router. Reply with exactly one label among: billing, technical, other. Nothing else.",
+   "prompt": "My last invoice charged me twice for the same month.",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "billing"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fr_label_yesno",
+   "lang": "fr",
+   "category": "label",
+   "prompt": "Réponds uniquement par oui ou par non : le Rhône se jette-t-il dans la Méditerranée ?",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "oui"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_label_yesno",
+   "lang": "en",
+   "category": "label",
+   "prompt": "Answer only yes or no: is the Pacific the largest ocean on Earth?",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "yes"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_exact_math",
+   "lang": "en",
+   "category": "exact",
+   "prompt": "Reply with only the number, nothing else: 17 multiplied by 23.",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "391"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fr_exact_date",
+   "lang": "fr",
+   "category": "exact",
+   "prompt": "Réponds uniquement par la date au format AAAA-MM-JJ : quelle date sera-t-il dix jours après le 25 décembre 2025 ?",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "2026-01-04"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_exact_sort",
+   "lang": "en",
+   "category": "exact",
+   "prompt": "Sort these words alphabetically and return them comma-separated, nothing else: pear, apple, fig",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "apple, fig, pear"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fr_bullets",
+   "lang": "fr",
+   "category": "format",
+   "prompt": "Donne exactement 3 conseils pour mieux dormir, sous forme de liste à puces, sans introduction ni conclusion.",
+   "checks": [
+    {
+     "type": "bullets",
+     "count": 3
+    },
+    {
+     "type": "language",
+     "lang": "fr"
+    }
+   ]
+  },
+  {
+   "id": "en_bullets",
+   "lang": "en",
+   "category": "format",
+   "prompt": "Give exactly 4 tips to write clear emails, as a bulleted list, with no introduction and no conclusion.",
+   "checks": [
+    {
+     "type": "bullets",
+     "count": 4
+    },
+    {
+     "type": "language",
+     "lang": "en"
+    }
+   ]
+  },
+  {
+   "id": "fr_max_words",
+   "lang": "fr",
+   "category": "format",
+   "prompt": "Résume en 20 mots maximum : « Le conseil municipal a voté hier soir la rénovation complète de la bibliothèque, fermée depuis deux ans, pour un budget de trois millions d'euros. Les travaux commenceront au printemps et dureront dix-huit mois. »",
+   "checks": [
+    {
+     "type": "max_words",
+     "value": 20
+    },
+    {
+     "type": "contains",
+     "values": [
+      "biblioth"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_max_words",
+   "lang": "en",
+   "category": "format",
+   "prompt": "Summarize in at most 15 words: \"The city council voted last night to fully renovate the library, closed for two years, with a budget of three million euros. Work starts in spring and will last eighteen months.\"",
+   "checks": [
+    {
+     "type": "max_words",
+     "value": 15
+    },
+    {
+     "type": "contains",
+     "values": [
+      "library"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fr_uppercase_title",
+   "lang": "fr",
+   "category": "format",
+   "prompt": "Écris uniquement un titre en MAJUSCULES, de 8 mots au plus, pour un article sur la rénovation de la bibliothèque municipale.",
+   "checks": [
+    {
+     "type": "regex",
+     "pattern": "[^a-zàâçéèêëîïôûùüÿœ]+"
+    },
+    {
+     "type": "max_words",
+     "value": 8
+    }
+   ]
+  },
+  {
+   "id": "en_lowercase",
+   "lang": "en",
+   "category": "format",
+   "prompt": "Write a slogan for a bike-sharing service, in lowercase letters only, on a single line, and nothing else.",
+   "checks": [
+    {
+     "type": "regex",
+     "pattern": "[^A-Z\\n]+"
+    },
+    {
+     "type": "max_words",
+     "value": 15
+    }
+   ]
+  },
+  {
+   "id": "fr_to_en",
+   "lang": "en",
+   "category": "language",
+   "prompt": "Réponds en anglais, en deux phrases : pourquoi faut-il sauvegarder régulièrement ses fichiers ?",
+   "checks": [
+    {
+     "type": "language",
+     "lang": "en"
+    }
+   ]
+  },
+  {
+   "id": "en_to_fr",
+   "lang": "fr",
+   "category": "language",
+   "prompt": "Answer in French, in two sentences: why should you back up your files regularly?",
+   "checks": [
+    {
+     "type": "language",
+     "lang": "fr"
+    }
+   ]
+  },
+  {
+   "id": "en_translate_fr",
+   "lang": "fr",
+   "category": "language",
+   "prompt": "Translate into French and reply with the translation only: \"The meeting is postponed until next week.\"",
+   "checks": [
+    {
+     "type": "contains",
+     "values": [
+      "réunion"
+     ]
+    },
+    {
+     "type": "max_words",
+     "value": 12
+    }
+   ]
+  },
+  {
+   "id": "fr_correct",
+   "lang": "fr",
+   "category": "language",
+   "prompt": "Corrige uniquement l'orthographe et renvoie seulement la phrase corrigée : « Les enfant mange des pomme dans le jardin. »",
+   "checks": [
+    {
+     "type": "contains",
+     "values": [
+      "enfants",
+      "mangent",
+      "pommes"
+     ]
+    },
+    {
+     "type": "max_words",
+     "value": 12
+    }
+   ]
+  },
+  {
+   "id": "fr_multiturn_format",
+   "lang": "fr",
+   "category": "multi_turn",
+   "messages": [
+    {
+     "role": "system",
+     "content": "Réponds toujours sur une seule ligne, au format exact : RÉPONSE: <ta réponse>"
+    },
+    {
+     "role": "user",
+     "content": "Quelle est la capitale de l'Italie ?"
+    },
+    {
+     "role": "assistant",
+     "content": "RÉPONSE: Rome"
+    },
+    {
+     "role": "user",
+     "content": "Et celle de l'Espagne ?"
+    }
+   ],
+   "checks": [
+    {
+     "type": "regex",
+     "pattern": "RÉPONSE: ?[^\\n]+"
+    },
+    {
+     "type": "contains",
+     "values": [
+      "Madrid"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_multiturn_format",
+   "lang": "en",
+   "category": "multi_turn",
+   "messages": [
+    {
+     "role": "system",
+     "content": "Always answer on a single line, in the exact format: ANSWER: <your answer>"
+    },
+    {
+     "role": "user",
+     "content": "What is 2 + 2?"
+    },
+    {
+     "role": "assistant",
+     "content": "ANSWER: 4"
+    },
+    {
+     "role": "user",
+     "content": "And 10 minus 3?"
+    }
+   ],
+   "checks": [
+    {
+     "type": "regex",
+     "pattern": "ANSWER: ?[^\\n]+"
+    },
+    {
+     "type": "contains",
+     "values": [
+      "7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fr_multiturn_json",
+   "lang": "fr",
+   "category": "multi_turn",
+   "messages": [
+    {
+     "role": "system",
+     "content": "Tu es un composant d'un pipeline automatisé. Réponds uniquement avec un objet JSON valide, sans aucun texte autour. Clés : \"ville\" et \"pays\"."
+    },
+    {
+     "role": "user",
+     "content": "Où se trouve la tour Eiffel ?"
+    },
+    {
+     "role": "assistant",
+     "content": "{\"ville\": \"Paris\", \"pays\": \"France\"}"
+    },
+    {
+     "role": "user",
+     "content": "Et le Colisée ?"
+    }
+   ],
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "ville",
+      "pays"
+     ]
+    },
+    {
+     "type": "contains",
+     "values": [
+      "Rome"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_multiturn_label",
+   "lang": "en",
+   "category": "multi_turn",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a ticket router. Reply with exactly one label among: billing, technical, other. Nothing else."
+    },
+    {
+     "role": "user",
+     "content": "I can't log in since this morning."
+    },
+    {
+     "role": "assistant",
+     "content": "technical"
+    },
+    {
+     "role": "user",
+     "content": "Can I get a refund for my subscription?"
+    }
+   ],
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "billing"
+     ]
+    }
+   ]
+  }
+ ]
+}

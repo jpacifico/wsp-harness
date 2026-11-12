@@ -56,13 +56,15 @@ L'audit est le **diagnostic avant la chirurgie** : quels défauts de Chocolatine
   - lire les poids librement ;
   - lancer le modèle **15 fois** (`wsp run` pour obtenir des réponses, `wsp trace` pour enregistrer des activations) ;
   - il ne peut rien modifier : le worker refuse `wsp apply` pendant cette phase.
-- **Les six critères évalués** ([prompts/audit.md](../prompts/audit.md)) :
+- **Les critères évalués** sont fixés par modèle (`audit_criteria` dans la configuration). Pour Chocolatine :
   1. respect de la langue ;
   2. boucles et réponses inachevées ;
   3. respect des consignes de format ;
   4. longueur des réponses ;
   5. registre et anglicismes ;
   6. grammaire et orthographe.
+
+  Pour Aramis, modèle bilingue « agentique » : respect des consignes, sorties structurées (JSON, appels d'outils, étiquettes), langue demandée, cohérence sur plusieurs tours, concision pour les pipelines, boucles et réponses inachevées.
 - **Méthode suggérée :**
   1. écrire ses propres jeux de prompts pour chaque critère ;
   2. faire répondre le modèle, et lire un échantillon des réponses ;
@@ -135,6 +137,20 @@ L'audit est le **diagnostic avant la chirurgie** : quels défauts de Chocolatine
 
   Les prompts en anglais vérifient qu'une modification ne force pas le français partout.
 - **Limite :** ce sont des prompts ordinaires. Ils mesurent l'usage courant, pas les cas volontairement difficiles qu'Astra peut construire dans ses propres jeux.
+
+## 9 bis. `eval-tasks` : le test de tâches agentiques tenu à l'écart
+
+Uniquement pour les modèles dont la configuration définit `tasks_test` (Aramis).
+
+- **Ce qui se passe :** les deux modèles effectuent les mêmes 32 petites tâches de pipeline, en français et en anglais, avec les mêmes graines, 2 tirages chacune ([eval/agentic_tasks.json](../eval/agentic_tasks.json)) :
+  - extraction vers un JSON avec les clés demandées ;
+  - appels d'outils au format demandé, avec le bon outil et les bons arguments ;
+  - étiquettes uniques (routage, classification, oui/non) et réponses courtes exactes ;
+  - contraintes de format et de longueur (nombre exact de puces, limite de mots, majuscules ou minuscules) ;
+  - réponse dans la langue demandée ;
+  - respect d'un format donné plus tôt dans la conversation.
+- **Vérifications :** chaque tâche est vérifiée automatiquement, et toutes ses vérifications doivent passer. Un préambule avant le JSON, ou une phrase à la place d'une étiquette unique, compte comme un échec : dans un pipeline, l'étape suivante ne pourrait pas le lire. Un bloc de code autour du JSON est toléré.
+- **Résultat :** le taux de réussite global, par langue et par type de tâche, et le nombre de réponses réparées et cassées par la modification.
 
 ## 10. `eval-lm` : LM Evaluation Harness
 

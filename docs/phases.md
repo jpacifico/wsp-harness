@@ -56,13 +56,15 @@ The audit is the **diagnosis before the surgery**: which defects of Chocolatine 
   - read the weights freely;
   - run the model **15 times** (`wsp run` to get answers, `wsp trace` to record activations);
   - it cannot edit anything: the worker refuses `wsp apply` during this phase.
-- **The six criteria evaluated** ([prompts/audit.md](../prompts/audit.md)):
+- **The criteria evaluated** are set per model (`audit_criteria` in the configuration). For Chocolatine:
   1. language consistency;
   2. loops and unfinished answers;
   3. following format instructions;
   4. answer length;
   5. register and anglicisms;
   6. grammar and spelling.
+
+  For Aramis, a bilingual "agentic" model: instruction following, structured outputs (JSON, tool calls, labels), the requested language, multi-turn consistency, concision for pipelines, loops and unfinished answers.
 - **Suggested method:**
   1. write its own prompt sets for each criterion;
   2. have the model answer, and read a sample of the answers;
@@ -135,6 +137,20 @@ The audit is the **diagnosis before the surgery**: which defects of Chocolatine 
 
   The English prompts check that an edit does not force French everywhere.
 - **Limit:** these are ordinary prompts. They measure everyday use, not the deliberately difficult cases Astra may build in its own sets.
+
+## 9b. `eval-tasks`: the held-out test of agentic tasks
+
+Only for models whose configuration sets `tasks_test` (Aramis).
+
+- **What happens:** both models do the same 32 small pipeline tasks, in French and English, with the same seeds, 2 samples each ([eval/agentic_tasks.json](../eval/agentic_tasks.json)):
+  - extraction to JSON with the requested keys;
+  - tool calls in the requested format, with the right tool and arguments;
+  - single labels (routing, classification, yes/no) and exact short answers;
+  - format and length constraints (exact number of bullets, word limits, upper or lower case);
+  - answering in the requested language;
+  - keeping a format given earlier in the conversation.
+- **Checks:** each task is checked automatically, and all its checks must pass. A preamble before the JSON, or a sentence instead of a single label, is a failure: in a pipeline, the next step could not read it. One code fence around the JSON is tolerated.
+- **Result:** the pass rate overall, by language and by kind of task, and the number of answers fixed and broken by the edit.
 
 ## 10. `eval-lm`: LM Evaluation Harness
 

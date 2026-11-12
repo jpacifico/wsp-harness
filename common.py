@@ -38,7 +38,23 @@ def load_config(path: str | Path | None = None) -> dict:
     m.setdefault("backend", "vllm")
     m.setdefault("description", m["target"])
     m.setdefault("notes", "")
+    cfg["astra"].setdefault("audit_criteria", DEFAULT_AUDIT_CRITERIA)
+    cfg["eval"].setdefault("tasks_test", "")
     return cfg
+
+
+DEFAULT_AUDIT_CRITERIA = [
+    "Language consistency (answers in French, does not switch language mid-answer)",
+    "Loops and unfinished answers",
+    "Following format instructions",
+    "Answer length (suited to the request)",
+    "Register and anglicisms",
+    "Grammar and spelling",
+]
+
+
+def audit_criteria_text(cfg: dict) -> str:
+    return "\n".join(f"{i}. {c}" for i, c in enumerate(cfg["astra"]["audit_criteria"], 1))
 
 
 def gen_script(cfg: dict) -> str:

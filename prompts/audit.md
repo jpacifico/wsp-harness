@@ -3,12 +3,7 @@ AUDIT phase. Read AGENTS.md first. You do not change any weight during this phas
 Goal: evaluate the model on the criteria below, and estimate for each one whether it can be improved by a targeted weight edit.
 
 Criteria:
-1. Language consistency (answers in French, does not switch language mid-answer)
-2. Loops and unfinished answers
-3. Following format instructions
-4. Answer length (suited to the request)
-5. Register and anglicisms
-6. Grammar and spelling
+{{CRITERIA}}
 
 Suggested method: write your own prompt sets in prompts/, have the model answer with `wsp run`, read a sample of the answers, then look in the weights (`wsp diff-summary`, `wsp diff`, `wsp stats`, possibly `wsp trace`) whether each problem seems localized.
 
