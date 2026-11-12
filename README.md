@@ -22,6 +22,8 @@ Set `root` in [config.toml](config.toml) to where the work should go. The defaul
 
 ## Steps
 
+[docs/phases.md](docs/phases.md) explains in detail what happens in each step and how to read its result ([version française](docs/phases.fr.md)).
+
 | Step | What it does | Duration |
 |---|---|---|
 | `check` | GPU and BF16, Codex installed and logged in, Codex sandbox working | seconds |
