@@ -83,6 +83,17 @@ Section 6 of the Colab launcher runs `python pipeline.py collect` and sends the 
 
 brings them into `runs/`, a clone of that repo, ignored by this one. The reports thus never go back to the Colab server, where Astra could read them.
 
+## Remote control from the Mac
+
+Section 7 of the Colab launcher starts `remote.py` on the server. Every minute, it runs the commands queued in the reports repo (`control/queue/`), one at a time, and sends back the reports, the pipeline status (`control/status_<config>.txt`), the result of each command (`control/done/`) and its own log. On the Mac:
+
+```bash
+./remote.sh run configs/aramis.toml check --live download setup smoke   # queue a command
+./remote.sh status                                                     # what the server reported
+```
+
+The controller only accepts pipeline steps, `status` and `backup`, with `--live` and `--redo`: no shell command, and no `publish --yes`. It updates the code when it is idle, and restarts itself if `remote.py` changed.
+
 ## Where things are
 
 Under `root`:
@@ -121,3 +132,4 @@ Backups (everything except the full weights) go to `backup_dir` and/or `backup_h
 | `eval/agentic_tasks.json` | Held-out test of small agentic-pipeline tasks, in French and English |
 | `colab_launcher.ipynb` | Launcher for Colab |
 | `sync_runs.sh` | Brings the reports sent from Colab into `runs/` |
+| `remote.py`, `remote.sh` | Remote control: the controller on the Colab server, and the Mac side |
