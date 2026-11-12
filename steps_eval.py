@@ -206,14 +206,16 @@ def language_table(summary: dict):
 
 # ---------- agentic tasks test ----------
 def parse_json(text: str):
+    """The JSON value of an answer, tolerating one surrounding Markdown code fence; and whether there was one."""
     t = text.strip()
-    m = re.fullmatch(r"```[a-zA-Z]*\s*\n?(.*?)\n?```", t, flags=re.S)     # one surrounding code fence is tolerated
+    m = re.fullmatch(r"```[a-zA-Z]*\s*\n?(.*?)\n?```", t, flags=re.S)
+    fenced = bool(m)
     if m:
         t = m.group(1).strip()
     try:
-        return json.loads(t)
+        return json.loads(t), fenced
     except ValueError:
-        return None
+        return None, fenced
 
 
 def norm_answer(text: str) -> str:
@@ -224,13 +226,20 @@ def norm_answer(text: str) -> str:
 BULLET = re.compile(r"\s*(?:[-*•–]|\d+[.)])\s+\S")
 
 
-def check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, str]:
-    """All the checks of an item must pass; returns the first failure."""
+def check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, str, bool]:
+    """All the checks of an item must pass. Returns (passed, first failure, passed strictly): the strict verdict
+    also requires raw JSON, without a Markdown code fence, where JSON is expected."""
+    ok, why = _check_task(response, checks, lang_check)
+    fenced = any(c["type"] in ("json", "tool_call") for c in checks) and parse_json(response)[1]
+    return ok, why if not ok else ("JSON inside a Markdown code fence" if fenced else ""), ok and not fenced
+
+
+def _check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, str]:
     r = response.strip()
     for c in checks:
         kind = c["type"]
         if kind == "json":
-            obj = parse_json(r)
+            obj, _ = parse_json(r)
             if obj is None:
                 return False, "invalid JSON"
             if "keys" in c and (not isinstance(obj, dict) or any(k not in obj for k in c["keys"])):
@@ -241,7 +250,7 @@ def check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, str
             if "array_len" in c and (not isinstance(obj, list) or len(obj) != c["array_len"]):
                 return False, f"not a JSON array of {c['array_len']} items"
         elif kind == "tool_call":
-            obj = parse_json(r)
+            obj, _ = parse_json(r)
             if not isinstance(obj, dict) or obj.get("tool") != c["tool"] or not isinstance(obj.get("arguments"), dict):
                 return False, f"not a call to {c['tool']} in the requested format"
             for k, v in c.get("args", {}).items():
@@ -312,38 +321,44 @@ def eval_tasks(ctx):
         scores[name] = {}
         for r in rows:
             it = items[r["id"].rsplit("_s", 1)[0]]
-            ok, why = check_task(res[r["id"]]["response"], it["checks"], lang_check)
-            scores[name][r["id"]] = {"item": it["id"], "lang": it["lang"], "category": it["category"], "ok": ok, "why": why,
+            ok, why, strict = check_task(res[r["id"]]["response"], it["checks"], lang_check)
+            scores[name][r["id"]] = {"item": it["id"], "lang": it["lang"], "category": it["category"], "ok": ok,
+                                     "strict": strict, "why": why,
                                      "cut": res[r["id"]]["finish_reason"] == "length", "response": res[r["id"]]["response"]}
     summary = {"n_generations": len(rows), "model_fingerprint": m["fingerprint"], "models": {}, "pairs": {}, "flagged": {}}
     for name, sc in scores.items():
         v = list(sc.values())
         groups = {"all": v, **{f"lang:{l}": [x for x in v if x["lang"] == l] for l in sorted({x["lang"] for x in v})},
                   **{c: [x for x in v if x["category"] == c] for c in sorted({x["category"] for x in v})}}
-        summary["models"][name] = {g: {"n": len(xs), "pass_pct": round(100 * sum(x["ok"] for x in xs) / len(xs), 1)}
+        summary["models"][name] = {g: {"n": len(xs), "pass_pct": round(100 * sum(x["ok"] for x in xs) / len(xs), 1),
+                                       "strict_pct": round(100 * sum(x["strict"] for x in xs) / len(xs), 1)}
                                    for g, xs in groups.items() if xs}
         summary["flagged"][name] = [{"id": i, "why": x["why"], "excerpt": x["response"][:300]}
-                                    for i, x in sc.items() if not x["ok"]][:8]
+                                    for i, x in sc.items() if not x["strict"]][:8]
     ids = list(scores["original"])
-    summary["pairs"] = {"fixed": sum(1 for i in ids if not scores["original"][i]["ok"] and scores["edited"][i]["ok"]),
-                        "broken": sum(1 for i in ids if scores["original"][i]["ok"] and not scores["edited"][i]["ok"])}
+    for key, label in (("strict", "pairs"), ("ok", "pairs_lenient")):
+        summary[label] = {"fixed": sum(1 for i in ids if not scores["original"][i][key] and scores["edited"][i][key]),
+                          "broken": sum(1 for i in ids if scores["original"][i][key] and not scores["edited"][i][key])}
     (d / "summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False), encoding="utf-8")
     (d / "scores.json").write_text(json.dumps(scores, ensure_ascii=False), encoding="utf-8")
     log.info("\n%s", text_table(*tasks_table(summary)))
-    log.info("%d answer(s) fixed, %d broken by the edit", summary["pairs"]["fixed"], summary["pairs"]["broken"])
+    log.info("Strict (raw JSON required): %d answer(s) fixed, %d broken by the edit", summary["pairs"]["fixed"],
+             summary["pairs"]["broken"])
     for name, fl in summary["flagged"].items():
         for f in fl[:4]:
             log.info("[%s, failed] %s: %s | %s", name, f["id"], f["why"], f["excerpt"][:160].replace("\n", " "))
     backup(ctx.cfg, p, "eval-tasks")
     s = summary["models"]
-    return f"tasks passed: original {s['original']['all']['pass_pct']}% -> edited {s['edited']['all']['pass_pct']}%"
+    return (f"tasks passed strictly: original {s['original']['all']['strict_pct']}% -> edited {s['edited']['all']['strict_pct']}% "
+            f"(code fence tolerated: {s['original']['all']['pass_pct']}% -> {s['edited']['all']['pass_pct']}%)")
 
 
 def tasks_table(summary: dict):
     groups = list(summary["models"]["original"])
-    headers = ["group", "n", "original pass %", "edited pass %"]
-    rows = [[g, summary["models"]["original"][g]["n"], summary["models"]["original"][g]["pass_pct"],
-             summary["models"]["edited"].get(g, {}).get("pass_pct", "")] for g in groups]
+    o, e = summary["models"]["original"], summary["models"]["edited"]
+    headers = ["group", "n", "original strict %", "edited strict %", "original (fence ok) %", "edited (fence ok) %"]
+    rows = [[g, o[g]["n"], o[g].get("strict_pct", ""), e.get(g, {}).get("strict_pct", ""), o[g]["pass_pct"],
+             e.get(g, {}).get("pass_pct", "")] for g in groups]
     return headers, rows
 
 
@@ -455,8 +470,9 @@ def results(ctx):
         parts += ["## Language test", "", md_table(*language_table(lang)), ""]
         parts += [f"- `{k}` prompts: {v['fixed']} fixed, {v['broken']} broken" for k, v in lang["pairs"].items()] + [""]
     if tasks:
-        parts += ["## Agentic tasks test", "", md_table(*tasks_table(tasks)), "",
-                  f"- {tasks['pairs']['fixed']} answer(s) fixed, {tasks['pairs']['broken']} broken", ""]
+        parts += ["## Agentic tasks test", "", "Strict: raw JSON required where JSON is expected; "
+                  "\"fence ok\": a Markdown code fence around the JSON is tolerated.", "", md_table(*tasks_table(tasks)), "",
+                  f"- strict: {tasks['pairs']['fixed']} answer(s) fixed, {tasks['pairs']['broken']} broken", ""]
     if lm:
         parts += ["## LM Evaluation Harness", "", md_table(*lm_table(lm)), ""]
     for title, obj in [("Astra's prediction (before the edits)", pred), ("Astra's edit report", edit_report)]:
@@ -502,8 +518,10 @@ def publish(ctx):
         t = data["tasks"]
         sections.append("### Agentic tasks (held-out test)\n\nSmall pipeline tasks in French and English (valid JSON, tool calls, "
                         "single labels, format and length constraints, requested language, multi-turn formats), checked "
-                        f"automatically ({t['n_generations']} generations per model).\n\n{md_table(*tasks_table(t))}\n\n"
-                        f"- {t['pairs']['fixed']} answer(s) fixed, {t['pairs']['broken']} broken (same prompts and seeds)")
+                        f"automatically ({t['n_generations']} generations per model). Strict: raw JSON required where JSON "
+                        f"is expected; \"fence ok\": a Markdown code fence around the JSON is tolerated.\n\n"
+                        f"{md_table(*tasks_table(t))}\n\n"
+                        f"- strict: {t['pairs']['fixed']} answer(s) fixed, {t['pairs']['broken']} broken (same prompts and seeds)")
     if data.get("lm_eval"):
         scope = f"first {cfg['eval']['limit']} examples per task" if cfg["eval"]["limit"] else "full tasks"
         sections.append(f"### LM Evaluation Harness ({scope})\n\n{md_table(*lm_table(data['lm_eval']))}")

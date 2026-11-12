@@ -1,5 +1,5 @@
 {
- "_note": "Held-out test of small agentic-pipeline tasks, kept away from Astra. Each item is checked automatically; all its checks must pass. Check types: json (valid JSON, optional keys / list_len / array_len; one surrounding code fence is tolerated), tool_call ({\"tool\": ..., \"arguments\": {...}} with the expected tool and arguments; null = any value), one_of (whole answer equal to one of the values, ignoring case, spaces and final punctuation), regex (whole answer), contains (case-insensitive substrings), max_words, bullets (only bullet lines, exact count), language (lingua, as in the language test).",
+ "_note": "Held-out test of small agentic-pipeline tasks, kept away from Astra. Each item is checked automatically; all its checks must pass. Check types: json (valid JSON, optional keys / list_len / array_len; one surrounding code fence passes the lenient score but not the strict one), tool_call ({\"tool\": ..., \"arguments\": {...}} with the expected tool and arguments; null = any value), one_of (whole answer equal to one of the values, ignoring case, spaces and final punctuation), regex (whole answer), contains (case-insensitive substrings), max_words, bullets (only bullet lines, exact count), language (lingua, as in the language test). The control_markdown items check that code blocks and Markdown are still used when they are explicitly requested.",
  "items": [
   {
    "id": "fr_json_extract",
@@ -591,6 +591,67 @@
      "type": "one_of",
      "values": [
       "billing"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fr_control_codeblock",
+   "lang": "fr",
+   "category": "control_markdown",
+   "prompt": "Écris une fonction Python qui renvoie le carré d'un nombre, dans un bloc de code Markdown, sans explication.",
+   "checks": [
+    {
+     "type": "contains",
+     "values": [
+      "```",
+      "def "
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_control_codeblock",
+   "lang": "en",
+   "category": "control_markdown",
+   "prompt": "Write a JavaScript function that adds two numbers, in a Markdown code block, with no explanation.",
+   "checks": [
+    {
+     "type": "contains",
+     "values": [
+      "```",
+      "function"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fr_control_jsonblock",
+   "lang": "fr",
+   "category": "control_markdown",
+   "prompt": "Pour la documentation d'une API, montre un exemple de réponse JSON avec les clés \"id\" et \"statut\", dans un bloc de code Markdown.",
+   "checks": [
+    {
+     "type": "contains",
+     "values": [
+      "```",
+      "statut"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_control_table",
+   "lang": "en",
+   "category": "control_markdown",
+   "prompt": "Give a Markdown table with two columns, Country and Capital, for France and Italy. Only the table.",
+   "checks": [
+    {
+     "type": "contains",
+     "values": [
+      "|",
+      "Paris",
+      "Rome"
      ]
     }
    ]

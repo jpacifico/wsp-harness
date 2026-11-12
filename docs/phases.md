@@ -149,8 +149,9 @@ Only for models whose configuration sets `tasks_test` (Aramis).
   - format and length constraints (exact number of bullets, word limits, upper or lower case);
   - answering in the requested language;
   - keeping a format given earlier in the conversation.
-- **Checks:** each task is checked automatically, and all its checks must pass. A preamble before the JSON, or a sentence instead of a single label, is a failure: in a pipeline, the next step could not read it. One code fence around the JSON is tolerated.
-- **Result:** the pass rate overall, by language and by kind of task, and the number of answers fixed and broken by the edit.
+- **Checks:** each task is checked automatically, and all its checks must pass. A preamble before the JSON, or a sentence instead of a single label, is a failure: in a pipeline, the next step could not read it.
+- **Two scores:** the **strict** score requires raw JSON where JSON is asked for; the lenient one ("fence ok") tolerates a Markdown code fence around it. Control tasks check that code blocks and Markdown are still used when they are explicitly requested.
+- **Result:** both pass rates, overall, by language and by kind of task, and the number of answers fixed and broken by the edit (strict score).
 
 ## 10. `eval-lm`: LM Evaluation Harness
 

@@ -33,8 +33,9 @@ model = "gpt-6-astra"
 reasoning = "high"
 sandbox = "workspace-write"
 max_session_min = 180
-# Target of the edit phase: choose it after reading the audit. Default: what matters most in an agentic pipeline
-criterion = "Instruction following for agentic tasks, in French and English: respects the requested output format (valid JSON, tool calls, single labels, lists) and the stated constraints, without unrequested text"
+# Target of the edit phase, chosen from the audit of 2026-11-12 (structured outputs ranked first: a blockage, mostly
+# Markdown code fences around JSON that was requested raw)
+criterion = "Structured outputs for agentic pipelines, in French and English: when raw JSON or a tool call is requested, output only the JSON, without Markdown code fences or surrounding text, with the requested keys and types; keep using code blocks and Markdown when they are explicitly requested"
 # Criteria evaluated by the audit, for a bilingual agentic model
 audit_criteria = [
     "Instruction following: explicit constraints (format, length, number of items, \"nothing else\")",

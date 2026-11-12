@@ -149,8 +149,9 @@ Uniquement pour les modèles dont la configuration définit `tasks_test` (Aramis
   - contraintes de format et de longueur (nombre exact de puces, limite de mots, majuscules ou minuscules) ;
   - réponse dans la langue demandée ;
   - respect d'un format donné plus tôt dans la conversation.
-- **Vérifications :** chaque tâche est vérifiée automatiquement, et toutes ses vérifications doivent passer. Un préambule avant le JSON, ou une phrase à la place d'une étiquette unique, compte comme un échec : dans un pipeline, l'étape suivante ne pourrait pas le lire. Un bloc de code autour du JSON est toléré.
-- **Résultat :** le taux de réussite global, par langue et par type de tâche, et le nombre de réponses réparées et cassées par la modification.
+- **Vérifications :** chaque tâche est vérifiée automatiquement, et toutes ses vérifications doivent passer. Un préambule avant le JSON, ou une phrase à la place d'une étiquette unique, compte comme un échec : dans un pipeline, l'étape suivante ne pourrait pas le lire.
+- **Deux scores :** le score **strict** exige du JSON brut là où du JSON est demandé ; le score toléré (« fence ok ») accepte un bloc de code Markdown autour. Des tâches de contrôle vérifient que les blocs de code et le Markdown restent utilisés quand ils sont explicitement demandés.
+- **Résultat :** les deux taux de réussite, au global, par langue et par type de tâche, et le nombre de réponses réparées et cassées par la modification (score strict).
 
 ## 10. `eval-lm` : LM Evaluation Harness
 
