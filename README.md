@@ -66,12 +66,22 @@ Aramis is a bilingual French/English "agentic" model, meant to perform small tas
 | `publish` | Writes the model card; uploads only with `--yes` | minutes |
 | `archive` | Puts an edit session aside to start a new one from the original weights | seconds |
 
-Other commands: `status`, `log [--follow] [--lines N]`, `backup`, `restore`.
+Other commands: `status`, `log [--follow] [--lines N]`, `backup`, `restore`, `collect --to DIR`.
 
 How the steps behave:
 - `python pipeline.py all` stops at the first failure. Run the same command again after fixing it: whatever is already done is skipped.
 - `audit` and `edit` cost Astra sessions, so they never run again without `--redo`. `edit` refuses to start while a previous session is still in place: run `archive` first.
 - Only one step runs at a time. A second command is refused, with a message naming the step that is running.
+
+## Getting the reports on the Mac
+
+Section 6 of the Colab launcher runs `python pipeline.py collect` and sends the reports of the current model to the private repo `jpacifico/chocolatine-wsp-runs`, in a folder named after the model: audit, Astra's reports, prompts and edit scripts, evaluations, results and logs, never the weights. On the Mac:
+
+```bash
+./sync_runs.sh
+```
+
+brings them into `runs/`, a clone of that repo, ignored by this one. The reports thus never go back to the Colab server, where Astra could read them.
 
 ## Where things are
 
@@ -110,3 +120,4 @@ Backups (everything except the full weights) go to `backup_dir` and/or `backup_h
 | `eval/language_test.json` | Held-out language test (French prompts and an English control) |
 | `eval/agentic_tasks.json` | Held-out test of small agentic-pipeline tasks, in French and English |
 | `colab_launcher.ipynb` | Launcher for Colab |
+| `sync_runs.sh` | Brings the reports sent from Colab into `runs/` |

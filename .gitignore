@@ -3,3 +3,4 @@ __pycache__/
 .DS_Store
 # Old notebook, replaced by the pipeline
 chocolatine_wsp.ipynb
+runs/

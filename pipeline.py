@@ -21,7 +21,8 @@ Steps, in order:
   results        report/results.md
   publish        model card; upload to Hugging Face only with --yes
 
-Other commands: archive (start a new edit session from the original weights), backup, restore.
+Other commands: archive (start a new edit session from the original weights), backup, restore,
+collect --to DIR (copy the reports of this model, without the weights, to DIR/<model>/).
 
 Options: --detach (run in the background; follow with `status` and `log`), --redo, --yes, --live (check), --config FILE.
 """
@@ -63,7 +64,7 @@ STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download
 BY_NAME = {s.name: s for s in STEPS}
 ALL = ["check", "download", "setup", "smoke", "audit", "edit", "review", "export", "eval-language", "eval-tasks", "eval-lm",
        "results"]
-COMMANDS = ["status", "log", "backup", "restore", "all"]
+COMMANDS = ["status", "log", "backup", "restore", "collect", "all"]
 
 
 # ---------- pipeline state ----------
@@ -239,6 +240,63 @@ def cmd_restore(ctx) -> None:
     log.info("Backup restored from %s. Next: `python pipeline.py download setup` (rebuilds the edited weights).", src)
 
 
+# ---------- collect: the reports of a model, without the weights ----------
+COLLECT_PATTERNS = [
+    "wsp/AGENTS.md", "wsp/reports/**/*", "wsp/prompts/**/*", "wsp/edits/**/*", "wsp/artifacts/**/*", "wsp/runs/**/*",
+    "wsp_harness/state.json", "wsp_harness/config.json", "wsp_harness/reports/**/*", "wsp_harness/edits_applied/**/*.py",
+    "wsp_harness/logs/session_*.jsonl", "wsp_harness/logs/worker.log",
+    "wsp_harness/archive/*/wsp/reports/**/*", "wsp_harness/archive/*/wsp/prompts/**/*", "wsp_harness/archive/*/wsp/edits/**/*",
+    "wsp_harness/archive/*/wsp/artifacts/**/*", "wsp_harness/archive/*/harness/**/*",
+    "eval_results/**/*.json", "eval_results/**/*.jsonl", "report/**/*", "pipeline/state.json", "pipeline/logs/*",
+]
+COLLECT_SKIP = {".pt", ".safetensors", ".bin", ".npy", ".npz", ".pth", ".tgz", ".pyc"}
+
+
+def cmd_collect(ctx, dest_root: Path) -> None:
+    """Copies the reports, Astra's work and the logs of this model to DEST/<model>/ (replacing the previous copy).
+    Never the weights or tensors. Files over 1 MB are gzipped; files still over 50 MB are listed, not copied."""
+    import gzip, shutil
+    p = ctx.paths
+    model = ctx.cfg["models"]["target"].split("/")[-1]
+    dest = dest_root / model
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    copied, skipped, seen = 0, [], set()
+    for pattern in COLLECT_PATTERNS:
+        for f in sorted(p.root.glob(pattern)):
+            if not f.is_file() or f in seen or "__pycache__" in f.parts:
+                continue
+            seen.add(f)
+            rel = f.relative_to(p.root)
+            if f.suffix in COLLECT_SKIP:
+                skipped.append(f"{rel} (weights or tensors)")
+                continue
+            out = dest / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            if f.stat().st_size > 1_000_000:
+                out = out.with_name(out.name + ".gz")
+                with open(f, "rb") as src, gzip.open(out, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                if out.stat().st_size > 50_000_000:
+                    out.unlink()
+                    skipped.append(f"{rel} (over 50 MB even gzipped)")
+                    continue
+            else:
+                shutil.copy2(f, out)
+            copied += 1
+    code = subprocess.run(["git", "-C", str(SRC), "log", "-1", "--format=%h %s"], capture_output=True, text=True).stdout.strip()
+    lines = [f"# {model}", "", f"Collected {now()} from `{p.root}` on the Colab server, with the configuration "
+             f"`{Path(ctx.cfg['_file']).name}` and the code version {code or '?'}.", "",
+             "Same layout as on the server. Files over 1 MB are gzipped (`.gz`).", ""]
+    if (p.report / "results.md").exists():
+        lines += ["Main report: [report/results.md](report/results.md).", ""]
+    if skipped:
+        lines += ["Not copied:", ""] + [f"- {s}" for s in skipped]
+    (dest / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    log.info("Collected %d file(s) to %s (%d not copied)", copied, dest, len(skipped))
+
+
 def detach(argv: list[str], p) -> None:
     p.logs.mkdir(parents=True, exist_ok=True)
     out = p.logs / f"detached_{time.strftime('%Y%m%d_%H%M%S')}.out"
@@ -260,6 +318,7 @@ def main(argv=None) -> int:
     ap.add_argument("--live", action="store_true", help="check: test the sandbox in a real (tiny) Codex session")
     ap.add_argument("--follow", action="store_true", help="log: follow the log live")
     ap.add_argument("--lines", type=int, default=60, help="log: number of lines shown")
+    ap.add_argument("--to", help="collect: destination folder (the reports go to DIR/<model>/)")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     p = Paths(cfg)
@@ -271,6 +330,12 @@ def main(argv=None) -> int:
     targets = args.targets
     if targets[0] in ("status", "log"):
         (cmd_status if targets[0] == "status" else cmd_log)(ctx)
+        return 0
+    if targets == ["collect"]:
+        if not args.to:
+            log.error("❌ collect needs --to DIR")
+            return 1
+        cmd_collect(ctx, Path(args.to))
         return 0
     if targets == ["backup"]:
         backup(cfg, p, "manual")
