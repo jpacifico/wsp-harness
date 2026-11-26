@@ -43,7 +43,7 @@ Aramis is a BitNet b1.58 model, which changes three things:
 - its linear weights are stored in BF16 but quantized to ternary values at every forward pass. A small edit of these weights may have no effect at all, so `notes` gives Astra the quantization formula, and points it to the continuous levers (the RMSNorm weights and the embeddings);
 - the reference of the diffs is `microsoft/bitnet-b1.58-2B-4T-bf16`.
 
-Aramis is a bilingual French/English "agentic" model, meant to perform small tasks inside agentic pipelines. Its audit therefore looks at instruction following, structured outputs (JSON, tool calls, labels), the requested language, multi-turn consistency and concision. Its evaluation adds [eval/agentic_tasks.json](eval/agentic_tasks.json): 32 small pipeline tasks in French and English, checked automatically.
+Aramis is a bilingual French/English "agentic" model, meant to perform small tasks inside agentic pipelines. Its audit therefore looks at instruction following, structured outputs (JSON, tool calls, labels), the requested language, multi-turn consistency and concision. Its evaluation adds [eval/agentic_tasks.json](eval/agentic_tasks.json): 55 small pipeline tasks in French and English, checked automatically. Astra gets a separate practice set of the same kinds ([harness/practice/agentic_practice.json](harness/practice/agentic_practice.json), other tools and wordings) and the tools to score it ([docs/phases.md](docs/phases.md#astras-tools)).
 
 ## Steps
 
@@ -126,7 +126,7 @@ Backups (everything except the full weights) go to `backup_dir` and/or `backup_h
 | `steps_setup.py`, `steps_agent.py`, `steps_eval.py` | The steps |
 | `common.py` | Configuration, paths, logging, backups |
 | `config.toml`, `configs/` | All settings, one file per model |
-| `harness/` | Installed on the server by `setup`: `wsp.py` (Astra's tool and the worker), `_gen.py` (vLLM), `_gen_hf.py` (transformers), `_trace.py` (activations), `AGENTS.md` (Astra's rules) |
+| `harness/` | Installed on the server by `setup`: `wsp.py` (Astra's tool and the worker), `_gen.py` (vLLM), `_gen_hf.py` (transformers), `_trace.py` (activations), `_logprobs.py` (log-probabilities, logit lens), `_checks.py` (automatic checks shared with the evaluation), `practice/` (practice sets), `AGENTS.md` (Astra's rules) |
 | `prompts/` | Astra's prompts: audit, edit, summary of a previous session |
 | `eval/language_test.json` | Held-out language test (French prompts and an English control) |
 | `eval/agentic_tasks.json` | Held-out test of small agentic-pipeline tasks, in French and English |

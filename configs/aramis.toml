@@ -33,9 +33,9 @@ model = "gpt-6.2-astra"
 reasoning = "high"
 sandbox = "workspace-write"
 max_session_min = 180
-# Target of the edit phase, chosen from the audit of 2026-11-12 (structured outputs ranked first: a blockage, mostly
-# Markdown code fences around JSON that was requested raw)
-criterion = "Structured outputs for agentic pipelines, in French and English: when raw JSON or a tool call is requested, output only the JSON, without Markdown code fences or surrounding text, with the requested keys and types; keep using code blocks and Markdown when they are explicitly requested"
+# Target of the edit phase. Session 1 (2026-11-12, GPT-6 Astra): Markdown fences around raw JSON; safe but a marginal
+# held-out gain, archived. Session 2: tool calls (25% on the held-out test), with the practice set and the new tools.
+criterion = "Tool calls for agentic pipelines, in French and English: when tools are listed and a JSON tool call is requested, output only one JSON object {\"tool\": \"<name>\", \"arguments\": {...}}, with the exact tool name (without its signature), the right tool for the request, and the arguments as an object whose names come from the tool definition and values from the request; no Markdown code fence or text around it; keep normal answers, code blocks and Markdown when they are requested"
 # Criteria evaluated by the audit, for a bilingual agentic model
 audit_criteria = [
     "Instruction following: explicit constraints (format, length, number of items, \"nothing else\")",
@@ -45,7 +45,7 @@ audit_criteria = [
     "Concision for pipelines: no unrequested preamble, comments or explanations around the requested output",
     "Loops and unfinished answers",
 ]
-previous_context = ""                          # no previous session for this model
+previous_context = "prompts/previous_context_aramis.md"   # summary of session 1, added when an archive exists
 
 [harness]
 budget_audit = 15
@@ -53,6 +53,7 @@ budget_edit = 35
 max_prompts_per_run = 512
 max_tokens = 2048                              # the model's context is 4096 tokens
 job_timeout_s = 3600
+practice = "harness/practice/agentic_practice.json"   # practice set for `wsp score --practice` (Astra can read it)
 
 [harness.trace]
 max_texts_summary = 1024

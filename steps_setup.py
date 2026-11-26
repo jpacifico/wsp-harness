@@ -8,9 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from common import SRC, StepError, fresh_harness_state, gen_script, log, render, run, wsp
+from common import SRC, StepError, fresh_harness_state, gen_script, log, render, run, src_path, wsp
 
-HARNESS_FILES = ["wsp.py", "_gen.py", "_gen_hf.py", "_trace.py"]
+HARNESS_FILES = ["wsp.py", "_gen.py", "_gen_hf.py", "_trace.py", "_logprobs.py", "_checks.py"]
 
 
 def make_dirs(p) -> None:
@@ -219,6 +219,17 @@ def setup(ctx):
         json.dump(harness_config(ctx), f, indent=2)
     for name in HARNESS_FILES:
         shutil.copy(SRC / "harness" / name, p.harness / name)
+    practice = ctx.cfg["harness"].get("practice", "")
+    if practice:                                   # practice set for `wsp score --practice` (Astra can read it)
+        sys.path.insert(0, str(SRC / "harness"))
+        from _checks import validate_item
+        items = json.loads(src_path(practice).read_text(encoding="utf-8"))["items"]
+        for it in items:
+            validate_item(it)
+        shutil.copy(src_path(practice), p.harness / "practice.json")
+        log.info("Practice set: %d items (%s)", len(items), practice)
+    else:
+        (p.harness / "practice.json").unlink(missing_ok=True)
     m = ctx.cfg["models"]
     notes = f"\n## About this model\n{m['notes'].strip()}\n" if m["notes"].strip() else ""
     (p.work / "AGENTS.md").write_text(render("harness/AGENTS.md", WORK=p.work, HARNESS=p.harness, EVAL=p.evals, SRC=SRC,

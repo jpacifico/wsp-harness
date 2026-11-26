@@ -244,7 +244,7 @@ def cmd_restore(ctx) -> None:
 COLLECT_PATTERNS = [
     "wsp/AGENTS.md", "wsp/reports/**/*", "wsp/prompts/**/*", "wsp/edits/**/*", "wsp/artifacts/**/*", "wsp/runs/**/*",
     "wsp_harness/state.json", "wsp_harness/config.json", "wsp_harness/reports/**/*", "wsp_harness/edits_applied/**/*.py",
-    "wsp_harness/logs/session_*.jsonl", "wsp_harness/logs/worker.log",
+    "wsp_harness/tries/*.py", "wsp_harness/logs/session_*.jsonl", "wsp_harness/logs/worker.log",
     "wsp_harness/archive/*/wsp/reports/**/*", "wsp_harness/archive/*/wsp/prompts/**/*", "wsp_harness/archive/*/wsp/edits/**/*",
     "wsp_harness/archive/*/wsp/artifacts/**/*", "wsp_harness/archive/*/harness/**/*",
     "eval_results/**/*.json", "eval_results/**/*.jsonl", "report/**/*", "pipeline/state.json", "pipeline/logs/*",

@@ -40,6 +40,7 @@ def load_config(path: str | Path | None = None) -> dict:
     m.setdefault("notes", "")
     cfg["astra"].setdefault("audit_criteria", DEFAULT_AUDIT_CRITERIA)
     cfg["eval"].setdefault("tasks_test", "")
+    cfg["harness"].setdefault("practice", "")
     return cfg
 
 

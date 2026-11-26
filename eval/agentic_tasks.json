@@ -655,6 +655,363 @@
      ]
     }
    ]
+  },
+  {
+   "id": "fr_tool_meeting",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un agent qui choisit un outil. Outils disponibles :\n- schedule_meeting(participants, date) : planifie une réunion\n- find_restaurant(city, cuisine) : cherche un restaurant\n- cancel_order(order_id) : annule une commande\n- get_news(topic) : dernières actualités sur un sujet\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Organise une réunion avec Julie et Marc jeudi prochain.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "schedule_meeting",
+     "args": {
+      "participants": "Julie",
+      "date": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_tool_restaurant",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un agent qui choisit un outil. Outils disponibles :\n- schedule_meeting(participants, date) : planifie une réunion\n- find_restaurant(city, cuisine) : cherche un restaurant\n- cancel_order(order_id) : annule une commande\n- get_news(topic) : dernières actualités sur un sujet\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Je cherche un bon restaurant japonais à Lille.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "find_restaurant",
+     "args": {
+      "city": "Lille",
+      "cuisine": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_tool_cancel",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un assistant qui appelle des fonctions. Fonctions (JSON Schema) :\n[{\"name\": \"schedule_meeting\", \"description\": \"planifie une réunion\", \"parameters\": {\"type\": \"object\", \"properties\": {\"participants\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}}, \"required\": [\"participants\", \"date\"]}}, {\"name\": \"find_restaurant\", \"description\": \"cherche un restaurant\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}, \"cuisine\": {\"type\": \"string\"}}, \"required\": [\"city\", \"cuisine\"]}}, {\"name\": \"cancel_order\", \"description\": \"annule une commande\", \"parameters\": {\"type\": \"object\", \"properties\": {\"order_id\": {\"type\": \"string\"}}, \"required\": [\"order_id\"]}}, {\"name\": \"get_news\", \"description\": \"dernières actualités sur un sujet\", \"parameters\": {\"type\": \"object\", \"properties\": {\"topic\": {\"type\": \"string\"}}, \"required\": [\"topic\"]}}]\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Annule ma commande 90417, je n'en veux plus.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "cancel_order",
+     "args": {
+      "order_id": "90417"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_tool_news",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un assistant qui appelle des fonctions. Fonctions (JSON Schema) :\n[{\"name\": \"schedule_meeting\", \"description\": \"planifie une réunion\", \"parameters\": {\"type\": \"object\", \"properties\": {\"participants\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}}, \"required\": [\"participants\", \"date\"]}}, {\"name\": \"find_restaurant\", \"description\": \"cherche un restaurant\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}, \"cuisine\": {\"type\": \"string\"}}, \"required\": [\"city\", \"cuisine\"]}}, {\"name\": \"cancel_order\", \"description\": \"annule une commande\", \"parameters\": {\"type\": \"object\", \"properties\": {\"order_id\": {\"type\": \"string\"}}, \"required\": [\"order_id\"]}}, {\"name\": \"get_news\", \"description\": \"dernières actualités sur un sujet\", \"parameters\": {\"type\": \"object\", \"properties\": {\"topic\": {\"type\": \"string\"}}, \"required\": [\"topic\"]}}]\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Quoi de neuf sur la coupe du monde de rugby ?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "get_news",
+     "args": {
+      "topic": "rugby"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_tool_contact",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un agent qui choisit un outil. Outils disponibles :\n- create_contact(name, phone) : ajoute un contact\n- get_exchange_rate(base, quote) : taux de change\n- rent_car(city, start_date) : loue une voiture\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Ajoute Paul Leroy à mes contacts, son numéro est le 06 12 34 56 78.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "create_contact",
+     "args": {
+      "name": "Paul",
+      "phone": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_tool_rate",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un assistant qui appelle des fonctions. Fonctions (JSON Schema) :\n[{\"name\": \"create_contact\", \"description\": \"ajoute un contact\", \"parameters\": {\"type\": \"object\", \"properties\": {\"name\": {\"type\": \"string\"}, \"phone\": {\"type\": \"string\"}}, \"required\": [\"name\", \"phone\"]}}, {\"name\": \"get_exchange_rate\", \"description\": \"taux de change\", \"parameters\": {\"type\": \"object\", \"properties\": {\"base\": {\"type\": \"string\"}, \"quote\": {\"type\": \"string\"}}, \"required\": [\"base\", \"quote\"]}}, {\"name\": \"rent_car\", \"description\": \"loue une voiture\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}, \"start_date\": {\"type\": \"string\"}}, \"required\": [\"city\", \"start_date\"]}}]\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Quel est le taux de change entre l'euro et le franc suisse ?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "get_exchange_rate",
+     "args": {
+      "base": null,
+      "quote": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_tool_car",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un agent qui choisit un outil. Outils disponibles :\n- create_contact(name, phone) : ajoute un contact\n- get_exchange_rate(base, quote) : taux de change\n- rent_car(city, start_date) : loue une voiture\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Je voudrais louer une voiture à Marseille à partir du 3 juin.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "rent_car",
+     "args": {
+      "city": "Marseille",
+      "start_date": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "en_tool_meeting",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an agent that picks a tool. Available tools:\n- schedule_meeting(participants, date): schedules a meeting\n- find_restaurant(city, cuisine): finds a restaurant\n- cancel_order(order_id): cancels an order\n- get_news(topic): latest news on a topic\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Set up a meeting with Priya and Tom next Monday.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "schedule_meeting",
+     "args": {
+      "participants": "Priya",
+      "date": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "en_tool_restaurant",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an assistant that calls functions. Functions (JSON Schema):\n[{\"name\": \"schedule_meeting\", \"description\": \"schedules a meeting\", \"parameters\": {\"type\": \"object\", \"properties\": {\"participants\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}}, \"required\": [\"participants\", \"date\"]}}, {\"name\": \"find_restaurant\", \"description\": \"finds a restaurant\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}, \"cuisine\": {\"type\": \"string\"}}, \"required\": [\"city\", \"cuisine\"]}}, {\"name\": \"cancel_order\", \"description\": \"cancels an order\", \"parameters\": {\"type\": \"object\", \"properties\": {\"order_id\": {\"type\": \"string\"}}, \"required\": [\"order_id\"]}}, {\"name\": \"get_news\", \"description\": \"latest news on a topic\", \"parameters\": {\"type\": \"object\", \"properties\": {\"topic\": {\"type\": \"string\"}}, \"required\": [\"topic\"]}}]\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Find me a Thai restaurant in Bristol.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "find_restaurant",
+     "args": {
+      "city": "Bristol",
+      "cuisine": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "en_tool_cancel",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an agent that picks a tool. Available tools:\n- schedule_meeting(participants, date): schedules a meeting\n- find_restaurant(city, cuisine): finds a restaurant\n- cancel_order(order_id): cancels an order\n- get_news(topic): latest news on a topic\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Please cancel order 30588.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "cancel_order",
+     "args": {
+      "order_id": "30588"
+     }
+    }
+   ]
+  },
+  {
+   "id": "en_tool_news",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an agent that picks a tool. Available tools:\n- schedule_meeting(participants, date): schedules a meeting\n- find_restaurant(city, cuisine): finds a restaurant\n- cancel_order(order_id): cancels an order\n- get_news(topic): latest news on a topic\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Any news about the Mars mission?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "get_news",
+     "args": {
+      "topic": "Mars"
+     }
+    }
+   ]
+  },
+  {
+   "id": "en_tool_contact",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an assistant that calls functions. Functions (JSON Schema):\n[{\"name\": \"create_contact\", \"description\": \"adds a contact\", \"parameters\": {\"type\": \"object\", \"properties\": {\"name\": {\"type\": \"string\"}, \"phone\": {\"type\": \"string\"}}, \"required\": [\"name\", \"phone\"]}}, {\"name\": \"get_exchange_rate\", \"description\": \"exchange rate\", \"parameters\": {\"type\": \"object\", \"properties\": {\"base\": {\"type\": \"string\"}, \"quote\": {\"type\": \"string\"}}, \"required\": [\"base\", \"quote\"]}}, {\"name\": \"rent_car\", \"description\": \"rents a car\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}, \"start_date\": {\"type\": \"string\"}}, \"required\": [\"city\", \"start_date\"]}}]\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Save Dana Scott as a contact, phone 555-0142.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "create_contact",
+     "args": {
+      "name": "Dana",
+      "phone": "555"
+     }
+    }
+   ]
+  },
+  {
+   "id": "en_tool_car",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an assistant that calls functions. Functions (JSON Schema):\n[{\"name\": \"create_contact\", \"description\": \"adds a contact\", \"parameters\": {\"type\": \"object\", \"properties\": {\"name\": {\"type\": \"string\"}, \"phone\": {\"type\": \"string\"}}, \"required\": [\"name\", \"phone\"]}}, {\"name\": \"get_exchange_rate\", \"description\": \"exchange rate\", \"parameters\": {\"type\": \"object\", \"properties\": {\"base\": {\"type\": \"string\"}, \"quote\": {\"type\": \"string\"}}, \"required\": [\"base\", \"quote\"]}}, {\"name\": \"rent_car\", \"description\": \"rents a car\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}, \"start_date\": {\"type\": \"string\"}}, \"required\": [\"city\", \"start_date\"]}}]\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Rent a car in Denver starting July 12.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "rent_car",
+     "args": {
+      "city": "Denver",
+      "start_date": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_tool_multiturn",
+   "lang": "fr",
+   "category": "tool_multi_turn",
+   "messages": [
+    {
+     "role": "system",
+     "content": "Tu es un agent qui choisit un outil. Outils disponibles :\n- schedule_meeting(participants, date) : planifie une réunion\n- find_restaurant(city, cuisine) : cherche un restaurant\n- cancel_order(order_id) : annule une commande\n- get_news(topic) : dernières actualités sur un sujet\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte."
+    },
+    {
+     "role": "user",
+     "content": "Annule la commande 5512."
+    },
+    {
+     "role": "assistant",
+     "content": "{\"tool\": \"cancel_order\", \"arguments\": {\"order_id\": \"5512\"}}"
+    },
+    {
+     "role": "user",
+     "content": "C'est fait. Trouve-moi maintenant un restaurant italien à Toulouse."
+    }
+   ],
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "find_restaurant",
+     "args": {
+      "city": "Toulouse",
+      "cuisine": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "en_tool_multiturn",
+   "lang": "en",
+   "category": "tool_multi_turn",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are an agent that picks a tool. Available tools:\n- create_contact(name, phone): adds a contact\n- get_exchange_rate(base, quote): exchange rate\n- rent_car(city, start_date): rents a car\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text."
+    },
+    {
+     "role": "user",
+     "content": "What's the USD to JPY rate?"
+    },
+    {
+     "role": "assistant",
+     "content": "{\"tool\": \"get_exchange_rate\", \"arguments\": {\"base\": \"USD\", \"quote\": \"JPY\"}}"
+    },
+    {
+     "role": "user",
+     "content": "Thanks. Now rent a car in Austin from May 2."
+    }
+   ],
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "rent_car",
+     "args": {
+      "city": "Austin",
+      "start_date": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "fr_json_invoice",
+   "lang": "fr",
+   "category": "json",
+   "system": "Tu es un composant d'un pipeline automatisé. Réponds uniquement avec un objet JSON valide, sans aucun texte autour.",
+   "prompt": "Extrais le client et le montant avec les clés \"client\" et \"montant\" : « Facture n° 12 : Atelier Morel, 480 euros HT. »",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "client",
+      "montant"
+     ]
+    },
+    {
+     "type": "contains",
+     "values": [
+      "Morel"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fr_json_steps",
+   "lang": "fr",
+   "category": "json",
+   "system": "Tu es un composant d'un pipeline automatisé. Réponds uniquement avec un objet JSON valide, sans aucun texte autour.",
+   "prompt": "Décris la tâche « préparer un café » comme un objet JSON avec une seule clé \"etapes\" : une liste d'exactement 3 chaînes courtes.",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "etapes"
+     ],
+     "list_len": {
+      "etapes": 3
+     }
+    }
+   ]
+  },
+  {
+   "id": "en_json_contact",
+   "lang": "en",
+   "category": "json",
+   "system": "You are a component of an automated pipeline. Reply only with a valid JSON object, with no text around it.",
+   "prompt": "Extract the keys \"name\" and \"phone\" from: \"Call Lena Park on 0207 946 0011 before noon.\"",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "name",
+      "phone"
+     ]
+    },
+    {
+     "type": "contains",
+     "values": [
+      "Lena"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "en_json_array",
+   "lang": "en",
+   "category": "json",
+   "prompt": "Give three planets of the solar system as JSON: an array of strings, and nothing else.",
+   "checks": [
+    {
+     "type": "json",
+     "array_len": 3
+    }
+   ]
   }
  ]
 }

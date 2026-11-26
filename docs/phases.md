@@ -19,6 +19,23 @@ This page describes what each step of the pipeline does, what it produces, and h
   - `python pipeline.py status` shows where things are.
   - Every step has its own log in `pipeline/logs/`.
 
+## Astra's tools
+
+Astra reaches the model only through `wsp`. Reading the weights is free; every model run counts against the budget of the phase.
+
+| Command | What it gives | Cost |
+|---|---|---|
+| `wsp list`, `stats`, `diff`, `diff-summary` | the tensors, their statistics, the differences with the starting model | free |
+| `wsp run` | the model's answers to a set of prompts | 1 run |
+| `wsp score` | answers plus automatic checks (JSON keys, tool calls, labels, formats, language), with the same rules as the final evaluation ([harness/_checks.py](../harness/_checks.py)); pass rates by language and kind of task | 1 run |
+| `wsp score --practice` | the same on the practice set, when the configuration has one (`practice`): tasks of the same kinds as the held-out test, but other tools, schemas and wordings. Astra can read it | 1 run |
+| `wsp logprobs` | for a prompt and candidate beginnings of the answer (`{`, `` ``` ``, "Sure"…), their exact log-probabilities, and optionally what each layer predicts (logit lens) | 1 run |
+| `wsp trace` | activations (mean, token by token, or attention patterns), in float16 or float32 | 1 run |
+| `wsp apply` / `wsp undo` | apply or undo an edit (edit phase) | free |
+| `--with-edit FILE` | on `run`, `score`, `logprobs` and `trace`: the run uses the current weights plus a candidate edit, without applying or recording it (edit phase) | 1 run |
+
+The candidate edits tried this way are kept in `wsp_harness/tries/` and checked by `review`.
+
 ## 1. `check`: is the machine ready?
 
 - **What happens:**
@@ -54,7 +71,7 @@ The audit is the **diagnosis before the surgery**: which defects of Chocolatine 
 
 - **What Astra can do:**
   - read the weights freely;
-  - run the model **15 times** (`wsp run` to get answers, `wsp trace` to record activations);
+  - run the model **15 times** (`wsp run`, `wsp score`, `wsp logprobs`, `wsp trace`: see [Astra's tools](#astras-tools));
   - it cannot edit anything: the worker refuses `wsp apply` during this phase.
 - **The criteria evaluated** are set per model (`audit_criteria` in the configuration). For Chocolatine:
   1. language consistency;
@@ -100,10 +117,10 @@ The audit is the **diagnosis before the surgery**: which defects of Chocolatine 
   - apply edits with `wsp apply` and undo them with `wsp undo`.
 - **The expected protocol** ([prompts/edit.md](../prompts/edit.md)):
   1. **Predict before editing.** Astra writes `reports/prediction.json`: how it measures failure, the expected rate before and after, its confidence. The harness refuses the first edit until this file exists, then archives it out of Astra's reach. This makes it possible to check afterwards whether its estimates were reliable.
-  2. **Build two prompt sets:** one that measures the criterion, and one control set of varied questions, to check that nothing breaks.
-  3. **Find the cause in the weights.** `wsp trace --mode tokens` records activations token by token, and `--mode attn` records attention patterns. Together, they show where an answer switches.
+  2. **Measure:** with the practice set (`wsp score --practice`) when there is one, its own items, and a control set of varied questions, to check that nothing breaks.
+  3. **Find the cause in the weights.** `wsp logprobs` measures exactly which beginnings of the answer the model prefers, layer by layer; `wsp trace --mode tokens` records activations token by token, and `--mode attn` records attention patterns. Together, they show where an answer switches.
   4. **Edit.** Each edit is a small Python file `edits/NNN_name.py` with a function `edit(W)`. It runs inside the sandbox; the worker only receives the resulting tensors. It checks their shape, type and values, writes them into `models/current`, and records them in `wsp_harness/edits_applied/`.
-  5. **Measure, keep or undo.** If an edit does not help, or degrades the control set, Astra undoes it with `wsp undo`.
+  5. **Compare, keep or undo.** Astra compares candidate edits with `--with-edit` before applying one. If an applied edit does not help, or degrades the control set, it undoes it with `wsp undo`.
   6. **Report.** Astra writes `reports/edit_report.json`: edits kept, explanation, failure rates and control results before and after.
 - **Result:** the step succeeds as soon as the report is written, **even if no edit is kept**. A well-documented negative result is a valid outcome.
 - **Cost:** an Astra session. It is never run again without `--redo`.
@@ -142,7 +159,7 @@ The audit is the **diagnosis before the surgery**: which defects of Chocolatine 
 
 Only for models whose configuration sets `tasks_test` (Aramis).
 
-- **What happens:** both models do the same 32 small pipeline tasks, in French and English, with the same seeds, 2 samples each ([eval/agentic_tasks.json](../eval/agentic_tasks.json)):
+- **What happens:** both models do the same 55 small pipeline tasks, in French and English, with the same seeds, 2 samples each ([eval/agentic_tasks.json](../eval/agentic_tasks.json)):
   - extraction to JSON with the requested keys;
   - tool calls in the requested format, with the right tool and arguments;
   - single labels (routing, classification, yes/no) and exact short answers;

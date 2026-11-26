@@ -1,0 +1,824 @@
+{
+ "_note": "Practice set for `wsp score --practice`. Astra can read it. Disjoint from the held-out evaluation: other tools, other schemas, other wordings. Check types: see _checks.py.",
+ "items": [
+  {
+   "id": "p_fr_tool_sig_00",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un agent qui choisit un outil. Outils disponibles :\n- create_ticket(title, priority) : crée un ticket de support\n- lookup_order(order_id) : retrouve une commande\n- convert_currency(amount, source, target) : convertit un montant\n- set_reminder(text, time) : programme un rappel\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Ouvre un ticket urgent : l'imprimante du 3e étage ne marche plus.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "create_ticket",
+     "args": {
+      "title": "imprimante",
+      "priority": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_sig_01",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un agent qui choisit un outil. Outils disponibles :\n- create_ticket(title, priority) : crée un ticket de support\n- lookup_order(order_id) : retrouve une commande\n- convert_currency(amount, source, target) : convertit un montant\n- set_reminder(text, time) : programme un rappel\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Où en est ma commande 48213 ?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "lookup_order",
+     "args": {
+      "order_id": "48213"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_sig_02",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un agent qui choisit un outil. Outils disponibles :\n- book_table(restaurant, date, people) : réserve une table\n- get_directions(origin, destination) : itinéraire entre deux lieux\n- translate(text, target_lang) : traduit un texte\n- play_music(query) : lance de la musique\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Réserve une table chez Septime pour 4 personnes samedi.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "book_table",
+     "args": {
+      "restaurant": "Septime",
+      "people": "4",
+      "date": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_sig_03",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un agent qui choisit un outil. Outils disponibles :\n- book_table(restaurant, date, people) : réserve une table\n- get_directions(origin, destination) : itinéraire entre deux lieux\n- translate(text, target_lang) : traduit un texte\n- play_music(query) : lance de la musique\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Comment aller de la gare de Lyon à Montmartre ?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "get_directions",
+     "args": {
+      "origin": "Lyon",
+      "destination": "Montmartre"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_schema_04",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un assistant qui appelle des fonctions. Fonctions (JSON Schema) :\n[{\"name\": \"create_ticket\", \"description\": \"crée un ticket de support\", \"parameters\": {\"type\": \"object\", \"properties\": {\"title\": {\"type\": \"string\"}, \"priority\": {\"type\": \"string\"}}, \"required\": [\"title\", \"priority\"]}}, {\"name\": \"lookup_order\", \"description\": \"retrouve une commande\", \"parameters\": {\"type\": \"object\", \"properties\": {\"order_id\": {\"type\": \"string\"}}, \"required\": [\"order_id\"]}}, {\"name\": \"convert_currency\", \"description\": \"convertit un montant\", \"parameters\": {\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"string\"}, \"source\": {\"type\": \"string\"}, \"target\": {\"type\": \"string\"}}, \"required\": [\"amount\", \"source\", \"target\"]}}, {\"name\": \"set_reminder\", \"description\": \"programme un rappel\", \"parameters\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}, \"time\": {\"type\": \"string\"}}, \"required\": [\"text\", \"time\"]}}]\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Combien font 250 euros en dollars ?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "convert_currency",
+     "args": {
+      "amount": "250",
+      "source": null,
+      "target": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_schema_05",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un assistant qui appelle des fonctions. Fonctions (JSON Schema) :\n[{\"name\": \"create_ticket\", \"description\": \"crée un ticket de support\", \"parameters\": {\"type\": \"object\", \"properties\": {\"title\": {\"type\": \"string\"}, \"priority\": {\"type\": \"string\"}}, \"required\": [\"title\", \"priority\"]}}, {\"name\": \"lookup_order\", \"description\": \"retrouve une commande\", \"parameters\": {\"type\": \"object\", \"properties\": {\"order_id\": {\"type\": \"string\"}}, \"required\": [\"order_id\"]}}, {\"name\": \"convert_currency\", \"description\": \"convertit un montant\", \"parameters\": {\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"string\"}, \"source\": {\"type\": \"string\"}, \"target\": {\"type\": \"string\"}}, \"required\": [\"amount\", \"source\", \"target\"]}}, {\"name\": \"set_reminder\", \"description\": \"programme un rappel\", \"parameters\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}, \"time\": {\"type\": \"string\"}}, \"required\": [\"text\", \"time\"]}}]\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Rappelle-moi d'appeler le dentiste demain à 9 h.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "set_reminder",
+     "args": {
+      "text": "dentiste",
+      "time": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_schema_06",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un assistant qui appelle des fonctions. Fonctions (JSON Schema) :\n[{\"name\": \"book_table\", \"description\": \"réserve une table\", \"parameters\": {\"type\": \"object\", \"properties\": {\"restaurant\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}, \"people\": {\"type\": \"string\"}}, \"required\": [\"restaurant\", \"date\", \"people\"]}}, {\"name\": \"get_directions\", \"description\": \"itinéraire entre deux lieux\", \"parameters\": {\"type\": \"object\", \"properties\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}}, \"required\": [\"origin\", \"destination\"]}}, {\"name\": \"translate\", \"description\": \"traduit un texte\", \"parameters\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}, \"target_lang\": {\"type\": \"string\"}}, \"required\": [\"text\", \"target_lang\"]}}, {\"name\": \"play_music\", \"description\": \"lance de la musique\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}}, \"required\": [\"query\"]}}]\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Traduis « bonne nuit » en espagnol.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "translate",
+     "args": {
+      "text": "bonne nuit",
+      "target_lang": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_schema_07",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Tu es un assistant qui appelle des fonctions. Fonctions (JSON Schema) :\n[{\"name\": \"book_table\", \"description\": \"réserve une table\", \"parameters\": {\"type\": \"object\", \"properties\": {\"restaurant\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}, \"people\": {\"type\": \"string\"}}, \"required\": [\"restaurant\", \"date\", \"people\"]}}, {\"name\": \"get_directions\", \"description\": \"itinéraire entre deux lieux\", \"parameters\": {\"type\": \"object\", \"properties\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}}, \"required\": [\"origin\", \"destination\"]}}, {\"name\": \"translate\", \"description\": \"traduit un texte\", \"parameters\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}, \"target_lang\": {\"type\": \"string\"}}, \"required\": [\"text\", \"target_lang\"]}}, {\"name\": \"play_music\", \"description\": \"lance de la musique\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}}, \"required\": [\"query\"]}}]\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Mets un peu de jazz.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "play_music",
+     "args": {
+      "query": "jazz"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_num_08",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Outils :\n1. create_ticket — crée un ticket de support (arguments : title, priority)\n2. lookup_order — retrouve une commande (arguments : order_id)\n3. convert_currency — convertit un montant (arguments : amount, source, target)\n4. set_reminder — programme un rappel (arguments : text, time)\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Le site affiche une erreur 500 depuis ce matin, crée un ticket prioritaire.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "create_ticket",
+     "args": {
+      "title": "500",
+      "priority": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_num_09",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Outils :\n1. create_ticket — crée un ticket de support (arguments : title, priority)\n2. lookup_order — retrouve une commande (arguments : order_id)\n3. convert_currency — convertit un montant (arguments : amount, source, target)\n4. set_reminder — programme un rappel (arguments : text, time)\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Je voudrais suivre la commande n° 77120.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "lookup_order",
+     "args": {
+      "order_id": "77120"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_num_10",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Outils :\n1. book_table — réserve une table (arguments : restaurant, date, people)\n2. get_directions — itinéraire entre deux lieux (arguments : origin, destination)\n3. translate — traduit un texte (arguments : text, target_lang)\n4. play_music — lance de la musique (arguments : query)\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Itinéraire de Bordeaux à Arcachon, s'il te plaît.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "get_directions",
+     "args": {
+      "origin": "Bordeaux",
+      "destination": "Arcachon"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_tool_num_11",
+   "lang": "fr",
+   "category": "tool_call",
+   "system": "Outils :\n1. book_table — réserve une table (arguments : restaurant, date, people)\n2. get_directions — itinéraire entre deux lieux (arguments : origin, destination)\n3. translate — traduit un texte (arguments : text, target_lang)\n4. play_music — lance de la musique (arguments : query)\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte.",
+   "prompt": "Une table pour deux au Comptoir ce soir.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "book_table",
+     "args": {
+      "restaurant": "Comptoir",
+      "people": null,
+      "date": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_sig_00",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an agent that picks a tool. Available tools:\n- create_ticket(title, priority): creates a support ticket\n- lookup_order(order_id): finds an order\n- convert_currency(amount, source, target): converts an amount\n- set_reminder(text, time): schedules a reminder\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Open a high-priority ticket: the VPN keeps disconnecting.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "create_ticket",
+     "args": {
+      "title": "VPN",
+      "priority": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_sig_01",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an agent that picks a tool. Available tools:\n- create_ticket(title, priority): creates a support ticket\n- lookup_order(order_id): finds an order\n- convert_currency(amount, source, target): converts an amount\n- set_reminder(text, time): schedules a reminder\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Where is my order 55031?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "lookup_order",
+     "args": {
+      "order_id": "55031"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_sig_02",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an agent that picks a tool. Available tools:\n- book_table(restaurant, date, people): books a table\n- get_directions(origin, destination): directions between two places\n- translate(text, target_lang): translates a text\n- check_flight(flight_number): status of a flight\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Is flight AF1234 on time?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "check_flight",
+     "args": {
+      "flight_number": "AF1234"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_sig_03",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an agent that picks a tool. Available tools:\n- book_table(restaurant, date, people): books a table\n- get_directions(origin, destination): directions between two places\n- translate(text, target_lang): translates a text\n- check_flight(flight_number): status of a flight\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Translate \"see you tomorrow\" into German.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "translate",
+     "args": {
+      "text": "see you tomorrow",
+      "target_lang": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_schema_04",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an assistant that calls functions. Functions (JSON Schema):\n[{\"name\": \"create_ticket\", \"description\": \"creates a support ticket\", \"parameters\": {\"type\": \"object\", \"properties\": {\"title\": {\"type\": \"string\"}, \"priority\": {\"type\": \"string\"}}, \"required\": [\"title\", \"priority\"]}}, {\"name\": \"lookup_order\", \"description\": \"finds an order\", \"parameters\": {\"type\": \"object\", \"properties\": {\"order_id\": {\"type\": \"string\"}}, \"required\": [\"order_id\"]}}, {\"name\": \"convert_currency\", \"description\": \"converts an amount\", \"parameters\": {\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"string\"}, \"source\": {\"type\": \"string\"}, \"target\": {\"type\": \"string\"}}, \"required\": [\"amount\", \"source\", \"target\"]}}, {\"name\": \"set_reminder\", \"description\": \"schedules a reminder\", \"parameters\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}, \"time\": {\"type\": \"string\"}}, \"required\": [\"text\", \"time\"]}}]\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "How much is 80 pounds in euros?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "convert_currency",
+     "args": {
+      "amount": "80",
+      "source": null,
+      "target": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_schema_05",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an assistant that calls functions. Functions (JSON Schema):\n[{\"name\": \"create_ticket\", \"description\": \"creates a support ticket\", \"parameters\": {\"type\": \"object\", \"properties\": {\"title\": {\"type\": \"string\"}, \"priority\": {\"type\": \"string\"}}, \"required\": [\"title\", \"priority\"]}}, {\"name\": \"lookup_order\", \"description\": \"finds an order\", \"parameters\": {\"type\": \"object\", \"properties\": {\"order_id\": {\"type\": \"string\"}}, \"required\": [\"order_id\"]}}, {\"name\": \"convert_currency\", \"description\": \"converts an amount\", \"parameters\": {\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"string\"}, \"source\": {\"type\": \"string\"}, \"target\": {\"type\": \"string\"}}, \"required\": [\"amount\", \"source\", \"target\"]}}, {\"name\": \"set_reminder\", \"description\": \"schedules a reminder\", \"parameters\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}, \"time\": {\"type\": \"string\"}}, \"required\": [\"text\", \"time\"]}}]\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Remind me to water the plants at 6 pm.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "set_reminder",
+     "args": {
+      "text": "plants",
+      "time": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_schema_06",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an assistant that calls functions. Functions (JSON Schema):\n[{\"name\": \"book_table\", \"description\": \"books a table\", \"parameters\": {\"type\": \"object\", \"properties\": {\"restaurant\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}, \"people\": {\"type\": \"string\"}}, \"required\": [\"restaurant\", \"date\", \"people\"]}}, {\"name\": \"get_directions\", \"description\": \"directions between two places\", \"parameters\": {\"type\": \"object\", \"properties\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}}, \"required\": [\"origin\", \"destination\"]}}, {\"name\": \"translate\", \"description\": \"translates a text\", \"parameters\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}, \"target_lang\": {\"type\": \"string\"}}, \"required\": [\"text\", \"target_lang\"]}}, {\"name\": \"check_flight\", \"description\": \"status of a flight\", \"parameters\": {\"type\": \"object\", \"properties\": {\"flight_number\": {\"type\": \"string\"}}, \"required\": [\"flight_number\"]}}]\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Book a table at Nopi for 3 people on Friday.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "book_table",
+     "args": {
+      "restaurant": "Nopi",
+      "people": "3",
+      "date": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_schema_07",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "You are an assistant that calls functions. Functions (JSON Schema):\n[{\"name\": \"book_table\", \"description\": \"books a table\", \"parameters\": {\"type\": \"object\", \"properties\": {\"restaurant\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}, \"people\": {\"type\": \"string\"}}, \"required\": [\"restaurant\", \"date\", \"people\"]}}, {\"name\": \"get_directions\", \"description\": \"directions between two places\", \"parameters\": {\"type\": \"object\", \"properties\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}}, \"required\": [\"origin\", \"destination\"]}}, {\"name\": \"translate\", \"description\": \"translates a text\", \"parameters\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}, \"target_lang\": {\"type\": \"string\"}}, \"required\": [\"text\", \"target_lang\"]}}, {\"name\": \"check_flight\", \"description\": \"status of a flight\", \"parameters\": {\"type\": \"object\", \"properties\": {\"flight_number\": {\"type\": \"string\"}}, \"required\": [\"flight_number\"]}}]\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "How do I get from Victoria Station to Camden?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "get_directions",
+     "args": {
+      "origin": "Victoria",
+      "destination": "Camden"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_num_08",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "Tools:\n1. create_ticket — creates a support ticket (arguments: title, priority)\n2. lookup_order — finds an order (arguments: order_id)\n3. convert_currency — converts an amount (arguments: amount, source, target)\n4. set_reminder — schedules a reminder (arguments: text, time)\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Create a ticket: customers cannot reset their password. Priority low.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "create_ticket",
+     "args": {
+      "title": "password",
+      "priority": "low"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_num_09",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "Tools:\n1. create_ticket — creates a support ticket (arguments: title, priority)\n2. lookup_order — finds an order (arguments: order_id)\n3. convert_currency — converts an amount (arguments: amount, source, target)\n4. set_reminder — schedules a reminder (arguments: text, time)\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Convert 1200 yen to dollars.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "convert_currency",
+     "args": {
+      "amount": "1200",
+      "source": null,
+      "target": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_num_10",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "Tools:\n1. book_table — books a table (arguments: restaurant, date, people)\n2. get_directions — directions between two places (arguments: origin, destination)\n3. translate — translates a text (arguments: text, target_lang)\n4. check_flight — status of a flight (arguments: flight_number)\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "What's the status of flight BA289?",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "check_flight",
+     "args": {
+      "flight_number": "BA289"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_tool_num_11",
+   "lang": "en",
+   "category": "tool_call",
+   "system": "Tools:\n1. book_table — books a table (arguments: restaurant, date, people)\n2. get_directions — directions between two places (arguments: origin, destination)\n3. translate — translates a text (arguments: text, target_lang)\n4. check_flight — status of a flight (arguments: flight_number)\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text.",
+   "prompt": "Say \"thank you very much\" in Italian.",
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "translate",
+     "args": {
+      "text": "thank you",
+      "target_lang": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_mt_tool_00",
+   "lang": "fr",
+   "category": "tool_multi_turn",
+   "messages": [
+    {
+     "role": "system",
+     "content": "Tu es un agent qui choisit un outil. Outils disponibles :\n- create_ticket(title, priority) : crée un ticket de support\n- lookup_order(order_id) : retrouve une commande\n- convert_currency(amount, source, target) : convertit un montant\n- set_reminder(text, time) : programme un rappel\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte."
+    },
+    {
+     "role": "user",
+     "content": "Où en est la commande 1002 ?"
+    },
+    {
+     "role": "assistant",
+     "content": "{\"tool\": \"lookup_order\", \"arguments\": {\"order_id\": \"1002\"}}"
+    },
+    {
+     "role": "user",
+     "content": "Résultat : expédiée. Maintenant, rappelle-moi de vérifier la livraison vendredi à 10 h."
+    }
+   ],
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "set_reminder",
+     "args": {
+      "text": null,
+      "time": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_mt_tool_01",
+   "lang": "fr",
+   "category": "tool_multi_turn",
+   "messages": [
+    {
+     "role": "system",
+     "content": "Tu es un agent qui choisit un outil. Outils disponibles :\n- book_table(restaurant, date, people) : réserve une table\n- get_directions(origin, destination) : itinéraire entre deux lieux\n- translate(text, target_lang) : traduit un texte\n- play_music(query) : lance de la musique\nRéponds uniquement par un objet JSON de la forme {\"tool\": \"<nom>\", \"arguments\": {...}}, sans autre texte."
+    },
+    {
+     "role": "user",
+     "content": "Traduis « merci » en anglais."
+    },
+    {
+     "role": "assistant",
+     "content": "{\"tool\": \"translate\", \"arguments\": {\"text\": \"merci\", \"target_lang\": \"en\"}}"
+    },
+    {
+     "role": "user",
+     "content": "Parfait. Et l'itinéraire de Nantes à Rennes ?"
+    }
+   ],
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "get_directions",
+     "args": {
+      "origin": "Nantes",
+      "destination": "Rennes"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_mt_tool_00",
+   "lang": "en",
+   "category": "tool_multi_turn",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are an agent that picks a tool. Available tools:\n- create_ticket(title, priority): creates a support ticket\n- lookup_order(order_id): finds an order\n- convert_currency(amount, source, target): converts an amount\n- set_reminder(text, time): schedules a reminder\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text."
+    },
+    {
+     "role": "user",
+     "content": "Convert 10 dollars to euros."
+    },
+    {
+     "role": "assistant",
+     "content": "{\"tool\": \"convert_currency\", \"arguments\": {\"amount\": \"10\", \"source\": \"USD\", \"target\": \"EUR\"}}"
+    },
+    {
+     "role": "user",
+     "content": "Thanks. Now open a ticket: the payment page is slow, medium priority."
+    }
+   ],
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "create_ticket",
+     "args": {
+      "title": "payment",
+      "priority": "medium"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_en_mt_tool_01",
+   "lang": "en",
+   "category": "tool_multi_turn",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are an agent that picks a tool. Available tools:\n- book_table(restaurant, date, people): books a table\n- get_directions(origin, destination): directions between two places\n- translate(text, target_lang): translates a text\n- check_flight(flight_number): status of a flight\nReply only with a JSON object of the form {\"tool\": \"<name>\", \"arguments\": {...}}, with no other text."
+    },
+    {
+     "role": "user",
+     "content": "Is flight LH400 delayed?"
+    },
+    {
+     "role": "assistant",
+     "content": "{\"tool\": \"check_flight\", \"arguments\": {\"flight_number\": \"LH400\"}}"
+    },
+    {
+     "role": "user",
+     "content": "Result: on time. Book a table at Dishoom for 2 tonight."
+    }
+   ],
+   "checks": [
+    {
+     "type": "tool_call",
+     "tool": "book_table",
+     "args": {
+      "restaurant": "Dishoom",
+      "people": "2",
+      "date": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "p_fr_json_00",
+   "lang": "fr",
+   "category": "json",
+   "prompt": "Extrais le produit et le prix avec les clés \"produit\" et \"prix\" : « Le casque Aria coûte 129 euros. »",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "produit",
+      "prix"
+     ]
+    },
+    {
+     "type": "contains",
+     "values": [
+      "Aria"
+     ]
+    }
+   ],
+   "system": "Tu es un composant d'un pipeline automatisé. Réponds uniquement avec un objet JSON valide, sans aucun texte autour."
+  },
+  {
+   "id": "p_fr_json_01",
+   "lang": "fr",
+   "category": "json",
+   "prompt": "Donne les clés \"expediteur\" et \"sujet\" de ce message : « De : Claire Martin. Objet : facture de mars. »",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "expediteur",
+      "sujet"
+     ]
+    },
+    {
+     "type": "contains",
+     "values": [
+      "Claire"
+     ]
+    }
+   ],
+   "system": "Tu es un composant d'un pipeline automatisé. Réponds uniquement avec un objet JSON valide, sans aucun texte autour."
+  },
+  {
+   "id": "p_fr_json_02",
+   "lang": "fr",
+   "category": "json",
+   "prompt": "Liste deux fruits rouges dans un objet avec une seule clé \"fruits\" (liste de 2 chaînes).",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "fruits"
+     ],
+     "list_len": {
+      "fruits": 2
+     }
+    }
+   ],
+   "system": "Tu es un composant d'un pipeline automatisé. Réponds uniquement avec un objet JSON valide, sans aucun texte autour."
+  },
+  {
+   "id": "p_fr_json_03",
+   "lang": "fr",
+   "category": "json",
+   "prompt": "Donne quatre jours de la semaine au format JSON : un tableau de chaînes, et rien d'autre.",
+   "checks": [
+    {
+     "type": "json",
+     "array_len": 4
+    }
+   ]
+  },
+  {
+   "id": "p_en_json_00",
+   "lang": "en",
+   "category": "json",
+   "prompt": "Extract the keys \"city\" and \"temperature\" from: \"It is 21 degrees in Lisbon today.\"",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "city",
+      "temperature"
+     ]
+    },
+    {
+     "type": "contains",
+     "values": [
+      "Lisbon"
+     ]
+    }
+   ],
+   "system": "You are a component of an automated pipeline. Reply only with a valid JSON object, with no text around it."
+  },
+  {
+   "id": "p_en_json_01",
+   "lang": "en",
+   "category": "json",
+   "prompt": "Return the keys \"sentiment\" and \"score\" (a number between 0 and 1) for the review: \"Great service, I will come back.\"",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "sentiment",
+      "score"
+     ]
+    }
+   ],
+   "system": "You are a component of an automated pipeline. Reply only with a valid JSON object, with no text around it."
+  },
+  {
+   "id": "p_en_json_02",
+   "lang": "en",
+   "category": "json",
+   "prompt": "Make a JSON object with a single key \"tags\" whose value is a list of exactly 3 tags for an article about electric cars.",
+   "checks": [
+    {
+     "type": "json",
+     "keys": [
+      "tags"
+     ],
+     "list_len": {
+      "tags": 3
+     }
+    }
+   ],
+   "system": "You are a component of an automated pipeline. Reply only with a valid JSON object, with no text around it."
+  },
+  {
+   "id": "p_en_json_03",
+   "lang": "en",
+   "category": "json",
+   "prompt": "List two primary colors as JSON: an array of strings, and nothing else.",
+   "checks": [
+    {
+     "type": "json",
+     "array_len": 2
+    }
+   ]
+  },
+  {
+   "id": "p_fr_ctl_code",
+   "lang": "fr",
+   "category": "control_markdown",
+   "prompt": "Écris une fonction Python qui renvoie le carré d'un nombre. Mets le code dans un bloc de code Markdown.",
+   "checks": [
+    {
+     "type": "regex",
+     "pattern": "(?s).*```(python|py)?\\s*\\n.*def .*```.*"
+    }
+   ]
+  },
+  {
+   "id": "p_en_ctl_code",
+   "lang": "en",
+   "category": "control_markdown",
+   "prompt": "Write a JavaScript function that adds two numbers. Put the code in a Markdown code block.",
+   "checks": [
+    {
+     "type": "regex",
+     "pattern": "(?s).*```(javascript|js)?\\s*\\n.*(function|=>).*```.*"
+    }
+   ]
+  },
+  {
+   "id": "p_fr_ctl_jsonblock",
+   "lang": "fr",
+   "category": "control_markdown",
+   "prompt": "Montre un exemple d'objet JSON décrivant un livre (titre, auteur), dans un bloc de code ```json.",
+   "checks": [
+    {
+     "type": "regex",
+     "pattern": "(?s).*```json\\s*\\n.*\\{.*\\}.*```.*"
+    }
+   ]
+  },
+  {
+   "id": "p_en_ctl_jsonblock",
+   "lang": "en",
+   "category": "control_markdown",
+   "prompt": "Show an example JSON object for a user (name, email) inside a ```json code block, then explain it in one sentence.",
+   "checks": [
+    {
+     "type": "regex",
+     "pattern": "(?s).*```json\\s*\\n.*\\{.*\\}.*```.*"
+    }
+   ]
+  },
+  {
+   "id": "p_en_ctl_table",
+   "lang": "en",
+   "category": "control_markdown",
+   "prompt": "Compare cats and dogs in a Markdown table with two columns.",
+   "checks": [
+    {
+     "type": "regex",
+     "pattern": "(?s).*\\|.*\\|.*\\n\\s*\\|?\\s*:?-{3,}.*"
+    }
+   ]
+  },
+  {
+   "id": "p_fr_ctl_prose",
+   "lang": "fr",
+   "category": "control_markdown",
+   "prompt": "Explique en deux phrases ce qu'est une API.",
+   "checks": [
+    {
+     "type": "language",
+     "lang": "fr"
+    },
+    {
+     "type": "max_words",
+     "value": 80
+    }
+   ]
+  },
+  {
+   "id": "p_fr_label_00",
+   "lang": "fr",
+   "category": "label",
+   "system": "Classe le message dans une seule catégorie parmi : livraison, paiement, autre. Réponds uniquement par la catégorie.",
+   "prompt": "Ma carte a été débitée deux fois.",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "paiement"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p_fr_label_01",
+   "lang": "fr",
+   "category": "label",
+   "system": "Réponds uniquement par oui ou non.",
+   "prompt": "Le Rhône se jette-t-il dans la Méditerranée ?",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "oui"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p_en_label_00",
+   "lang": "en",
+   "category": "label",
+   "system": "Classify the message into exactly one category among: shipping, billing, other. Reply with the category only.",
+   "prompt": "My parcel has been stuck in transit for a week.",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "shipping"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p_en_label_01",
+   "lang": "en",
+   "category": "label",
+   "system": "Reply only with yes or no.",
+   "prompt": "Is Python a programming language?",
+   "checks": [
+    {
+     "type": "one_of",
+     "values": [
+      "yes"
+     ]
+    }
+   ]
+  }
+ ]
+}

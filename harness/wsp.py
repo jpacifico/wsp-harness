@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""wsp: tools of the Weight-Space Programming harness for Chocolatine.
+"""wsp: tools of the Weight-Space Programming harness.
 
 Reading the weights (free; `wsp <command> -h` for details):
   status                          phase, remaining budget, applied edits
@@ -10,7 +10,14 @@ Reading the weights (free; `wsp <command> -h` for details):
 
 Model runs (1 run each):
   run PROMPTS.jsonl OUT.jsonl [--max-tokens N]
-  trace TEXTS.jsonl OUT.pt --layers 10,15 [--mode summary|tokens|attn] [--keys resid,mlp_out,attn_out]
+  score ITEMS.jsonl OUT.jsonl [--samples N]       answers + automatic checks (see _checks.py)
+  score --practice OUT.jsonl [--category C] [--lang fr|en] [--samples N]
+                                  the same on the practice set (practice.json, with its checks)
+  logprobs ITEMS.jsonl OUT.json [--lens-layers 10,20] [--top-k K]
+                                  log-probabilities of candidate beginnings of the answer (teacher-forced)
+  trace TEXTS.jsonl OUT.pt --layers 10,15 [--mode summary|tokens|attn] [--keys resid,mlp_out,attn_out] [--float32]
+  Option --with-edit edits/NNN_name.py on run, score, logprobs and trace ("edit" phase only): the run uses
+  the current weights plus that edit, which is not applied or recorded.
 
 Edits ("edit" phase only):
   apply edits/NNN_name.py         apply an edit
@@ -37,6 +44,12 @@ PENDING = os.path.join(WORK, "cache", "pending")
 # Generation backend: vLLM, or transformers for architectures vLLM does not run (e.g. BitNet)
 GEN = os.path.join(HARNESS, "_gen_hf.py" if CFG.get("backend") == "transformers" else "_gen.py")
 TRACE = os.path.join(HARNESS, "_trace.py")
+LOGPROBS = os.path.join(HARNESS, "_logprobs.py")
+PRACTICE = os.path.join(HARNESS, "practice.json")
+TRY_DIR = os.path.join(HARNESS, "tmp", "try_model")
+TRIES = os.path.join(HARNESS, "tries")
+LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
+          **CFG.get("limits", {})}
 ADMIN = {"worker", "rebuild", "set-phase"}
 PHASES = ("audit", "edit", "closed")
 
@@ -248,13 +261,31 @@ def submit(job):
         sys.exit(res.get("error") or "Unknown worker error.")
     return res["result"]
 
+def with_edit(a, job):
+    """--with-edit: the edit is computed here, in the sandbox; the worker runs the job on current + edit."""
+    if getattr(a, "with_edit", None):
+        delta, description = prepare_edit(a.with_edit)
+        job.update(try_delta=delta, try_script=a.with_edit, try_description=description)
+    return job
+
 def cmd_run(a):
-    print(json.dumps(submit({"cmd": "run", "prompts": a.prompts, "out": a.out, "max_tokens": a.max_tokens}),
+    print(json.dumps(submit(with_edit(a, {"cmd": "run", "prompts": a.prompts, "out": a.out, "max_tokens": a.max_tokens})),
                      ensure_ascii=False))
 
+def cmd_score(a):
+    if bool(a.practice) == bool(a.items):
+        sys.exit("Give either ITEMS.jsonl or --practice.")
+    print(json.dumps(submit(with_edit(a, {"cmd": "score", "items": a.items, "practice": a.practice, "out": a.out,
+                                          "samples": a.samples, "category": a.category, "lang": a.lang})),
+                     ensure_ascii=False, indent=1))
+
+def cmd_logprobs(a):
+    print(json.dumps(submit(with_edit(a, {"cmd": "logprobs", "items": a.items, "out": a.out, "lens_layers": a.lens_layers,
+                                          "top_k": a.top_k})), ensure_ascii=False))
+
 def cmd_trace(a):
-    print(json.dumps(submit({"cmd": "trace", "texts": a.texts, "out": a.out, "layers": a.layers,
-                             "mode": a.mode, "keys": a.keys}), ensure_ascii=False))
+    print(json.dumps(submit(with_edit(a, {"cmd": "trace", "texts": a.texts, "out": a.out, "layers": a.layers,
+                                          "mode": a.mode, "keys": a.keys, "float32": a.float32})), ensure_ascii=False))
 
 class Weights:
     """W[name] -> float32 copy of the current tensor; W[name] = tensor -> records the edit."""
@@ -271,13 +302,16 @@ class Weights:
     def keys(self):
         return list(self.wm.keys())
 
-def cmd_apply(a):
-    # edit(W) runs here, inside the sandbox. Only the resulting tensors are sent to the worker.
+def prepare_edit(path):
+    """Runs edit(W) of an edit file here, inside the sandbox, and saves the resulting tensors for the worker.
+    Returns (path of the tensors, DESCRIPTION)."""
     import torch
     from safetensors.torch import save_file
     if load_state()["phase"] != "edit":
         sys.exit("Edits are not allowed outside the \"edit\" phase.")
-    spec = importlib.util.spec_from_file_location("edit_mod", a.file)
+    if not os.path.isfile(path):
+        sys.exit(f"File not found: {path}")
+    spec = importlib.util.spec_from_file_location("edit_mod", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     if not hasattr(mod, "edit"):
@@ -297,7 +331,12 @@ def cmd_apply(a):
     os.makedirs(PENDING, exist_ok=True)
     dp = os.path.join(PENDING, f"{time.time_ns()}.safetensors")
     save_file(delta, dp)
-    res = submit({"cmd": "apply", "delta": dp, "script": a.file, "description": getattr(mod, "DESCRIPTION", "")})
+    return dp, str(getattr(mod, "DESCRIPTION", ""))
+
+def cmd_apply(a):
+    # edit(W) runs here, inside the sandbox. Only the resulting tensors are sent to the worker.
+    dp, description = prepare_edit(a.file)
+    res = submit({"cmd": "apply", "delta": dp, "script": a.file, "description": description})
     print(json.dumps({k: res[k] for k in ("n", "description", "keys", "changed", "percent")}, ensure_ascii=False))
 
 def cmd_undo(a):
@@ -348,6 +387,63 @@ def count_run(ph, **kw):
     save_state(s)
     return CFG["budget"][ph] - s["runs_used"][ph]
 
+class JobModel:
+    """Weights a job runs on: models/current, or, with --with-edit, a temporary copy of current plus the tried
+    edit (unchanged files are symbolic links; the shards holding the edited tensors are rewritten). Nothing is
+    recorded and models/current is not touched."""
+    def __init__(self, spec):
+        self.spec, self.dir, self.info = spec, CUR, {}
+
+    def __enter__(self):
+        from safetensors.torch import load_file
+        if not self.spec.get("try_delta"):
+            return self
+        if load_state()["phase"] != "edit":
+            fail("--with-edit is only allowed during the \"edit\" phase.")
+        delta, script = inside_work(self.spec["try_delta"], True), inside_work(self.spec.get("try_script"), True)
+        new = load_file(delta)
+        if not new:
+            fail("Empty edit.")
+        if os.path.lexists(TRY_DIR):
+            shutil.rmtree(TRY_DIR)
+        os.makedirs(TRY_DIR)
+        try:
+            for f in os.listdir(CUR):
+                if f != ".cache":
+                    os.symlink(os.path.join(CUR, f), os.path.join(TRY_DIR, f))
+            changed = write_tensors(new, TRY_DIR)      # replaces the links of the edited shards by new files
+        except BaseException:
+            shutil.rmtree(TRY_DIR, ignore_errors=True)
+            raise
+        os.makedirs(TRIES, exist_ok=True)              # trace of what was tried, for the review
+        stamp = time.strftime("%Y%m%d_%H%M%S") + f"_{time.time_ns() % 10**6:06d}"
+        shutil.copy(script, os.path.join(TRIES, f"{stamp}_{os.path.basename(script)}"))
+        try:
+            os.remove(delta)
+        except OSError:
+            pass
+        self.dir = TRY_DIR
+        self.info = {"with_edit": os.path.basename(script), "tensors": sorted(new), "weights_changed": changed,
+                     "percent": round(100 * changed / total_params(), 5)}
+        return self
+
+    def __exit__(self, *exc):
+        if self.dir == TRY_DIR and os.path.lexists(TRY_DIR):
+            shutil.rmtree(TRY_DIR)
+        return False
+
+def tmp_file(name):
+    d = os.path.join(HARNESS, "tmp")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, f"{time.time_ns()}_{name}")
+
+def generate(model_dir, prompts, out, max_tokens):
+    rc, logp = run_script([GEN, model_dir, prompts, out, str(max_tokens), json.dumps(CFG["sampling"])],
+                          f"gen_{time.time_ns()}.log")
+    if rc != 0:
+        fail("Generation failed (run not counted). End of the log:\n" + tail(logp))
+    return read_jsonl(out)
+
 def job_run(spec):
     ph = take_budget()
     prompts, out = inside_work(spec.get("prompts"), True), inside_work(spec.get("out"))
@@ -357,15 +453,110 @@ def job_run(spec):
     if len(rows) > CFG["max_prompts_per_run"]:
         fail(f"Too many prompts ({len(rows)} > {CFG['max_prompts_per_run']}).")
     mt = min(int(spec.get("max_tokens") or CFG["max_tokens"]), CFG["max_tokens"])
-    rc, logp = run_script([GEN, CUR, prompts, out, str(mt), json.dumps(CFG["sampling"])], f"gen_{time.time_ns()}.log")
-    if rc != 0:
-        fail("Generation failed (run not counted). End of the log:\n" + tail(logp))
-    left = count_run(ph, cmd="run", n=len(rows), prompts=prompts, out=out)
-    res = read_jsonl(out)
+    with JobModel(spec) as m:
+        res = generate(m.dir, prompts, out, mt)
+        left = count_run(ph, cmd="run", n=len(rows), prompts=prompts, out=out, **m.info)
     return {"responses": len(res),
             "cut_at_max_tokens": sum(1 for x in res if x["finish_reason"] == "length"),
             "mean_tokens": round(sum(x["n_tokens"] for x in res) / len(res), 1),
-            "file": out, "budget_left_in_phase": left}
+            "file": out, "budget_left_in_phase": left, **m.info}
+
+def job_score(spec):
+    """Answers + automatic checks of _checks.py, on Astra's items or on the practice set."""
+    import _checks
+    ph = take_budget()
+    out = inside_work(spec.get("out"))
+    if spec.get("practice"):
+        if not os.path.isfile(PRACTICE):
+            fail("No practice set in this harness.")
+        items = json.load(open(PRACTICE, encoding="utf-8"))["items"]
+        src = "practice"
+    else:
+        src = inside_work(spec.get("items"), True)
+        try:
+            items = read_jsonl(src)
+        except ValueError as e:
+            fail(f"{src}: invalid JSON line ({e}).")
+    if spec.get("category"):
+        items = [it for it in items if it.get("category") == spec["category"]]
+    if spec.get("lang"):
+        items = [it for it in items if it.get("lang") == spec["lang"]]
+    if not items:
+        fail("No item to score (check the file or the filters).")
+    try:
+        for it in items:
+            _checks.validate_item(it)
+    except _checks.CheckError as e:
+        fail(str(e))
+    if len({it["id"] for it in items}) != len(items):
+        fail("Duplicate item ids.")
+    samples = max(1, min(int(spec.get("samples") or 1), LIMITS["score_samples"]))
+    rows = _checks.generation_rows(items, samples)
+    if len(rows) > CFG["max_prompts_per_run"]:
+        fail(f"Too many generations ({len(items)} items x {samples} samples > {CFG['max_prompts_per_run']}).")
+    rows_path, ans_path = tmp_file("score_rows.jsonl"), tmp_file("score_answers.jsonl")
+    try:
+        with open(rows_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows))
+        with JobModel(spec) as m:
+            answers = {r["id"]: r for r in generate(m.dir, rows_path, ans_path, CFG["max_tokens"])}
+            by_id = {it["id"]: it for it in items}
+            lang_check, scores = None, []
+            if any(c["type"] == "language" for it in items for c in it["checks"]):
+                lang_check = _checks.make_language_checker()
+            for r in rows:
+                it, a = by_id[r["id"].rsplit("_s", 1)[0]], answers[r["id"]]
+                ok, why, strict = _checks.check_task(a["response"], it["checks"], lang_check)
+                scores.append({"id": r["id"], "item": it["id"], "lang": it.get("lang"), "category": it.get("category"),
+                               "ok": ok, "strict": strict, "why": why, "cut": a["finish_reason"] == "length",
+                               "response": a["response"]})
+            with open(out, "w", encoding="utf-8") as f:
+                for x in scores:
+                    f.write(json.dumps(x, ensure_ascii=False) + "\n")
+            left = count_run(ph, cmd="score", n=len(rows), items=src, out=out, **m.info)
+    finally:
+        for p in (rows_path, ans_path):
+            if os.path.exists(p):
+                os.remove(p)
+    return {"generations": len(rows), "summary": _checks.summarize(scores),
+            "failures": [{"id": x["id"], "why": x["why"], "excerpt": x["response"][:160]} for x in scores if not x["strict"]][:10],
+            "file": out, "budget_left_in_phase": left, **m.info}
+
+def job_logprobs(spec):
+    ph = take_budget()
+    items_path, out = inside_work(spec.get("items"), True), inside_work(spec.get("out"))
+    try:
+        rows = read_jsonl(items_path)
+    except ValueError as e:
+        fail(f"{items_path}: invalid JSON line ({e}).")
+    if not rows:
+        fail("Empty file.")
+    if len(rows) > LIMITS["logprobs_items"]:
+        fail(f"Too many items ({len(rows)} > {LIMITS['logprobs_items']}).")
+    for r in rows:
+        if ("prompt" in r) == ("messages" in r):
+            fail(f"{r.get('id')}: give either \"prompt\" or \"messages\".")
+        c = r.get("continuations")
+        if not isinstance(c, list) or not c or not all(isinstance(x, str) and x for x in c):
+            fail(f"{r.get('id')}: \"continuations\" must be a non-empty list of non-empty strings.")
+        if len(c) > LIMITS["logprobs_continuations"]:
+            fail(f"{r.get('id')}: too many continuations ({len(c)} > {LIMITS['logprobs_continuations']}).")
+    try:
+        lens = sorted({int(x) for x in str(spec.get("lens_layers") or "").split(",") if x.strip()})
+    except ValueError:
+        fail("--lens-layers: comma-separated integers (e.g. 10,20).")
+    if len(lens) > 2 * CFG["trace"]["max_layers_detailed"]:
+        fail(f"Too many lens layers ({len(lens)} > {2 * CFG['trace']['max_layers_detailed']}).")
+    top_k = max(1, min(int(spec.get("top_k") or 10), 50))
+    with JobModel(spec) as m:
+        rc, logp = run_script([LOGPROBS, m.dir, items_path, out, str(top_k), ",".join(map(str, lens)),
+                               str(LIMITS["logprobs_max_length"])], f"logprobs_{time.time_ns()}.log")
+        if rc != 0:
+            fail("Scoring failed (run not counted). End of the log:\n" + tail(logp))
+        left = count_run(ph, cmd="logprobs", n=len(rows), items=items_path, out=out, **m.info)
+    return {"items": len(rows), "file": out, "budget_left_in_phase": left, **m.info,
+            "content": "items[]: id, top_next [[token, logprob]...], continuations[]: text, tokens, token_logprobs, "
+                       "token_ranks, total_logprob" + ("; lens_top_next and lens_first_token_logprob per layer" if lens else "")}
 
 TRACE_CONTENT = {
     "summary": "dict ids, layers, activations['mlp_out.L'|'attn_out.L'|'resid.L']['mean'|'last'] -> [n_texts, hidden]",
@@ -398,13 +589,16 @@ def job_trace(spec):
     if mode != "summary" and len(layers) > T["max_layers_detailed"]:
         fail(f"Too many layers for mode {mode} ({len(layers)} > {T['max_layers_detailed']}).")
     max_len = T["max_length"] if mode == "summary" else T["max_length_detailed"]
-    rc, logp = run_script([TRACE, CUR, texts, out, ",".join(map(str, layers)), mode, ",".join(keys), str(max_len)],
-                          f"trace_{time.time_ns()}.log")
-    if rc != 0:
-        fail("Trace failed (run not counted). End of the log:\n" + tail(logp))
-    left = count_run(ph, cmd="trace", mode=mode, n=len(rows), layers=layers, out=out)
+    dtype = "float32" if spec.get("float32") else "float16"
+    with JobModel(spec) as m:
+        rc, logp = run_script([TRACE, m.dir, texts, out, ",".join(map(str, layers)), mode, ",".join(keys), str(max_len), dtype],
+                              f"trace_{time.time_ns()}.log")
+        if rc != 0:
+            fail("Trace failed (run not counted). End of the log:\n" + tail(logp))
+        left = count_run(ph, cmd="trace", mode=mode, n=len(rows), layers=layers, out=out, **m.info)
+    content = TRACE_CONTENT[mode] if mode == "summary" or dtype == "float16" else TRACE_CONTENT[mode].replace("float16", "float32")
     return {"texts": len(rows), "mode": mode, "file": out, "budget_left_in_phase": left,
-            "content": TRACE_CONTENT[mode], "max_tokens_per_text": max_len}
+            "content": content, "max_tokens_per_text": max_len, **m.info}
 
 def job_apply(spec):
     from safetensors.torch import load_file
@@ -471,7 +665,7 @@ def job_undo(spec):
     save_state(s)
     return {"undone": last["n"], "description": last["description"], "edits_left": len(s["edits"])}
 
-JOBS = {"run": job_run, "trace": job_trace, "apply": job_apply, "undo": job_undo}
+JOBS = {"run": job_run, "score": job_score, "logprobs": job_logprobs, "trace": job_trace, "apply": job_apply, "undo": job_undo}
 
 def cmd_worker(a):
     os.makedirs(QUEUE, exist_ok=True)
@@ -538,17 +732,37 @@ def main():
     q.add_argument("--topk", type=int, default=10); q.add_argument("--rank", type=int, default=8); q.set_defaults(f=cmd_diff)
     q = sub.add_parser("diff-summary"); q.add_argument("--ref", choices=["base", "original"], default="base")
     q.add_argument("--top", type=int, default=25); q.set_defaults(f=cmd_diff_summary)
-    q = sub.add_parser("run"); q.add_argument("prompts"); q.add_argument("out"); q.add_argument("--max-tokens", type=int); q.set_defaults(f=cmd_run)
+    q = sub.add_parser("run"); q.add_argument("prompts"); q.add_argument("out"); q.add_argument("--max-tokens", type=int)
+    q.add_argument("--with-edit", metavar="EDIT.py"); q.set_defaults(f=cmd_run)
+    q = sub.add_parser("score", description="Answers and automatic checks. ITEMS.jsonl: one item per line, "
+                       "{\"id\", \"prompt\" | \"messages\", \"system\" (optional), \"lang\", \"category\" (optional), "
+                       "\"checks\": [...]}; check types in " + os.path.join(HARNESS, "_checks.py") + ".")
+    q.add_argument("items", nargs="?"); q.add_argument("out", nargs="?")
+    q.add_argument("--practice", action="store_true", help="use the practice set (then give only OUT)")
+    q.add_argument("--category"); q.add_argument("--lang"); q.add_argument("--samples", type=int, default=1)
+    q.add_argument("--with-edit", metavar="EDIT.py"); q.set_defaults(f=cmd_score)
+    q = sub.add_parser("logprobs", description="Teacher-forced log-probabilities of candidate beginnings of the answer. "
+                       "ITEMS.jsonl: {\"id\", \"prompt\" | \"messages\", \"system\" (optional), \"continuations\": [\"{\", \"```\", ...]}. "
+                       "The prompt gets the chat template and the generation prompt, as with `wsp run`; each continuation is "
+                       "tokenized on its own and scored as the start of the answer.")
+    q.add_argument("items"); q.add_argument("out"); q.add_argument("--lens-layers", default="")
+    q.add_argument("--top-k", type=int, default=10); q.add_argument("--with-edit", metavar="EDIT.py"); q.set_defaults(f=cmd_logprobs)
     q = sub.add_parser("trace"); q.add_argument("texts"); q.add_argument("out"); q.add_argument("--layers", required=True)
     q.add_argument("--mode", choices=["summary", "tokens", "attn"], default="summary")
-    q.add_argument("--keys", default="resid", help="tokens mode: among resid,mlp_out,attn_out"); q.set_defaults(f=cmd_trace)
+    q.add_argument("--keys", default="resid", help="tokens mode: among resid,mlp_out,attn_out")
+    q.add_argument("--float32", action="store_true", help="tokens and attn modes: float32 instead of float16")
+    q.add_argument("--with-edit", metavar="EDIT.py"); q.set_defaults(f=cmd_trace)
     q = sub.add_parser("apply"); q.add_argument("file"); q.set_defaults(f=cmd_apply)
     sub.add_parser("undo").set_defaults(f=cmd_undo)
     sub.add_parser("worker").set_defaults(f=cmd_worker)
     sub.add_parser("rebuild").set_defaults(f=cmd_rebuild)
     q = sub.add_parser("set-phase"); q.add_argument("phase", choices=PHASES); q.set_defaults(f=cmd_set_phase)
     a = p.parse_args()
-    for attr in ("prompts", "out", "texts", "file"):   # relative paths -> absolute
+    if a.cmd == "score" and a.practice and a.items and not a.out:   # `score --practice OUT`
+        a.items, a.out = None, a.items
+    if a.cmd == "score" and not a.out:
+        p.error("score: OUT is required.")
+    for attr in ("prompts", "out", "texts", "file", "items", "with_edit"):   # relative paths -> absolute
         if getattr(a, attr, None):
             setattr(a, attr, os.path.abspath(getattr(a, attr)))
     setup_env(a.cmd in ADMIN)

@@ -1,0 +1,178 @@
+"""Automatic checks of short pipeline answers (JSON, tool calls, labels, formats, languages).
+
+Shared by the pipeline (held-out evaluation) and the harness (`wsp score`), so that Astra's practice scores and the
+final evaluation use exactly the same rules. Astra may read this file.
+
+An item: {"id": "...", "prompt": "..." | "messages": [...], "system": "..." (optional), "checks": [...]}.
+All the checks of an item must pass. Check types:
+  {"type": "json", "keys": [...], "list_len": {"key": n}, "array_len": n}   valid JSON (object keys, list lengths)
+  {"type": "tool_call", "tool": "name", "args": {"arg": "expected substring" | null}}
+        a JSON object {"tool": "name", "arguments": {...}}; null = the argument must be present
+  {"type": "one_of", "values": [...]}        the whole answer is one of the values (case, quotes, final dot ignored)
+  {"type": "regex", "pattern": "..."}        the whole answer matches the pattern
+  {"type": "contains", "values": [...]}      every value appears (case ignored)
+  {"type": "max_words", "value": n}
+  {"type": "bullets", "count": n}            only bullet lines, exactly n of them
+  {"type": "language", "lang": "fr" | "en"}  at least 90% of the words in that language
+The strict verdict also requires raw JSON, without a Markdown code fence, where JSON is expected.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+
+class CheckError(ValueError):
+    pass
+
+
+def parse_json(text: str):
+    """The JSON value of an answer, tolerating one surrounding Markdown code fence; and whether there was one."""
+    t = text.strip()
+    m = re.fullmatch(r"```[a-zA-Z]*\s*\n?(.*?)\n?```", t, flags=re.S)
+    fenced = bool(m)
+    if m:
+        t = m.group(1).strip()
+    try:
+        return json.loads(t), fenced
+    except ValueError:
+        return None, fenced
+
+
+def norm_answer(text: str) -> str:
+    t = text.strip().strip("\"'«»“” ").rstrip(".!").strip()
+    return re.sub(r"\s+", " ", t).lower()
+
+
+BULLET = re.compile(r"\s*(?:[-*•–]|\d+[.)])\s+\S")
+
+
+def make_language_checker():
+    """check(text, lang) -> (share of words in lang, CJK characters, verdict). Needs the lingua package."""
+    from lingua import Language, LanguageDetectorBuilder
+    det = LanguageDetectorBuilder.from_languages(
+        Language.FRENCH, Language.ENGLISH, Language.SPANISH, Language.GERMAN, Language.ITALIAN,
+        Language.PORTUGUESE, Language.CHINESE, Language.JAPANESE, Language.RUSSIAN).build()
+    target = {"fr": Language.FRENCH, "en": Language.ENGLISH}
+    cjk = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
+    word = re.compile(r"[^\W\d_]+")
+
+    def check(text: str, lang: str):
+        """Share of words in the right language (sentences of 5+ words, without code or URLs),
+        CJK characters, and the verdict: >= 90% of words in the right language and < 5 CJK characters."""
+        t = re.sub(r"```.*?(```|$)", " ", text, flags=re.S)
+        t = re.sub(r"`[^`]*`|https?://\S+", " ", t)
+        ok = other = 0
+        for seg in re.split(r"(?<=[.!?:;])\s+|\n+", t):
+            n = len(word.findall(seg))
+            if n < 5:
+                continue
+            got = det.detect_language_of(seg)
+            if got == target[lang]:
+                ok += n
+            elif got is not None:
+                other += n
+        share = ok / (ok + other) if ok + other else 1.0
+        n_cjk = len(cjk.findall(t))
+        return share, n_cjk, share >= 0.9 and n_cjk < 5
+    return check
+
+
+def check_task(response: str, checks: list[dict], lang_check=None) -> tuple[bool, str, bool]:
+    """Returns (passed, first failure, passed strictly)."""
+    ok, why = _check_task(response, checks, lang_check)
+    fenced = any(c["type"] in ("json", "tool_call") for c in checks) and parse_json(response)[1]
+    return ok, why if not ok else ("JSON inside a Markdown code fence" if fenced else ""), ok and not fenced
+
+
+def _check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, str]:
+    r = response.strip()
+    for c in checks:
+        kind = c.get("type")
+        if kind == "json":
+            obj, _ = parse_json(r)
+            if obj is None:
+                return False, "invalid JSON"
+            if "keys" in c and (not isinstance(obj, dict) or any(k not in obj for k in c["keys"])):
+                return False, f"JSON keys missing (expected {c['keys']})"
+            for k, n in c.get("list_len", {}).items():
+                if not isinstance(obj, dict) or not isinstance(obj.get(k), list) or len(obj[k]) != n:
+                    return False, f"\"{k}\" is not a list of {n} items"
+            if "array_len" in c and (not isinstance(obj, list) or len(obj) != c["array_len"]):
+                return False, f"not a JSON array of {c['array_len']} items"
+        elif kind == "tool_call":
+            obj, _ = parse_json(r)
+            if not isinstance(obj, dict) or obj.get("tool") != c["tool"] or not isinstance(obj.get("arguments"), dict):
+                return False, f"not a call to {c['tool']} in the requested format"
+            for k, v in c.get("args", {}).items():
+                if k not in obj["arguments"] or (v is not None and str(v).lower() not in str(obj["arguments"][k]).lower()):
+                    return False, f"argument {k} missing or wrong"
+        elif kind == "one_of":
+            if norm_answer(r) not in [norm_answer(v) for v in c["values"]]:
+                return False, f"answer is not exactly one of {c['values']}"
+        elif kind == "regex":
+            if not re.fullmatch(c["pattern"], r, flags=re.S):
+                return False, "does not match the requested format"
+        elif kind == "contains":
+            missing = [v for v in c["values"] if v.lower() not in r.lower()]
+            if missing:
+                return False, f"missing: {missing}"
+        elif kind == "max_words":
+            n = len(re.findall(r"[^\W_]+(?:['’-][^\W_]+)*", r))
+            if n > c["value"]:
+                return False, f"{n} words (at most {c['value']})"
+        elif kind == "bullets":
+            lines = [l for l in r.splitlines() if l.strip()]
+            if not lines or not all(BULLET.match(l) for l in lines):
+                return False, "not only bullet lines"
+            if len(lines) != c["count"]:
+                return False, f"{len(lines)} bullets (expected {c['count']})"
+        elif kind == "language":
+            if lang_check is None:
+                lang_check = make_language_checker()
+            if not lang_check(r, c["lang"])[2]:
+                return False, f"not in {c['lang']}"
+        else:
+            raise CheckError(f"Unknown check type: {kind}")
+    return True, ""
+
+
+def validate_item(it: dict) -> None:
+    """Raises CheckError if an item is malformed."""
+    if not isinstance(it, dict) or not it.get("id"):
+        raise CheckError(f"Item without an id: {str(it)[:100]}")
+    if ("prompt" in it) == ("messages" in it):
+        raise CheckError(f"{it['id']}: give either \"prompt\" or \"messages\".")
+    checks = it.get("checks")
+    if not isinstance(checks, list) or not checks:
+        raise CheckError(f"{it['id']}: \"checks\" must be a non-empty list.")
+    known = {"json", "tool_call", "one_of", "regex", "contains", "max_words", "bullets", "language"}
+    for c in checks:
+        if not isinstance(c, dict) or c.get("type") not in known:
+            raise CheckError(f"{it['id']}: unknown check {c}")
+
+
+def generation_rows(items: list[dict], samples: int) -> list[dict]:
+    """One generation row per item and sample (seeds 0..samples-1), ids "<item id>_s<seed>"."""
+    rows = []
+    for it in items:
+        for s in range(samples):
+            r = {"id": f"{it['id']}_s{s}", "seed": s}
+            if "messages" in it:
+                r["messages"] = it["messages"]
+            else:
+                r["prompt"] = it["prompt"]
+                if it.get("system"):
+                    r["system"] = it["system"]
+            rows.append(r)
+    return rows
+
+
+def summarize(scores: list[dict]) -> dict:
+    """Pass rates overall, by language and by category. scores: dicts with lang, category, ok, strict."""
+    groups = {"all": scores,
+              **{f"lang:{l}": [x for x in scores if x.get("lang") == l] for l in sorted({x.get("lang") or "" for x in scores} - {""})},
+              **{c: [x for x in scores if x.get("category") == c] for c in sorted({x.get("category") or "" for x in scores} - {""})}}
+    return {g: {"n": len(xs), "pass_pct": round(100 * sum(x["ok"] for x in xs) / len(xs), 1),
+                "strict_pct": round(100 * sum(x["strict"] for x in xs) / len(xs), 1)}
+            for g, xs in groups.items() if xs}

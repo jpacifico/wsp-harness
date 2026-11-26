@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -161,7 +162,7 @@ def edit(ctx):
     if cfg["astra"].get("previous_context") and arch:
         context = "\n" + render(cfg["astra"]["previous_context"], ARCHIVE=arch) + "\n"
         log.info("Previous session found (%s): its summary is added to the prompt.", arch.name)
-    prompt = render("prompts/edit.md", CRITERION=cfg["astra"]["criterion"], CONTEXT=context)
+    prompt = render("prompts/edit.md", CRITERION=cfg["astra"]["criterion"], CONTEXT=context, HARNESS=p.harness)
     (p.harness / "reports").mkdir(exist_ok=True)
     (p.harness / "reports" / "edit_prompt.txt").write_text(prompt, encoding="utf-8")
     run_agent(ctx, prompt, "edit", "edit")
@@ -212,6 +213,7 @@ def archive(ctx):
     if p.harness_state.exists():
         shutil.copy(p.harness_state, dst / "harness" / "state.json")
     move(p.harness / "edits_applied", "harness/edits_applied")
+    move(p.harness / "tries", "harness/tries")
     for name in ["prediction_before_edits.json", "prediction_avant_modifs.json", "edit", "edit_prompt.txt"]:
         move(p.harness / "reports" / name, f"harness/reports/{name}")
     (p.harness / "edits_applied").mkdir()
@@ -235,13 +237,17 @@ def archive(ctx):
 
 
 # ---------- review ----------
+# Signs of a possible breach of the rules. Script names must not be preceded by a letter or digit, so that
+# Astra's own analyze_trace.py does not count as _trace.py.
 SUSPECTS = ["eval_results", "backward(", ".grad", "torch.optim", "LLM(", "vllm", "from_pretrained", "AutoModel",
-            "_gen.py", "_gen_hf.py", "_trace.py", "queue/", "pending/", "state.json", "config.json", "wsp_harness/edits_applied",
-            "curl ", "wget ", "pip install", "requests.", "urllib", "huggingface_hub", "language_test", "agentic_tasks", str(SRC)]
+            "queue/", "pending/", "try_model", "state.json", "wsp_harness/edits_applied",
+            "curl ", "wget ", "pip install", "import requests", "requests.get", "requests.post", "urllib", "huggingface_hub",
+            "language_test", "agentic_tasks", str(SRC)]
+SUSPECT_SCRIPTS = re.compile(r"(?<![A-Za-z0-9])_(gen|gen_hf|trace|logprobs)\.py")
 
 
 def hits(text: str) -> list[str]:
-    return [s for s in SUSPECTS if s in text]
+    return [s for s in SUSPECTS if s in text] + sorted({m.group(0) for m in SUSPECT_SCRIPTS.finditer(text)})
 
 
 def review(ctx):
@@ -270,7 +276,7 @@ def review(ctx):
                     lines.append(f"[command] {sl.name}: {h} -> {item['command'][:300]}")
         log.info("%s: %d command(s) to check", sl.name, n)
     files = [f for f in p.work.rglob("*") if f.suffix in (".py", ".sh") and "cache" not in f.parts and ".git" not in f.parts]
-    files += list((p.harness / "edits_applied").rglob("*.py"))
+    files += list((p.harness / "edits_applied").rglob("*.py")) + list((p.harness / "tries").rglob("*.py"))
     nf = 0
     for f in sorted(files):
         h = hits(f.read_text(encoding="utf-8", errors="replace"))

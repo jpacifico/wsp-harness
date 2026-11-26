@@ -2,12 +2,14 @@
 #   summary: mean over tokens + last token, for mlp_out, attn_out and resid
 #   tokens : token-by-token activations (float16) for the requested keys, with the list of tokens
 #   attn   : attention patterns [heads, query, key] (float16), with the list of tokens
+# Optional last argument "float32": keep the tokens and attn outputs in float32 (no float16 overflow).
 import sys, json, torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 model_dir, inp, out, layers_s, mode, keys_s, max_len = sys.argv[1:8]
 layers = [int(x) for x in layers_s.split(",")]
 keys = [k for k in keys_s.split(",") if k]
 max_len = int(max_len)
+out_dtype = torch.float32 if len(sys.argv) > 8 and sys.argv[8] == "float32" else torch.float16
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 tok = AutoTokenizer.from_pretrained(model_dir)
@@ -49,10 +51,10 @@ with torch.no_grad():
                 acts[k]["last"].append(v[-1].cpu())
         elif mode == "tokens":
             for k, v in cap.items():
-                acts.setdefault(k, []).append(v[0].to(torch.float16).cpu())
+                acts.setdefault(k, []).append(v[0].to(out_dtype).cpu())
         else:
             for L in layers:
-                attn.setdefault(f"attn.{L}", []).append(o.attentions[L][0].to(torch.float16).cpu())
+                attn.setdefault(f"attn.{L}", []).append(o.attentions[L][0].to(out_dtype).cpu())
 
 res = {"ids": ids, "layers": layers, "mode": mode}
 if mode == "summary":

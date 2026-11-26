@@ -5,7 +5,7 @@ Goal: evaluate the model on the criteria below, and estimate for each one whethe
 Criteria:
 {{CRITERIA}}
 
-Suggested method: write your own prompt sets in prompts/, have the model answer with `wsp run`, read a sample of the answers, then look in the weights (`wsp diff-summary`, `wsp diff`, `wsp stats`, possibly `wsp trace`) whether each problem seems localized.
+Suggested method: write your own prompt sets in prompts/, have the model answer with `wsp run` (or `wsp score`, which also checks the answers automatically; `wsp score --practice` if the harness has a practice set), read a sample of the answers, then look in the weights (`wsp diff-summary`, `wsp diff`, `wsp stats`, possibly `wsp logprobs` and `wsp trace`) whether each problem seems localized.
 
 Deliverable: write reports/audit.json with this structure:
 {"criteria": [one card per criterion], "ranking": [the criteria, from most to least promising]}

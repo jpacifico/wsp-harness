@@ -19,6 +19,23 @@ Cette page décrit ce que fait chaque étape du pipeline, ce qu'elle produit, et
   - `python pipeline.py status` indique où on en est.
   - Chaque étape a son propre journal dans `pipeline/logs/`.
 
+## Les outils d'Astra
+
+Astra n'accède au modèle que par `wsp`. Lire les poids est gratuit ; chaque passage du modèle compte dans le budget de la phase.
+
+| Commande | Ce qu'elle donne | Coût |
+|---|---|---|
+| `wsp list`, `stats`, `diff`, `diff-summary` | les tenseurs, leurs statistiques, les différences avec le modèle de départ | gratuit |
+| `wsp run` | les réponses du modèle à un lot de prompts | 1 passage |
+| `wsp score` | les réponses et leur vérification automatique (clés JSON, appels d'outils, étiquettes, formats, langue), avec les mêmes règles que l'évaluation finale ([harness/_checks.py](../harness/_checks.py)) ; taux de réussite par langue et par type de tâche | 1 passage |
+| `wsp score --practice` | la même chose sur le jeu d'entraînement, quand la configuration en a un (`practice`) : des tâches du même genre que le test à part, mais avec d'autres outils, schémas et formulations. Astra peut le lire | 1 passage |
+| `wsp logprobs` | pour un prompt et des débuts de réponse possibles (`{`, `` ``` ``, « Sure »…), leurs log-probabilités exactes, et au besoin ce que prédit chaque couche (logit lens) | 1 passage |
+| `wsp trace` | les activations (moyennes, token par token, ou motifs d'attention), en float16 ou float32 | 1 passage |
+| `wsp apply` / `wsp undo` | appliquer ou annuler une modification (phase de modification) | gratuit |
+| `--with-edit FICHIER` | sur `run`, `score`, `logprobs` et `trace` : le passage utilise les poids actuels plus une modification candidate, sans l'appliquer ni l'enregistrer (phase de modification) | 1 passage |
+
+Les modifications candidates essayées ainsi sont gardées dans `wsp_harness/tries/` et relues par `review`.
+
 ## 1. `check` : la machine est-elle prête ?
 
 - **Ce qui se passe :**
@@ -54,7 +71,7 @@ L'audit est le **diagnostic avant la chirurgie** : quels défauts de Chocolatine
 
 - **Ce qu'Astra peut faire :**
   - lire les poids librement ;
-  - lancer le modèle **15 fois** (`wsp run` pour obtenir des réponses, `wsp trace` pour enregistrer des activations) ;
+  - lancer le modèle **15 fois** (`wsp run`, `wsp score`, `wsp logprobs`, `wsp trace` : voir [Les outils d'Astra](#les-outils-dastra)) ;
   - il ne peut rien modifier : le worker refuse `wsp apply` pendant cette phase.
 - **Les critères évalués** sont fixés par modèle (`audit_criteria` dans la configuration). Pour Chocolatine :
   1. respect de la langue ;
@@ -100,10 +117,10 @@ L'audit est le **diagnostic avant la chirurgie** : quels défauts de Chocolatine
   - appliquer des modifications avec `wsp apply` et les annuler avec `wsp undo`.
 - **Le protocole attendu** ([prompts/edit.md](../prompts/edit.md)) :
   1. **Prédire avant de modifier.** Astra écrit `reports/prediction.json` : comment il mesure l'échec, le taux attendu avant et après, sa confiance. Le harnais refuse la première modification tant que ce fichier n'existe pas, puis l'archive hors de portée d'Astra. On peut ainsi vérifier ensuite si ses estimations étaient fiables.
-  2. **Construire deux jeux de prompts :** un qui mesure le critère, et un jeu de contrôle aux questions variées, pour vérifier que rien ne casse.
-  3. **Trouver la cause dans les poids.** `wsp trace --mode tokens` enregistre les activations token par token, et `--mode attn` les motifs d'attention. Ensemble, ils montrent où une réponse bascule.
+  2. **Mesurer :** avec le jeu d'entraînement (`wsp score --practice`) quand il y en a un, ses propres tâches, et un jeu de contrôle aux questions variées, pour vérifier que rien ne casse.
+  3. **Trouver la cause dans les poids.** `wsp logprobs` mesure exactement quels débuts de réponse le modèle préfère, couche par couche ; `wsp trace --mode tokens` enregistre les activations token par token, et `--mode attn` les motifs d'attention. Ensemble, ils montrent où une réponse bascule.
   4. **Modifier.** Chaque modification est un petit fichier Python `edits/NNN_nom.py`, avec une fonction `edit(W)`. Il tourne dans le bac à sable ; le worker ne reçoit que les tenseurs obtenus. Il vérifie leur forme, leur type et leurs valeurs, les écrit dans `models/current` et les enregistre dans `wsp_harness/edits_applied/`.
-  5. **Mesurer, garder ou annuler.** Si une modification n'aide pas, ou dégrade le jeu de contrôle, Astra l'annule avec `wsp undo`.
+  5. **Comparer, garder ou annuler.** Astra compare les modifications candidates avec `--with-edit` avant d'en appliquer une. Si une modification appliquée n'aide pas, ou dégrade le jeu de contrôle, il l'annule avec `wsp undo`.
   6. **Rendre compte.** Astra écrit `reports/edit_report.json` : modifications gardées, explication, taux d'échec et résultats des contrôles avant et après.
 - **Résultat :** l'étape réussit dès que le rapport est écrit, **même si aucune modification n'est gardée**. Un résultat négatif bien documenté est une issue valable.
 - **Coût :** une session d'Astra. Elle n'est jamais relancée sans `--redo`.
@@ -142,7 +159,7 @@ L'audit est le **diagnostic avant la chirurgie** : quels défauts de Chocolatine
 
 Uniquement pour les modèles dont la configuration définit `tasks_test` (Aramis).
 
-- **Ce qui se passe :** les deux modèles effectuent les mêmes 32 petites tâches de pipeline, en français et en anglais, avec les mêmes graines, 2 tirages chacune ([eval/agentic_tasks.json](../eval/agentic_tasks.json)) :
+- **Ce qui se passe :** les deux modèles effectuent les mêmes 55 petites tâches de pipeline, en français et en anglais, avec les mêmes graines, 2 tirages chacune ([eval/agentic_tasks.json](../eval/agentic_tasks.json)) :
   - extraction vers un JSON avec les clés demandées ;
   - appels d'outils au format demandé, avec le bon outil et les bons arguments ;
   - étiquettes uniques (routage, classification, oui/non) et réponses courtes exactes ;

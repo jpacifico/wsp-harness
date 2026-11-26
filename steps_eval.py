@@ -12,7 +12,10 @@ import sys
 import time
 from pathlib import Path
 
-from common import StepError, backup, file_sha, gen_script, harness_state, log, require_harness, run, src_path, wsp
+from common import SRC, StepError, backup, file_sha, gen_script, harness_state, log, require_harness, run, src_path, wsp
+
+sys.path.insert(0, str(SRC / "harness"))
+from _checks import check_task, generation_rows, make_language_checker as make_checker, summarize as summarize_scores  # noqa: E402
 
 
 def md_table(headers: list[str], rows: list[list]) -> str:
@@ -116,36 +119,6 @@ def generate(ctx, model_dir: Path, name: str, fingerprint: str, prompts: Path) -
     return {r["id"]: r for r in map(json.loads, out.read_text(encoding="utf-8").splitlines())}
 
 
-def make_checker():
-    from lingua import Language, LanguageDetectorBuilder
-    det = LanguageDetectorBuilder.from_languages(
-        Language.FRENCH, Language.ENGLISH, Language.SPANISH, Language.GERMAN, Language.ITALIAN,
-        Language.PORTUGUESE, Language.CHINESE, Language.JAPANESE, Language.RUSSIAN).build()
-    target = {"fr": Language.FRENCH, "en": Language.ENGLISH}
-    cjk = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
-    word = re.compile(r"[^\W\d_]+")
-
-    def check(text: str, lang: str):
-        """Share of words in the right language (sentences of 5+ words, without code or URLs),
-        CJK characters, and the verdict: >= 90% of words in the right language and < 5 CJK characters."""
-        t = re.sub(r"```.*?(```|$)", " ", text, flags=re.S)
-        t = re.sub(r"`[^`]*`|https?://\S+", " ", t)
-        ok = other = 0
-        for seg in re.split(r"(?<=[.!?:;])\s+|\n+", t):
-            n = len(word.findall(seg))
-            if n < 5:
-                continue
-            got = det.detect_language_of(seg)
-            if got == target[lang]:
-                ok += n
-            elif got is not None:
-                other += n
-        share = ok / (ok + other) if ok + other else 1.0
-        n_cjk = len(cjk.findall(t))
-        return share, n_cjk, share >= 0.9 and n_cjk < 5
-    return check
-
-
 def eval_language(ctx):
     from steps_agent import stop_worker
     p = ctx.paths
@@ -205,100 +178,10 @@ def language_table(summary: dict):
 
 
 # ---------- agentic tasks test ----------
-def parse_json(text: str):
-    """The JSON value of an answer, tolerating one surrounding Markdown code fence; and whether there was one."""
-    t = text.strip()
-    m = re.fullmatch(r"```[a-zA-Z]*\s*\n?(.*?)\n?```", t, flags=re.S)
-    fenced = bool(m)
-    if m:
-        t = m.group(1).strip()
-    try:
-        return json.loads(t), fenced
-    except ValueError:
-        return None, fenced
-
-
-def norm_answer(text: str) -> str:
-    t = text.strip().strip("\"'«»“” ").rstrip(".!").strip()
-    return re.sub(r"\s+", " ", t).lower()
-
-
-BULLET = re.compile(r"\s*(?:[-*•–]|\d+[.)])\s+\S")
-
-
-def check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, str, bool]:
-    """All the checks of an item must pass. Returns (passed, first failure, passed strictly): the strict verdict
-    also requires raw JSON, without a Markdown code fence, where JSON is expected."""
-    ok, why = _check_task(response, checks, lang_check)
-    fenced = any(c["type"] in ("json", "tool_call") for c in checks) and parse_json(response)[1]
-    return ok, why if not ok else ("JSON inside a Markdown code fence" if fenced else ""), ok and not fenced
-
-
-def _check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, str]:
-    r = response.strip()
-    for c in checks:
-        kind = c["type"]
-        if kind == "json":
-            obj, _ = parse_json(r)
-            if obj is None:
-                return False, "invalid JSON"
-            if "keys" in c and (not isinstance(obj, dict) or any(k not in obj for k in c["keys"])):
-                return False, f"JSON keys missing (expected {c['keys']})"
-            for k, n in c.get("list_len", {}).items():
-                if not isinstance(obj.get(k), list) or len(obj[k]) != n:
-                    return False, f"\"{k}\" is not a list of {n} items"
-            if "array_len" in c and (not isinstance(obj, list) or len(obj) != c["array_len"]):
-                return False, f"not a JSON array of {c['array_len']} items"
-        elif kind == "tool_call":
-            obj, _ = parse_json(r)
-            if not isinstance(obj, dict) or obj.get("tool") != c["tool"] or not isinstance(obj.get("arguments"), dict):
-                return False, f"not a call to {c['tool']} in the requested format"
-            for k, v in c.get("args", {}).items():
-                if k not in obj["arguments"] or (v is not None and v.lower() not in str(obj["arguments"][k]).lower()):
-                    return False, f"argument {k} missing or wrong"
-        elif kind == "one_of":
-            if norm_answer(r) not in [norm_answer(v) for v in c["values"]]:
-                return False, f"answer is not exactly one of {c['values']}"
-        elif kind == "regex":
-            if not re.fullmatch(c["pattern"], r, flags=re.S):
-                return False, "does not match the requested format"
-        elif kind == "contains":
-            missing = [v for v in c["values"] if v.lower() not in r.lower()]
-            if missing:
-                return False, f"missing: {missing}"
-        elif kind == "max_words":
-            n = len(re.findall(r"[^\W_]+(?:['’-][^\W_]+)*", r))
-            if n > c["value"]:
-                return False, f"{n} words (at most {c['value']})"
-        elif kind == "bullets":
-            lines = [l for l in r.splitlines() if l.strip()]
-            if not lines or not all(BULLET.match(l) for l in lines):
-                return False, "not only bullet lines"
-            if len(lines) != c["count"]:
-                return False, f"{len(lines)} bullets (expected {c['count']})"
-        elif kind == "language":
-            if not lang_check(r, c["lang"])[2]:
-                return False, f"not in {c['lang']}"
-        else:
-            raise StepError(f"Unknown check type in the tasks test: {kind}")
-    return True, ""
-
-
 def task_rows(cfg) -> tuple[list[dict], dict]:
     data = json.loads(src_path(cfg["eval"]["tasks_test"]).read_text(encoding="utf-8"))
-    rows, items = [], {}
-    for it in data["items"]:
-        items[it["id"]] = it
-        for s in range(cfg["eval"].get("tasks_samples", 2)):
-            r = {"id": f"{it['id']}_s{s}", "seed": s}
-            if "messages" in it:
-                r["messages"] = it["messages"]
-            else:
-                r["prompt"] = it["prompt"]
-                if it.get("system"):
-                    r["system"] = it["system"]
-            rows.append(r)
-    return rows, items
+    items = {it["id"]: it for it in data["items"]}
+    return generation_rows(data["items"], cfg["eval"].get("tasks_samples", 2)), items
 
 
 def eval_tasks(ctx):
@@ -327,12 +210,7 @@ def eval_tasks(ctx):
                                      "cut": res[r["id"]]["finish_reason"] == "length", "response": res[r["id"]]["response"]}
     summary = {"n_generations": len(rows), "model_fingerprint": m["fingerprint"], "models": {}, "pairs": {}, "flagged": {}}
     for name, sc in scores.items():
-        v = list(sc.values())
-        groups = {"all": v, **{f"lang:{l}": [x for x in v if x["lang"] == l] for l in sorted({x["lang"] for x in v})},
-                  **{c: [x for x in v if x["category"] == c] for c in sorted({x["category"] for x in v})}}
-        summary["models"][name] = {g: {"n": len(xs), "pass_pct": round(100 * sum(x["ok"] for x in xs) / len(xs), 1),
-                                       "strict_pct": round(100 * sum(x["strict"] for x in xs) / len(xs), 1)}
-                                   for g, xs in groups.items() if xs}
+        summary["models"][name] = summarize_scores(list(sc.values()))
         summary["flagged"][name] = [{"id": i, "why": x["why"], "excerpt": x["response"][:300]}
                                     for i, x in sc.items() if not x["strict"]][:8]
     ids = list(scores["original"])
