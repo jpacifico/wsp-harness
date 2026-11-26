@@ -184,13 +184,14 @@ def download(ctx):
     p, cfg = ctx.paths, ctx.cfg
     make_dirs(p)
     patterns = ["*.json", "*.safetensors", "*.txt", "*.model", "*.jinja"]
-    for repo, dst in [(cfg["models"]["target"], p.original), (cfg["models"]["base"], p.base)]:
+    m = cfg["models"]
+    for repo, dst, rev in [(m["target"], p.original, m.get("revision")), (m["base"], p.base, m.get("base_revision"))]:
         old = p.work / "models" / ("original" if dst == p.original else "qwen_base")   # old notebook layout: move it
         if old.is_dir() and not dst.exists():
             log.info("Moving %s -> %s", old, dst)
             shutil.move(str(old), str(dst))
-        log.info("Downloading %s (files already there are skipped)…", repo)
-        snapshot_download(repo, local_dir=str(dst), allow_patterns=patterns)
+        log.info("Downloading %s%s (files already there are skipped)…", repo, f" at revision {rev}" if rev else "")
+        snapshot_download(repo, local_dir=str(dst), allow_patterns=patterns, revision=rev)
     if (p.work / "models").is_dir():                 # old copy of the weights in Astra's workspace
         shutil.rmtree(p.work / "models")
     return "models in " + str(p.models)
@@ -206,7 +207,12 @@ def harness_config(ctx) -> dict:
             "trace": dict(h["trace"]),
             "sampling": dict(h["sampling"]),
             "job_timeout_s": h["job_timeout_s"],
-            "backend": ctx.cfg["models"]["backend"]}
+            "backend": ctx.cfg["models"]["backend"],
+            "chat_template_kwargs": h["chat_template_kwargs"],
+            "vllm_args": h["vllm_args"],
+            "forbidden_tensors": h["forbidden_tensors"],
+            "forbid_tensor_scaling": h["forbid_tensor_scaling"],
+            "limits": h["limits"]}
 
 
 def setup(ctx):
@@ -220,6 +226,10 @@ def setup(ctx):
     for name in HARNESS_FILES:
         shutil.copy(SRC / "harness" / name, p.harness / name)
     practice = ctx.cfg["harness"].get("practice", "")
+    builder = ctx.cfg["harness"].get("practice_builder", "")
+    if practice and builder and not src_path(practice).exists():   # e.g. downloaded from the Hugging Face Hub
+        log.info("Building the practice set with %s…", builder)
+        run([sys.executable, src_path(builder), src_path(practice)], echo=True)
     if practice:                                   # practice set for `wsp score --practice` (Astra can read it)
         sys.path.insert(0, str(SRC / "harness"))
         from _checks import validate_item
@@ -274,4 +284,15 @@ def smoke(ctx):
     for line in out.read_text(encoding="utf-8").splitlines():
         r = json.loads(line)
         log.info("--- %s (%s tokens, %s)\n%s", r["id"], r["n_tokens"], r["finish_reason"], r["response"])
-    return "the model answers"
+    # Astra's analysis tools load the model with transformers: check them too, before any Astra session
+    tmp = p.harness / "tmp"
+    (tmp / "smoke_lp.jsonl").write_text(json.dumps({"id": "probe", "prompt": "What is 2 + 3?", "continuations": ["5", "The"]}))
+    run([sys.executable, p.harness / "_logprobs.py", p.original, tmp / "smoke_lp.jsonl", tmp / "smoke_lp.json", "3", "0", "512"],
+        cwd=p.harness)
+    lp = json.loads((tmp / "smoke_lp.json").read_text(encoding="utf-8"))["items"][0]
+    log.info("wsp logprobs works: top next tokens %s", lp["top_next"])
+    (tmp / "smoke_trace.jsonl").write_text(json.dumps({"id": "t", "text": "2 + 3 = 5"}))
+    run([sys.executable, p.harness / "_trace.py", p.original, tmp / "smoke_trace.jsonl", tmp / "smoke_trace.pt", "0", "tokens",
+         "resid,attn_out,mlp_out", "512"], cwd=p.harness)
+    log.info("wsp trace works")
+    return "the model answers; trace and logprobs work"

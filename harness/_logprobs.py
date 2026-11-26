@@ -5,18 +5,19 @@
 # Output (JSON): per item, the top next tokens at the start of the answer, and per continuation its tokens, the
 # log-probability of each token and the total. With lens layers: the same top tokens and first-token
 # log-probabilities read from the residual stream after each of those layers (final norm + output layer).
-import sys, json, torch
+import sys, json, os, torch
 model_dir, inp, out, top_k, lens_s, max_len = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5], int(sys.argv[6])
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 tok = AutoTokenizer.from_pretrained(model_dir)
-model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype=torch.bfloat16, device_map=device).eval()
-n_layers = len(model.model.layers)
+model = AutoModelForCausalLM.from_pretrained(model_dir, dtype=torch.bfloat16, device_map=device).eval()
+decoder = model.get_decoder()
+n_layers = len(decoder.layers)
 lens = [int(x) for x in lens_s.split(",") if x.strip()]
 for L in lens:
     assert 0 <= L < n_layers, f"Layer {L} out of range (0..{n_layers - 1})"
-norm, head = model.model.norm, model.get_output_embeddings()
+norm, head = decoder.norm, model.get_output_embeddings()
 
 
 def prompt_text(r):
@@ -26,7 +27,8 @@ def prompt_text(r):
         m = [{"role": "user", "content": r["prompt"]}]
         if r.get("system"):
             m.insert(0, {"role": "system", "content": r["system"]})
-    return tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True)
+    kw = {**json.loads(os.environ.get("WSP_CHAT_KWARGS") or "{}"), **(r.get("chat_template_kwargs") or {})}
+    return tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True, **kw)
 
 
 def top(logp):

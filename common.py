@@ -39,8 +39,17 @@ def load_config(path: str | Path | None = None) -> dict:
     m.setdefault("description", m["target"])
     m.setdefault("notes", "")
     cfg["astra"].setdefault("audit_criteria", DEFAULT_AUDIT_CRITERIA)
-    cfg["eval"].setdefault("tasks_test", "")
-    cfg["harness"].setdefault("practice", "")
+    a, h, e = cfg["astra"], cfg["harness"], cfg["eval"]
+    a.setdefault("audit", True)                      # false: no audit session (e.g. a fixed protocol to replicate)
+    a.setdefault("edit_prompt", "prompts/edit.md")
+    for k, v in [("practice", ""), ("practice_builder", ""), ("chat_template_kwargs", {}), ("vllm_args", {}),
+                 ("forbidden_tensors", []), ("forbid_tensor_scaling", False), ("limits", {})]:
+        h.setdefault(k, v)
+    for k, v in [("tasks_test", ""), ("language_test", ""), ("mc_tasks", []), ("gen_tasks", []), ("math_sets", [])]:
+        e.setdefault(k, v)
+    # Read by the model scripts (generation, traces) started by the pipeline
+    os.environ["WSP_CHAT_KWARGS"] = json.dumps(h["chat_template_kwargs"])
+    os.environ["WSP_VLLM_ARGS"] = json.dumps(h["vllm_args"])
     return cfg
 
 

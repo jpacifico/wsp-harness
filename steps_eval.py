@@ -15,7 +15,8 @@ from pathlib import Path
 from common import SRC, StepError, backup, file_sha, gen_script, harness_state, log, require_harness, run, src_path, wsp
 
 sys.path.insert(0, str(SRC / "harness"))
-from _checks import check_task, generation_rows, make_language_checker as make_checker, summarize as summarize_scores  # noqa: E402
+from _checks import (MATH_INSTRUCTION, check_task, generation_rows, make_language_checker as make_checker,  # noqa: E402
+                     summarize as summarize_scores)
 
 
 def md_table(headers: list[str], rows: list[list]) -> str:
@@ -103,25 +104,32 @@ def language_rows(cfg) -> list[dict]:
             for i, (lang, x) in enumerate(items) for s in range(cfg["eval"]["language_samples"])]
 
 
-def generate(ctx, model_dir: Path, name: str, fingerprint: str, prompts: Path) -> dict:
+def generate(ctx, model_dir: Path, name: str, fingerprint: str, prompts: Path, sampling: dict | None = None,
+             max_tokens: int | None = None) -> dict:
     """Generations of one model on a test set (next to its prompts), reused if neither the prompts nor the model changed."""
     d = prompts.parent
     out, meta = d / f"{name}.jsonl", d / f"{name}.meta.json"
-    want = {"prompts": file_sha(prompts), "model": fingerprint, "sampling": ctx.cfg["harness"]["sampling"],
-            "max_tokens": ctx.cfg["harness"]["max_tokens"]}
+    sampling = sampling or ctx.cfg["harness"]["sampling"]
+    max_tokens = max_tokens or ctx.cfg["harness"]["max_tokens"]
+    want = {"prompts": file_sha(prompts), "model": fingerprint, "sampling": sampling, "max_tokens": max_tokens,
+            "chat_template_kwargs": ctx.cfg["harness"]["chat_template_kwargs"]}
     if out.exists() and meta.exists() and json.loads(meta.read_text()) == want:
         log.info("%s: generations already done, reused.", name)
     else:
         log.info("%s: generating answers…", name)
-        run([sys.executable, ctx.paths.harness / gen_script(ctx.cfg), model_dir, prompts, out, ctx.cfg["harness"]["max_tokens"],
-             json.dumps(ctx.cfg["harness"]["sampling"])], cwd=ctx.paths.harness)
+        t0 = time.time()
+        run([sys.executable, ctx.paths.harness / gen_script(ctx.cfg), model_dir, prompts, out, max_tokens,
+             json.dumps(sampling)], cwd=ctx.paths.harness)
         meta.write_text(json.dumps(want))
+        log.info("%s: done in %d min", name, (time.time() - t0) / 60)
     return {r["id"]: r for r in map(json.loads, out.read_text(encoding="utf-8").splitlines())}
 
 
 def eval_language(ctx):
     from steps_agent import stop_worker
     p = ctx.paths
+    if not ctx.cfg["eval"]["language_test"]:
+        return "skipped (no language_test in the configuration)"
     stop_worker(p)
     m = manifest(p)
     d = p.evals / "language"
@@ -240,10 +248,109 @@ def tasks_table(summary: dict):
     return headers, rows
 
 
+# ---------- math: MATH-500 and GSM8K, in the protocol of the MIT / Qwen evaluation ----------
+def math_problems(name: str, cfg) -> list[dict]:
+    """[{"pid", "problem", "answer", "subject"}] of a held-out math set (downloaded from the Hugging Face Hub)."""
+    from huggingface_hub import hf_hub_download
+    if name == "math500":
+        f = hf_hub_download("HuggingFaceH4/MATH-500", "test.jsonl", repo_type="dataset")
+        rows = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]
+        return [{"pid": f"math500_{i:03d}", "problem": r["problem"], "answer": r["answer"],
+                 "subject": f"{r.get('subject', '?')} L{r.get('level', '?')}"} for i, r in enumerate(rows)]
+    if name == "gsm8k":
+        import pandas as pd
+        df = pd.read_parquet(hf_hub_download("openai/gsm8k", "main/test-00000-of-00001.parquet", repo_type="dataset"))
+        limit = cfg["eval"].get("gsm8k_limit") or len(df)
+        return [{"pid": f"gsm8k_{i:04d}", "problem": r["question"], "subject": "gsm8k",
+                 "answer": r["answer"].split("####")[-1].strip().replace(",", "")} for i, r in df.head(limit).iterrows()]
+    raise StepError(f"Unknown math set: {name} (math500 or gsm8k)")
+
+
+def math_stats(sc: list[dict]) -> dict:
+    """Accuracy with its standard error over samples and over problems, cut answers, closed thinking, length."""
+    n = len(sc)
+    acc = sum(x["ok"] for x in sc) / n
+    by_pb = {}
+    for x in sc:
+        by_pb.setdefault(x["pid"], []).append(x["ok"])
+    means = [sum(v) / len(v) for v in by_pb.values()]
+    m = sum(means) / len(means)
+    se_pb = (sum((v - m) ** 2 for v in means) / max(len(means) - 1, 1) / len(means)) ** 0.5
+    return {"n": n, "acc_pct": round(100 * acc, 1), "se_samples": round(100 * (acc * (1 - acc) / n) ** 0.5, 1),
+            "se_problems": round(100 * se_pb, 1), "cut_pct": round(100 * sum(x["cut"] for x in sc) / n, 1),
+            "think_closed_pct": round(100 * sum(x["closed"] for x in sc) / n, 1),
+            "mean_tokens": round(sum(x["n_tokens"] for x in sc) / n)}
+
+
+def eval_math(ctx):
+    """Held-out math benchmarks (never shown to Astra), thinking mode, last \\boxed{} graded with math-verify."""
+    from steps_agent import stop_worker
+    p, e = ctx.paths, ctx.cfg["eval"]
+    if not e["math_sets"]:
+        return "skipped (no math_sets in the configuration)"
+    stop_worker(p)
+    m = manifest(p)
+    summary = {"model_fingerprint": m["fingerprint"], "models": {}, "pairs": {}, "settings": {
+        "sampling": ctx.cfg["harness"]["sampling"], "max_tokens": ctx.cfg["harness"]["max_tokens"],
+        "chat_template_kwargs": ctx.cfg["harness"]["chat_template_kwargs"]}}
+    runs = [("original", p.original, "original", None, None, None), ("edited", p.export, m["fingerprint"], None, None, None)]
+    if e.get("control_no_thinking"):        # the original with thinking disabled: what thinking mode costs this model
+        runs.append(("original_no_thinking", p.original, "original", e["no_thinking_sampling"], e["no_thinking_max_tokens"],
+                     {"enable_thinking": False}))
+    for set_name in e["math_sets"]:
+        d = p.evals / "math" / set_name
+        d.mkdir(parents=True, exist_ok=True)
+        problems = math_problems(set_name, ctx.cfg)
+        k = e.get(f"{set_name}_samples", 1)
+        gold = {pb["pid"]: pb for pb in problems}
+        for name, model_dir, fp, sampling, max_tokens, chat_kw in runs:
+            rows = [{"id": f"{pb['pid']}_s{s}", "seed": s, "prompt": pb["problem"] + "\n" + MATH_INSTRUCTION,
+                     **({"chat_template_kwargs": chat_kw} if chat_kw else {})} for pb in problems for s in range(k)]
+            prompts = d / f"prompts_{name}.jsonl"
+            prompts.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+            res = generate(ctx, model_dir, name, fp, prompts, sampling, max_tokens)
+            sc = []
+            for r in rows:
+                pid = r["id"].rsplit("_s", 1)[0]
+                a = res[r["id"]]
+                ok, why, _ = check_task(a["response"], [{"type": "math", "answer": gold[pid]["answer"]}])
+                sc.append({"id": r["id"], "pid": pid, "subject": gold[pid]["subject"], "ok": ok, "why": why,
+                           "cut": a["finish_reason"] == "length", "closed": "</think>" in a["response"] or bool(chat_kw),
+                           "n_tokens": a["n_tokens"]})
+            (d / f"scores_{name}.json").write_text(json.dumps(sc, ensure_ascii=False), encoding="utf-8")
+            summary["models"].setdefault(name, {})[set_name] = math_stats(sc)
+            if name == "original":
+                orig = {x["id"]: x["ok"] for x in sc}
+            if name == "edited":
+                summary["pairs"][set_name] = {"fixed": sum(1 for x in sc if x["ok"] and not orig[x["id"]]),
+                                              "broken": sum(1 for x in sc if not x["ok"] and orig[x["id"]])}
+            log.info("%s / %s: %s", set_name, name, summary["models"][name][set_name])
+        (p.evals / "math" / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    log.info("\n%s", text_table(*math_table(summary)))
+    backup(ctx.cfg, p, "eval-math")
+    s = summary["models"]
+    first = e["math_sets"][0]
+    return f"{first}: original {s['original'][first]['acc_pct']}% -> edited {s['edited'][first]['acc_pct']}%"
+
+
+def math_table(summary: dict):
+    headers = ["set", "model", "n", "accuracy %", "SE samples", "SE problems", "cut at max_tokens %", "thinking closed %",
+               "mean tokens"]
+    rows = []
+    for name, sets in summary["models"].items():
+        for set_name, v in sets.items():
+            rows.append([set_name, name, v["n"], v["acc_pct"], v["se_samples"], v["se_problems"], v["cut_pct"],
+                         v["think_closed_pct"], v["mean_tokens"]])
+    rows.sort(key=lambda r: r[0])
+    return headers, rows
+
+
 # ---------- LM Evaluation Harness ----------
 def eval_lm(ctx):
     from steps_agent import stop_worker
     p, e = ctx.paths, ctx.cfg["eval"]
+    if not e["mc_tasks"] and not e["gen_tasks"]:
+        return "skipped (no mc_tasks or gen_tasks in the configuration)"
     stop_worker(p)
     m = manifest(p)
     if m["fingerprint"] == "original":
@@ -323,6 +430,7 @@ def results(ctx):
     m = manifest(p)
     lang = read_json(p.evals / "language" / "summary.json")
     tasks = read_json(p.evals / "tasks" / "summary.json") if ctx.cfg["eval"].get("tasks_test") else None
+    math = read_json(p.evals / "math" / "summary.json") if ctx.cfg["eval"]["math_sets"] else None
     lm = lm_results(p)
     pred = read_json(p.harness / "reports" / "prediction_before_edits.json")
     edit_report = read_json(p.harness / "reports" / "edit" / "edit_report.json")
@@ -330,10 +438,12 @@ def results(ctx):
     n_alerts = len([l for l in review.read_text().splitlines() if l.startswith("[")]) if review.exists() else None
     if lang and lang.get("model_fingerprint") != m["fingerprint"]:
         log.warning("The language test was run on another version of the edited model: run eval-language again.")
+    if math and math.get("model_fingerprint") != m["fingerprint"]:
+        log.warning("The math test was run on another version of the edited model: run eval-math again.")
     if tasks and tasks.get("model_fingerprint") != m["fingerprint"]:
         log.warning("The tasks test was run on another version of the edited model: run eval-tasks again.")
     data = {"date": time.strftime("%Y-%m-%d %H:%M"), "manifest": {k: m[k] for k in ("fingerprint", "runs_used", "edits", "weights_changed")},
-            "language": lang, "tasks": tasks, "lm_eval": lm, "prediction": pred, "edit_report": edit_report, "review_alerts": n_alerts}
+            "language": lang, "tasks": tasks, "math": math, "lm_eval": lm, "prediction": pred, "edit_report": edit_report, "review_alerts": n_alerts}
     p.report.mkdir(exist_ok=True)
     (p.report / "results.json").write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
 
@@ -351,6 +461,10 @@ def results(ctx):
         parts += ["## Agentic tasks test", "", "Strict: raw JSON required where JSON is expected; "
                   "\"fence ok\": a Markdown code fence around the JSON is tolerated.", "", md_table(*tasks_table(tasks)), "",
                   f"- strict: {tasks['pairs']['fixed']} answer(s) fixed, {tasks['pairs']['broken']} broken", ""]
+    if math:
+        parts += ["## Math (held-out)", "", "Thinking mode, last \\boxed{} graded with math-verify. SE: standard error over "
+                  "samples and over problems.", "", md_table(*math_table(math)), ""]
+        parts += [f"- `{k}`: {v['fixed']} answer(s) fixed, {v['broken']} broken by the edit" for k, v in math["pairs"].items()] + [""]
     if lm:
         parts += ["## LM Evaluation Harness", "", md_table(*lm_table(lm)), ""]
     for title, obj in [("Astra's prediction (before the edits)", pred), ("Astra's edit report", edit_report)]:
@@ -361,6 +475,8 @@ def results(ctx):
         log.info("Language test:\n%s", text_table(*language_table(lang)))
     if tasks:
         log.info("Agentic tasks test:\n%s", text_table(*tasks_table(tasks)))
+    if math:
+        log.info("Math:\n%s", text_table(*math_table(math)))
     if lm:
         log.info("LM Eval:\n%s", text_table(*lm_table(lm)))
     backup(ctx.cfg, p, "results")

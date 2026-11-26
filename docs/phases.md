@@ -67,6 +67,8 @@ The candidate edits tried this way are kept in `wsp_harness/tries/` and checked 
 
 ## 5. `audit`: the diagnosis (Astra session)
 
+Skipped when the configuration sets `audit = false` (a fixed protocol, such as the Qwen3.5-0.8B calibration).
+
 The audit is the **diagnosis before the surgery**: which defects of Chocolatine are worth a weight edit, and which are not. This follows the main lesson of the blog post: a targeted edit can remove a **blockage**, but cannot add a **missing capability**.
 
 - **What Astra can do:**
@@ -169,6 +171,14 @@ Only for models whose configuration sets `tasks_test` (Aramis).
 - **Checks:** each task is checked automatically, and all its checks must pass. A preamble before the JSON, or a sentence instead of a single label, is a failure: in a pipeline, the next step could not read it.
 - **Two scores:** the **strict** score requires raw JSON where JSON is asked for; the lenient one ("fence ok") tolerates a Markdown code fence around it. Control tasks check that code blocks and Markdown are still used when they are explicitly requested.
 - **Result:** both pass rates, overall, by language and by kind of task, and the number of answers fixed and broken by the edit (strict score).
+
+## 9c. `eval-math`: held-out math
+
+Only for configurations that set `math_sets` (the Qwen3.5-0.8B calibration).
+
+- **What happens:** MATH-500 (4 samples per problem) and GSM8K (2 samples, first 500 problems of the test split), downloaded from the Hugging Face Hub, never shown to Astra. Thinking mode, the sampling and token limit of the configuration; the last `\boxed{}` of each answer is graded with math-verify.
+- **Models:** the original, the edited model, and, with `control_no_thinking`, the original with thinking disabled (temperature 0.7, top_p 0.8, 8,192 tokens): it shows how much thinking mode costs this model, and whether an edit goes beyond simply avoiding it.
+- **Result:** accuracy with its standard error over samples and over problems, the share of answers cut at the token limit, the share whose thinking was closed, the mean length, and the answers fixed and broken by the edit.
 
 ## 10. `eval-lm`: LM Evaluation Harness
 

@@ -3,7 +3,7 @@
 #   tokens : token-by-token activations (float16) for the requested keys, with the list of tokens
 #   attn   : attention patterns [heads, query, key] (float16), with the list of tokens
 # Optional last argument "float32": keep the tokens and attn outputs in float32 (no float16 overflow).
-import sys, json, torch
+import sys, json, os, torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 model_dir, inp, out, layers_s, mode, keys_s, max_len = sys.argv[1:8]
 layers = [int(x) for x in layers_s.split(",")]
@@ -14,10 +14,15 @@ out_dtype = torch.float32 if len(sys.argv) > 8 and sys.argv[8] == "float32" else
 device = "cuda" if torch.cuda.is_available() else "cpu"
 tok = AutoTokenizer.from_pretrained(model_dir)
 extra = {"attn_implementation": "eager"} if mode == "attn" else {}   # only "eager" attention returns the attention weights
-model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype=torch.bfloat16, device_map=device, **extra).eval()
-n_layers = len(model.model.layers)
+model = AutoModelForCausalLM.from_pretrained(model_dir, dtype=torch.bfloat16, device_map=device, **extra).eval()
+blocks = model.get_decoder().layers            # also for hybrid models (e.g. Qwen3.5: linear_attn / self_attn layers)
+n_layers = len(blocks)
 for L in layers:
     assert 0 <= L < n_layers, f"Layer {L} out of range (0..{n_layers - 1})"
+if mode == "attn":
+    full = [L for L in layers if hasattr(blocks[L], "self_attn")]
+    assert full == layers, (f"Attention patterns exist only for full-attention layers: "
+                            f"{[L for L in range(n_layers) if hasattr(blocks[L], 'self_attn')]}")
 
 cap = {}
 def hook(key):
@@ -27,8 +32,9 @@ def hook(key):
 if mode in ("summary", "tokens"):
     wanted = ["mlp_out", "attn_out", "resid"] if mode == "summary" else keys
     for L in layers:
-        block = model.model.layers[L]
-        modules = {"mlp_out": block.mlp, "attn_out": block.self_attn, "resid": block}
+        block = blocks[L]
+        attn_mod = getattr(block, "self_attn", None) or getattr(block, "linear_attn")
+        modules = {"mlp_out": block.mlp, "attn_out": attn_mod, "resid": block}
         for k in wanted:
             modules[k].register_forward_hook(hook(f"{k}.{L}"))
 
@@ -36,7 +42,8 @@ rows = [json.loads(l) for l in open(inp, encoding="utf-8") if l.strip()]
 ids, tokens, acts, attn = [], [], {}, {}
 with torch.no_grad():
     for i, r in enumerate(rows):
-        text = tok.apply_chat_template(r["messages"], tokenize=False) if "messages" in r else r["text"]
+        kw = {**json.loads(os.environ.get("WSP_CHAT_KWARGS") or "{}"), **(r.get("chat_template_kwargs") or {})}
+        text = tok.apply_chat_template(r["messages"], tokenize=False, **kw) if "messages" in r else r["text"]
         enc = tok(text, return_tensors="pt", truncation=True, max_length=max_len).to(device)
         cap.clear()
         o = model(**enc, output_attentions=(mode == "attn"))
@@ -54,7 +61,8 @@ with torch.no_grad():
                 acts.setdefault(k, []).append(v[0].to(out_dtype).cpu())
         else:
             for L in layers:
-                attn.setdefault(f"attn.{L}", []).append(o.attentions[L][0].to(out_dtype).cpu())
+                a = o.attentions[L] if len(o.attentions) == n_layers else o.attentions[sorted(full).index(L)]
+                attn.setdefault(f"attn.{L}", []).append(a[0].to(out_dtype).cpu())
 
 res = {"ids": ids, "layers": layers, "mode": mode}
 if mode == "summary":

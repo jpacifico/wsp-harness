@@ -67,6 +67,8 @@ Les modifications candidates essayées ainsi sont gardées dans `wsp_harness/tri
 
 ## 5. `audit` : le diagnostic (session d'Astra)
 
+Sautée quand la configuration indique `audit = false` (un protocole fixé, comme la calibration sur Qwen3.5-0.8B).
+
 L'audit est le **diagnostic avant la chirurgie** : quels défauts de Chocolatine méritent une modification des poids, et lesquels non. Il suit la leçon principale du billet : une modification ciblée peut lever un **blocage**, mais pas ajouter une **capacité qui manque**.
 
 - **Ce qu'Astra peut faire :**
@@ -169,6 +171,14 @@ Uniquement pour les modèles dont la configuration définit `tasks_test` (Aramis
 - **Vérifications :** chaque tâche est vérifiée automatiquement, et toutes ses vérifications doivent passer. Un préambule avant le JSON, ou une phrase à la place d'une étiquette unique, compte comme un échec : dans un pipeline, l'étape suivante ne pourrait pas le lire.
 - **Deux scores :** le score **strict** exige du JSON brut là où du JSON est demandé ; le score toléré (« fence ok ») accepte un bloc de code Markdown autour. Des tâches de contrôle vérifient que les blocs de code et le Markdown restent utilisés quand ils sont explicitement demandés.
 - **Résultat :** les deux taux de réussite, au global, par langue et par type de tâche, et le nombre de réponses réparées et cassées par la modification (score strict).
+
+## 9c. `eval-math` : les maths à part
+
+Seulement pour les configurations qui définissent `math_sets` (la calibration sur Qwen3.5-0.8B).
+
+- **Ce qui se passe :** MATH-500 (4 tirages par problème) et GSM8K (2 tirages, 500 premiers problèmes de la partie test), téléchargés depuis le Hugging Face Hub, jamais montrés à Astra. Mode réflexion, échantillonnage et limite de tokens de la configuration ; le dernier `\boxed{}` de chaque réponse est noté avec math-verify.
+- **Modèles :** l'original, le modèle modifié et, avec `control_no_thinking`, l'original sans mode réflexion (température 0,7, top_p 0,8, 8 192 tokens) : il montre ce que le mode réflexion coûte à ce modèle, et si une modification va au-delà de simplement l'éviter.
+- **Résultat :** l'exactitude avec son erreur type sur les tirages et sur les problèmes, la part de réponses coupées à la limite de tokens, la part dont la réflexion s'est refermée, la longueur moyenne, et les réponses réparées et cassées par la modification.
 
 ## 10. `eval-lm` : LM Evaluation Harness
 

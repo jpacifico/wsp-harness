@@ -11,7 +11,8 @@ tok = AutoTokenizer.from_pretrained(model_dir)
 tok.padding_side = "left"
 if tok.pad_token is None:
     tok.pad_token = tok.eos_token
-model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype=torch.bfloat16, device_map=device).eval()
+model = AutoModelForCausalLM.from_pretrained(model_dir, dtype=torch.bfloat16, device_map=device).eval()
+default_kw = json.loads(os.environ.get("WSP_CHAT_KWARGS") or "{}")
 
 # End of a turn: the model's end tokens, plus the usual end-of-turn tokens of chat templates (e.g. <|eot_id|>)
 stop = {tok.eos_token_id}
@@ -33,7 +34,8 @@ for r in rows:
         m = [{"role": "user", "content": r["prompt"]}]
         if r.get("system"):
             m.insert(0, {"role": "system", "content": r["system"]})
-    texts.append(tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True))
+    kw = {**default_kw, **(r.get("chat_template_kwargs") or {})}
+    texts.append(tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True, **kw))
 
 temperature = float(sampling.get("temperature", 0.0))
 gen_kwargs = {"max_new_tokens": max_tokens, "eos_token_id": stop, "pad_token_id": tok.pad_token_id, "use_cache": True}

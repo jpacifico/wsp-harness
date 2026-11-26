@@ -59,10 +59,11 @@ STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download
               done_if=lambda p: (p.work / "reports" / "audit.json").exists()),
          Step("edit", steps_agent.edit, costly=True), Step("review", steps_agent.review),
          Step("export", steps_eval.export), Step("eval-language", steps_eval.eval_language),
-         Step("eval-tasks", steps_eval.eval_tasks), Step("eval-lm", steps_eval.eval_lm), Step("results", steps_eval.results), Step("publish", steps_eval.publish),
+         Step("eval-tasks", steps_eval.eval_tasks), Step("eval-math", steps_eval.eval_math),
+         Step("eval-lm", steps_eval.eval_lm), Step("results", steps_eval.results), Step("publish", steps_eval.publish),
          Step("archive", steps_agent.archive)]
 BY_NAME = {s.name: s for s in STEPS}
-ALL = ["check", "download", "setup", "smoke", "audit", "edit", "review", "export", "eval-language", "eval-tasks", "eval-lm",
+ALL = ["check", "download", "setup", "smoke", "audit", "edit", "review", "export", "eval-language", "eval-tasks", "eval-math", "eval-lm",
        "results"]
 COMMANDS = ["status", "log", "backup", "restore", "collect", "all"]
 

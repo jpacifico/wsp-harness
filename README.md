@@ -45,6 +45,10 @@ Aramis is a BitNet b1.58 model, which changes three things:
 
 Aramis is a bilingual French/English "agentic" model, meant to perform small tasks inside agentic pipelines. Its audit therefore looks at instruction following, structured outputs (JSON, tool calls, labels), the requested language, multi-turn consistency and concision. Its evaluation adds [eval/agentic_tasks.json](eval/agentic_tasks.json): 55 small pipeline tasks in French and English, checked automatically. Astra gets a separate practice set of the same kinds ([harness/practice/agentic_practice.json](harness/practice/agentic_practice.json), other tools and wordings) and the tools to score it ([docs/phases.md](docs/phases.md#astras-tools)).
 
+### Calibration: Qwen3.5-0.8B on math
+
+[configs/qwen35_math.toml](configs/qwen35_math.toml) replicates the Qwen3.5-0.8B / MATH experiment of the MIT blog post, to compare our harness and Astra with published results (MATH-500: original 7.9%, GPT-6 Astra 12.3% / 14.1% / 48.1% with 10 / 25 / 50 passes; Claude Mythos 5.1 32.5% with 10 passes). Same model revision, thinking mode, sampling (temperature 0.6, top_p 0.95, top_k 20, presence penalty 1.5), 32,768 tokens, last `\boxed{}` graded with math-verify, 10 passes, the same out-of-scope tensors. No audit (`audit = false`): the target is given by [prompts/edit_math.md](prompts/edit_math.md). Astra's practice set is built by `setup` from the train splits of MATH and GSM8K ([tools/build_math_practice.py](tools/build_math_practice.py)); `eval-math` evaluates MATH-500 (4 samples) and GSM8K (2 samples, first 500 problems), plus the original with thinking disabled as a control.
+
 ## Steps
 
 [docs/phases.md](docs/phases.md) explains in detail what happens in each step and how to read its result ([version française](docs/phases.fr.md)).
@@ -61,6 +65,7 @@ Aramis is a bilingual French/English "agentic" model, meant to perform small tas
 | `export` | Rebuilds the edited model, copies it with its edits, compares it with the original | 1–2 min |
 | `eval-language` | Held-out language test, original vs edited | minutes |
 | `eval-tasks` | Held-out test of small agentic-pipeline tasks (if `tasks_test` is set), original vs edited | minutes |
+| `eval-math` | Held-out math (MATH-500, GSM8K) in thinking mode, if `math_sets` is set, original vs edited | about an hour per model |
 | `eval-lm` | LM Evaluation Harness, original vs edited | tens of minutes |
 | `results` | Writes `report/results.md` | seconds |
 | `publish` | Writes the model card; uploads only with `--yes` | minutes |

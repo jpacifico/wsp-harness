@@ -4,3 +4,4 @@ __pycache__/
 # Old notebook, replaced by the pipeline
 chocolatine_wsp.ipynb
 runs/
+harness/practice/math_practice.json

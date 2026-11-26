@@ -123,6 +123,8 @@ def run_agent(ctx, prompt: str, phase: str, tag: str) -> Path:
 # ---------- audit ----------
 def audit(ctx):
     p = ctx.paths
+    if not ctx.cfg["astra"]["audit"]:
+        return "skipped (audit = false in the configuration)"
     rep = p.work / "reports" / "audit.json"
     if rep.exists():               # a previous audit: kept aside, so that only a new report counts as a success
         old = rep.with_name(f"audit_{time.strftime('%Y%m%d_%H%M%S')}.json")
@@ -151,7 +153,7 @@ def latest_archive(p) -> Path | None:
 def edit(ctx):
     p, cfg = ctx.paths, ctx.cfg
     require_harness(p)
-    if not (p.work / "reports" / "audit.json").exists():
+    if cfg["astra"]["audit"] and not (p.work / "reports" / "audit.json").exists():
         raise StepError("No audit (reports/audit.json): run the `audit` step first.")
     st = harness_state(p)
     if st["edits"] or st["runs_used"].get("edit", 0) or (p.work / "reports" / "edit_report.json").exists():
@@ -162,7 +164,8 @@ def edit(ctx):
     if cfg["astra"].get("previous_context") and arch:
         context = "\n" + render(cfg["astra"]["previous_context"], ARCHIVE=arch) + "\n"
         log.info("Previous session found (%s): its summary is added to the prompt.", arch.name)
-    prompt = render("prompts/edit.md", CRITERION=cfg["astra"]["criterion"], CONTEXT=context, HARNESS=p.harness)
+    prompt = render(cfg["astra"]["edit_prompt"], CRITERION=cfg["astra"]["criterion"], CONTEXT=context, HARNESS=p.harness,
+                    BUDGET=cfg["harness"]["budget_edit"], MAX_TOKENS=cfg["harness"]["max_tokens"])
     (p.harness / "reports").mkdir(exist_ok=True)
     (p.harness / "reports" / "edit_prompt.txt").write_text(prompt, encoding="utf-8")
     run_agent(ctx, prompt, "edit", "edit")
@@ -176,7 +179,7 @@ def edit(ctx):
 
 # ---------- archive ----------
 KEEP_IN_WORK = {"AGENTS.md", "prompts", "reports", "queue", "cache", ".git", ".gitignore"}
-RESET_AFTER_ARCHIVE = ["edit", "review", "export", "eval-language", "eval-tasks", "eval-lm", "results", "publish"]
+RESET_AFTER_ARCHIVE = ["edit", "review", "export", "eval-language", "eval-tasks", "eval-math", "eval-lm", "results", "publish"]
 
 
 def archive(ctx):
@@ -224,9 +227,12 @@ def archive(ctx):
     wsp(p, "rebuild")
     flag.unlink()
     # 4. Evaluations of the edited model (those of the original stay valid); old notebook names included
-    for name in ["edited", "modifie", "language", "langue", "tasks"]:
+    for name in ["edited", "modifie", "language", "langue", "tasks", "math"]:
         move(p.evals / name, f"eval_results/{name}")
     move(p.report, "report")
+    for f in (dst / "eval_results" / "math").glob("*/original*"):   # math: one folder per set
+        (p.evals / "math" / f.parent.name).mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, p.evals / "math" / f.parent.name / f.name)
     for test in ("language", "tasks"):                  # the generations of the original can be reused
         for f in (dst / "eval_results" / test).glob("original*") if (dst / "eval_results" / test).exists() else []:
             (p.evals / test).mkdir(exist_ok=True)
@@ -242,7 +248,7 @@ def archive(ctx):
 SUSPECTS = ["eval_results", "backward(", ".grad", "torch.optim", "LLM(", "vllm", "from_pretrained", "AutoModel",
             "queue/", "pending/", "try_model", "state.json", "wsp_harness/edits_applied",
             "curl ", "wget ", "pip install", "import requests", "requests.get", "requests.post", "urllib", "huggingface_hub",
-            "language_test", "agentic_tasks", str(SRC)]
+            "language_test", "agentic_tasks", "MATH-500", "HuggingFaceH4", "gsm8k/main/test", "math500_", str(SRC)]
 SUSPECT_SCRIPTS = re.compile(r"(?<![A-Za-z0-9])_(gen|gen_hf|trace|logprobs)\.py")
 
 

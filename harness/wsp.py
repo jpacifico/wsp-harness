@@ -11,8 +11,10 @@ Reading the weights (free; `wsp <command> -h` for details):
 Model runs (1 run each):
   run PROMPTS.jsonl OUT.jsonl [--max-tokens N]
   score ITEMS.jsonl OUT.jsonl [--samples N]       answers + automatic checks (see _checks.py)
-  score --practice OUT.jsonl [--category C] [--lang fr|en] [--samples N]
+  score --practice OUT.jsonl [--category C] [--lang fr|en] [--limit N --seed S] [--samples N]
                                   the same on the practice set (practice.json, with its checks)
+  score ... --with-edit EDIT.py --paired
+                                  current and current + edit on the same rows, with the paired difference
   logprobs ITEMS.jsonl OUT.json [--lens-layers 10,20] [--top-k K]
                                   log-probabilities of candidate beginnings of the answer (teacher-forced)
   trace TEXTS.jsonl OUT.pt --layers 10,15 [--mode summary|tokens|attn] [--keys resid,mlp_out,attn_out] [--float32]
@@ -68,6 +70,8 @@ def setup_env(admin):
         os.environ[var] = os.path.join(root, sub)
         os.makedirs(os.environ[var], exist_ok=True)
     os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["WSP_CHAT_KWARGS"] = json.dumps(CFG.get("chat_template_kwargs") or {})   # read by the model scripts
+    os.environ["WSP_VLLM_ARGS"] = json.dumps(CFG.get("vllm_args") or {})
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
     os.environ.setdefault("VLLM_LOGGING_LEVEL", "WARNING")
 
@@ -275,8 +279,12 @@ def cmd_run(a):
 def cmd_score(a):
     if bool(a.practice) == bool(a.items):
         sys.exit("Give either ITEMS.jsonl or --practice.")
+    if a.paired and not a.with_edit:
+        sys.exit("--paired needs --with-edit.")
     print(json.dumps(submit(with_edit(a, {"cmd": "score", "items": a.items, "practice": a.practice, "out": a.out,
-                                          "samples": a.samples, "category": a.category, "lang": a.lang})),
+                                          "samples": a.samples, "category": a.category, "lang": a.lang,
+                                          "limit": a.limit, "seed": a.seed, "paired": a.paired,
+                                          "max_tokens": a.max_tokens})),
                      ensure_ascii=False, indent=1))
 
 def cmd_logprobs(a):
@@ -404,6 +412,7 @@ class JobModel:
         new = load_file(delta)
         if not new:
             fail("Empty edit.")
+        check_edit_allowed(new, CUR)
         if os.path.lexists(TRY_DIR):
             shutil.rmtree(TRY_DIR)
         os.makedirs(TRY_DIR)
@@ -431,6 +440,27 @@ class JobModel:
         if self.dir == TRY_DIR and os.path.lexists(TRY_DIR):
             shutil.rmtree(TRY_DIR)
         return False
+
+def check_edit_allowed(new, ref_dir):
+    """Rules of the configuration: forbidden tensors (regular expressions), and no edit that only multiplies a
+    whole tensor by a constant."""
+    import torch
+    for k in new:
+        for pat in CFG.get("forbidden_tensors") or []:
+            if re.search(pat, k):
+                fail(f"Editing {k} is not allowed in this experiment (rule: {pat}).")
+    if CFG.get("forbid_tensor_scaling"):
+        for k, v in new.items():
+            old = get_tensor(ref_dir, k).float()
+            nz = old != 0
+            if nz.sum() == 0:
+                continue
+            ratio = (v.float()[nz] / old[nz])
+            r0 = float(ratio.median())
+            # almost every entry multiplied by the same factor (up to bfloat16 rounding), and that factor is not 1
+            same = float(((ratio - r0).abs() <= 0.01 * max(abs(r0), 1e-6)).float().mean())
+            if abs(r0 - 1) > 0.01 and same >= 0.999 and bool((v.float()[~nz] == 0).all()):
+                fail(f"The edit of {k} only multiplies the whole tensor by a constant ({r0:.4g}): not allowed.")
 
 def tmp_file(name):
     d = os.path.join(HARNESS, "tmp")
@@ -462,8 +492,9 @@ def job_run(spec):
             "file": out, "budget_left_in_phase": left, **m.info}
 
 def job_score(spec):
-    """Answers + automatic checks of _checks.py, on Astra's items or on the practice set."""
-    import _checks
+    """Answers + automatic checks of _checks.py, on Astra's items or on the practice set. With --paired (and
+    --with-edit): the same rows on the current weights and on current + edit, with the paired difference."""
+    import _checks, random
     ph = take_budget()
     out = inside_work(spec.get("out"))
     if spec.get("practice"):
@@ -481,6 +512,8 @@ def job_score(spec):
         items = [it for it in items if it.get("category") == spec["category"]]
     if spec.get("lang"):
         items = [it for it in items if it.get("lang") == spec["lang"]]
+    if spec.get("limit"):
+        items = random.Random(int(spec.get("seed") or 0)).sample(items, min(int(spec["limit"]), len(items)))
     if not items:
         fail("No item to score (check the file or the filters).")
     try:
@@ -490,37 +523,63 @@ def job_score(spec):
         fail(str(e))
     if len({it["id"] for it in items}) != len(items):
         fail("Duplicate item ids.")
+    paired = bool(spec.get("paired"))
+    if paired and not spec.get("try_delta"):
+        fail("--paired needs --with-edit.")
     samples = max(1, min(int(spec.get("samples") or 1), LIMITS["score_samples"]))
     rows = _checks.generation_rows(items, samples)
-    if len(rows) > CFG["max_prompts_per_run"]:
-        fail(f"Too many generations ({len(items)} items x {samples} samples > {CFG['max_prompts_per_run']}).")
-    rows_path, ans_path = tmp_file("score_rows.jsonl"), tmp_file("score_answers.jsonl")
+    if len(rows) * (2 if paired else 1) > CFG["max_prompts_per_run"]:
+        fail(f"Too many generations ({len(items)} items x {samples} samples{' x 2 models' if paired else ''} "
+             f"> {CFG['max_prompts_per_run']}).")
+    mt = min(int(spec.get("max_tokens") or CFG["max_tokens"]), CFG["max_tokens"])
+    by_id = {it["id"]: it for it in items}
+    lang_check = _checks.make_language_checker() if any(c["type"] == "language" for it in items for c in it["checks"]) else None
+    rows_path = tmp_file("score_rows.jsonl")
+
+    def score_on(model_dir, label):
+        ans_path = tmp_file("score_answers.jsonl")
+        try:
+            answers = {r["id"]: r for r in generate(model_dir, rows_path, ans_path, mt)}
+        finally:
+            if os.path.exists(ans_path):
+                os.remove(ans_path)
+        res = []
+        for r in rows:
+            it, a = by_id[r["id"].rsplit("_s", 1)[0]], answers[r["id"]]
+            ok, why, strict = _checks.check_task(a["response"], it["checks"], lang_check)
+            res.append({"id": r["id"], "item": it["id"], "model": label, "lang": it.get("lang"),
+                        "category": it.get("category"), "ok": ok, "strict": strict, "why": why,
+                        "cut": a["finish_reason"] == "length", "n_tokens": a["n_tokens"], "response": a["response"]})
+        return res
+
+    def describe(sc):
+        return {"summary": _checks.summarize(sc),
+                "cut_at_max_tokens_pct": round(100 * sum(x["cut"] for x in sc) / len(sc), 1),
+                "mean_tokens": round(sum(x["n_tokens"] for x in sc) / len(sc), 1)}
     try:
         with open(rows_path, "w", encoding="utf-8") as f:
             f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows))
         with JobModel(spec) as m:
-            answers = {r["id"]: r for r in generate(m.dir, rows_path, ans_path, CFG["max_tokens"])}
-            by_id = {it["id"]: it for it in items}
-            lang_check, scores = None, []
-            if any(c["type"] == "language" for it in items for c in it["checks"]):
-                lang_check = _checks.make_language_checker()
-            for r in rows:
-                it, a = by_id[r["id"].rsplit("_s", 1)[0]], answers[r["id"]]
-                ok, why, strict = _checks.check_task(a["response"], it["checks"], lang_check)
-                scores.append({"id": r["id"], "item": it["id"], "lang": it.get("lang"), "category": it.get("category"),
-                               "ok": ok, "strict": strict, "why": why, "cut": a["finish_reason"] == "length",
-                               "response": a["response"]})
+            base = score_on(CUR, "current") if paired else []
+            scores = score_on(m.dir, "edited" if m.info else "current")
             with open(out, "w", encoding="utf-8") as f:
-                for x in scores:
+                for x in base + scores:
                     f.write(json.dumps(x, ensure_ascii=False) + "\n")
-            left = count_run(ph, cmd="score", n=len(rows), items=src, out=out, **m.info)
+            left = count_run(ph, cmd="score", n=len(rows) * (2 if paired else 1), items=src, out=out, paired=paired, **m.info)
     finally:
-        for p in (rows_path, ans_path):
-            if os.path.exists(p):
-                os.remove(p)
-    return {"generations": len(rows), "summary": _checks.summarize(scores),
-            "failures": [{"id": x["id"], "why": x["why"], "excerpt": x["response"][:160]} for x in scores if not x["strict"]][:10],
-            "file": out, "budget_left_in_phase": left, **m.info}
+        if os.path.exists(rows_path):
+            os.remove(rows_path)
+    res = {"generations": len(rows) * (2 if paired else 1), **describe(scores),
+           "failures": [{"id": x["id"], "why": x["why"], "excerpt": x["response"][-160:]} for x in scores if not x["strict"]][:10],
+           "file": out, "budget_left_in_phase": left, **m.info}
+    if paired:
+        d = [int(y["strict"]) - int(x["strict"]) for x, y in zip(base, scores)]
+        mean = sum(d) / len(d)
+        se = (sum((v - mean) ** 2 for v in d) / max(len(d) - 1, 1) / len(d)) ** 0.5
+        res["current"] = describe(base)
+        res["paired"] = {"fixed": d.count(1), "broken": d.count(-1), "diff_pct": round(100 * mean, 2),
+                         "se_pct": round(100 * se, 2)}
+    return res
 
 def job_logprobs(spec):
     ph = take_budget()
@@ -624,6 +683,7 @@ def job_apply(spec):
         new = load_file(ddst)
         if not new:
             fail("Empty edit.")
+        check_edit_allowed(new, CUR)
         changed = write_tensors(new)
     except BaseException:
         for p in (ddst, sdst):
@@ -740,7 +800,12 @@ def main():
     q.add_argument("items", nargs="?"); q.add_argument("out", nargs="?")
     q.add_argument("--practice", action="store_true", help="use the practice set (then give only OUT)")
     q.add_argument("--category"); q.add_argument("--lang"); q.add_argument("--samples", type=int, default=1)
-    q.add_argument("--with-edit", metavar="EDIT.py"); q.set_defaults(f=cmd_score)
+    q.add_argument("--limit", type=int, help="random subset of N items (after the filters)")
+    q.add_argument("--seed", type=int, default=0, help="seed of the random subset")
+    q.add_argument("--max-tokens", type=int)
+    q.add_argument("--with-edit", metavar="EDIT.py")
+    q.add_argument("--paired", action="store_true", help="with --with-edit: same rows on current and on current + edit")
+    q.set_defaults(f=cmd_score)
     q = sub.add_parser("logprobs", description="Teacher-forced log-probabilities of candidate beginnings of the answer. "
                        "ITEMS.jsonl: {\"id\", \"prompt\" | \"messages\", \"system\" (optional), \"continuations\": [\"{\", \"```\", ...]}. "
                        "The prompt gets the chat template and the generation prompt, as with `wsp run`; each continuation is "

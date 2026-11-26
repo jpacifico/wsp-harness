@@ -14,6 +14,8 @@ All the checks of an item must pass. Check types:
   {"type": "max_words", "value": n}
   {"type": "bullets", "count": n}            only bullet lines, exactly n of them
   {"type": "language", "lang": "fr" | "en"}  at least 90% of the words in that language
+  {"type": "math", "answer": "..."}          the last \\boxed{...} of the answer equals the reference answer
+                                             (compared with math-verify, as in the MATH-500 evaluation)
 The strict verdict also requires raw JSON, without a Markdown code fence, where JSON is expected.
 """
 from __future__ import annotations
@@ -24,6 +26,41 @@ import re
 
 class CheckError(ValueError):
     pass
+
+
+# Instruction appended to math problems, as in the Qwen / MIT evaluation protocol
+MATH_INSTRUCTION = "Please reason step by step, and put your final answer within \\boxed{}."
+
+
+def last_boxed(text: str) -> str | None:
+    """Content of the last \\boxed{...} (or \\fbox{...}) of a text, with balanced braces; None if there is none."""
+    i = max(text.rfind("\\boxed"), text.rfind("\\fbox"))
+    if i < 0:
+        return None
+    j = text.find("{", i)
+    if j < 0:
+        return None
+    depth = 0
+    for k in range(j, len(text)):
+        if text[k] == "{":
+            depth += 1
+        elif text[k] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[j + 1:k].strip()
+    return None
+
+
+def math_equal(pred: str, gold: str) -> bool:
+    """math-verify comparison of two answers (LaTeX or plain); exact string match if math-verify cannot parse."""
+    from math_verify import parse, verify
+    try:
+        g, p = parse("\\boxed{" + gold + "}"), parse("\\boxed{" + pred + "}")
+        if g and p:
+            return bool(verify(g, p))
+    except Exception:
+        pass
+    return pred.replace(" ", "") == gold.replace(" ", "")
 
 
 def parse_json(text: str):
@@ -127,6 +164,12 @@ def _check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, st
                 return False, "not only bullet lines"
             if len(lines) != c["count"]:
                 return False, f"{len(lines)} bullets (expected {c['count']})"
+        elif kind == "math":
+            pred = last_boxed(r)
+            if pred is None:
+                return False, "no \\boxed{} answer"
+            if not math_equal(pred, str(c["answer"])):
+                return False, f"wrong answer ({pred[:40]})"
         elif kind == "language":
             if lang_check is None:
                 lang_check = make_language_checker()
@@ -146,7 +189,7 @@ def validate_item(it: dict) -> None:
     checks = it.get("checks")
     if not isinstance(checks, list) or not checks:
         raise CheckError(f"{it['id']}: \"checks\" must be a non-empty list.")
-    known = {"json", "tool_call", "one_of", "regex", "contains", "max_words", "bullets", "language"}
+    known = {"json", "tool_call", "one_of", "regex", "contains", "max_words", "bullets", "language", "math"}
     for c in checks:
         if not isinstance(c, dict) or c.get("type") not in known:
             raise CheckError(f"{it['id']}: unknown check {c}")
