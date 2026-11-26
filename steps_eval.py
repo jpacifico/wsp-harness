@@ -542,7 +542,7 @@ tags:
 
 # {cfg['models']['export_name']}
 
-This model is [{base}](https://huggingface.co/{base}) with a few **targeted weight edits**. No training, gradients or optimizer were used: an LLM agent (GPT-6 Astra, through Codex) read the weights, inspected activations with a limited budget of forward passes, and wrote the edits directly, following [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/).
+This model is [{base}](https://huggingface.co/{base}) with a few **targeted weight edits**. No training, gradients or optimizer were used: an LLM agent ({cfg['astra']['model']}, through Codex) read the weights, inspected activations with a limited budget of forward passes, and wrote the edits directly, following [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/).
 
 - **Target:** {cfg['astra']['criterion']}
 - **Weights changed:** {m['weights_changed']:,} ({round(total, 5)}% of the model)

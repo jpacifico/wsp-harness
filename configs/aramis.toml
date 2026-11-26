@@ -29,7 +29,7 @@ and the inputs of these layers are quantized to 8 bits per token (scale 127 / ma
 """
 
 [astra]
-model = "gpt-6-astra"
+model = "gpt-6.2-astra"
 reasoning = "high"
 sandbox = "workspace-write"
 max_session_min = 180

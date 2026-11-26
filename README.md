@@ -1,6 +1,6 @@
 # Chocolatine × Weight-Space Programming
 
-An LLM agent (GPT-6 Astra, through Codex) audits [Chocolatine-2-4B-Instruct-DPO-v2.1](https://huggingface.co/jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1), then edits its weights directly to fix one behavior, without training or gradients. The method follows the MIT CSAIL blog post [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). [targeted_editing.md](targeted_editing.md) explains how an edit works.
+An LLM agent (GPT-6.2 Astra, through Codex) audits [Chocolatine-2-4B-Instruct-DPO-v2.1](https://huggingface.co/jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1), then edits its weights directly to fix one behavior, without training or gradients. The method follows the MIT CSAIL blog post [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). [targeted_editing.md](targeted_editing.md) explains how an edit works.
 
 The original and edited models are then compared on a held-out language test and with LM Evaluation Harness. If the result is convincing, the edited model can be published on Hugging Face.
 

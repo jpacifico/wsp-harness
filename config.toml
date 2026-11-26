@@ -21,7 +21,7 @@ description = "Chocolatine-2-4B-Instruct-DPO-v2.1: a 4-billion-parameter Qwen3Fo
 notes = ""
 
 [astra]
-model = "gpt-6-astra"
+model = "gpt-6.2-astra"
 reasoning = "high"                             # low / medium / high / xhigh
 sandbox = "workspace-write"                    # "danger-full-access" only if `check` says the sandbox does not start
 max_session_min = 180                          # a session is stopped beyond this
