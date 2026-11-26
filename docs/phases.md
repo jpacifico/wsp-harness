@@ -176,8 +176,8 @@ Only for models whose configuration sets `tasks_test` (Aramis).
 
 Only for configurations that set `math_sets` (the Qwen3.5-0.8B calibration).
 
-- **What happens:** MATH-500 (4 samples per problem) and GSM8K (2 samples, first 500 problems of the test split), downloaded from the Hugging Face Hub, never shown to Astra. Thinking mode, the sampling and token limit of the configuration; the last `\boxed{}` of each answer is graded with math-verify.
-- **Models:** the original, the edited model, and, with `control_no_thinking`, the original with thinking disabled (temperature 0.7, top_p 0.8, 8,192 tokens): it shows how much thinking mode costs this model, and whether an edit goes beyond simply avoiding it.
+- **What happens:** MATH-500 (`math500_samples` samples per problem) and optionally GSM8K (`gsm8k_samples`, first `gsm8k_limit` problems of the test split), downloaded from the Hugging Face Hub, never shown to Astra. Thinking mode, the sampling and token limit of the configuration; the last `\boxed{}` of each answer is graded with math-verify.
+- **Models:** the original, the edited model, and, with `control_no_thinking`, the original with thinking disabled (temperature 0.7, top_p 0.8, 8,192 tokens): it shows how much thinking mode costs this model, and whether an edit goes beyond simply avoiding it. With `reference_models`, published edits of the same model are evaluated under the same protocol (for the calibration: the two Mythos edits). They are downloaded only by this step, after Astra's session, and deleted afterwards.
 - **Result:** accuracy with its standard error over samples and over problems, the share of answers cut at the token limit, the share whose thinking was closed, the mean length, and the answers fixed and broken by the edit.
 
 ## 10. `eval-lm`: LM Evaluation Harness

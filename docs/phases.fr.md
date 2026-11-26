@@ -176,8 +176,8 @@ Uniquement pour les modèles dont la configuration définit `tasks_test` (Aramis
 
 Seulement pour les configurations qui définissent `math_sets` (la calibration sur Qwen3.5-0.8B).
 
-- **Ce qui se passe :** MATH-500 (4 tirages par problème) et GSM8K (2 tirages, 500 premiers problèmes de la partie test), téléchargés depuis le Hugging Face Hub, jamais montrés à Astra. Mode réflexion, échantillonnage et limite de tokens de la configuration ; le dernier `\boxed{}` de chaque réponse est noté avec math-verify.
-- **Modèles :** l'original, le modèle modifié et, avec `control_no_thinking`, l'original sans mode réflexion (température 0,7, top_p 0,8, 8 192 tokens) : il montre ce que le mode réflexion coûte à ce modèle, et si une modification va au-delà de simplement l'éviter.
+- **Ce qui se passe :** MATH-500 (`math500_samples` tirages par problème) et éventuellement GSM8K (`gsm8k_samples` tirages, `gsm8k_limit` premiers problèmes de la partie test), téléchargés depuis le Hugging Face Hub, jamais montrés à Astra. Mode réflexion, échantillonnage et limite de tokens de la configuration ; le dernier `\boxed{}` de chaque réponse est noté avec math-verify.
+- **Modèles :** l'original, le modèle modifié et, avec `control_no_thinking`, l'original sans mode réflexion (température 0,7, top_p 0,8, 8 192 tokens) : il montre ce que le mode réflexion coûte à ce modèle, et si une modification va au-delà de simplement l'éviter. Avec `reference_models`, des modifications publiées du même modèle sont évaluées avec le même protocole (pour la calibration : les deux modifications de Mythos). Elles ne sont téléchargées que par cette étape, après la session d'Astra, et supprimées ensuite.
 - **Résultat :** l'exactitude avec son erreur type sur les tirages et sur les problèmes, la part de réponses coupées à la limite de tokens, la part dont la réflexion s'est refermée, la longueur moyenne, et les réponses réparées et cassées par la modification.
 
 ## 10. `eval-lm` : LM Evaluation Harness

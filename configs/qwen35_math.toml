@@ -1,8 +1,10 @@
-# Calibration run: the Qwen3.5-0.8B / MATH experiment of "Sparks of Weight-Space Programming" (MIT CSAIL, Nov. 2026),
-# with the same model revision, evaluation protocol and budget, to compare our harness and GPT-6.2 Astra with the
-# published results:
-#   MATH-500 (thinking mode, 4 samples, 32,768 tokens): original 7.9%; GPT-6 Astra 12.3% (10 passes), 14.1% (25),
-#   48.1% (50); Claude Mythos 5.1 32.5% (10 passes, Zenodo 10.5281/zenodo.24036187).
+# Calibration run, after the Qwen3.5-0.8B / MATH experiment of "Sparks of Weight-Space Programming" (MIT CSAIL,
+# Nov. 2026): same model revision, thinking mode, sampling, grading, out-of-scope tensors and 10-pass budget, but a
+# reduced cost to fit an ordinary Colab session: answers of at most 16,384 tokens (32,768 in the papers), MATH-500 with
+# 2 samples (4 in the papers), no GSM8K. Published results (32,768 tokens, 4 samples), for reference only:
+#   original 7.9% (MIT) / 7.3% (Zenodo); GPT-6 Astra 12.3% (10 passes), 14.1% (25), 48.1% (50);
+#   Claude Mythos 5.1 32.5% (10 passes), 58.7% (18 passes, Zenodo 10.5281/zenodo.24036187).
+# The two Mythos models are evaluated here under our protocol (reference_models), as a direct point of comparison.
 # Use it with:  python pipeline.py --config configs/qwen35_math.toml <step>
 
 [paths]
@@ -16,7 +18,7 @@ revision = "2fc06364715b967f1860aea9cf38778875588b17"   # the revision of the MI
 base = "Qwen/Qwen3.5-0.8B-Base"                 # pre-trained model before post-training: reference of `wsp diff`
 export_name = "Qwen3.5-0.8B-wsp-math"
 backend = "vllm"
-description = "Qwen3.5-0.8B (Qwen/Qwen3.5-0.8B), a 0.9-billion-parameter instruct model by Qwen, used here in thinking mode on competition math problems. In thinking mode it often gets stuck in repetitive reasoning until the 32,768-token limit; the answers that do finish are mostly correct."
+description = "Qwen3.5-0.8B (Qwen/Qwen3.5-0.8B), a 0.9-billion-parameter instruct model by Qwen, used here in thinking mode on competition math problems. In thinking mode it often gets stuck in repetitive reasoning until the token limit; the answers that do finish are mostly correct."
 notes = """
 Architecture (text part; the checkpoint also contains a vision encoder, model.visual.*, and a multi-token-prediction head, mtp.*, which the evaluation does not use):
 - 24 decoder layers, hidden size 1024, MLP intermediate size 3584 (SiLU, gate_proj/up_proj/down_proj), vocabulary 248,320, input embedding tied to the output layer.
@@ -32,7 +34,7 @@ Rules of this experiment (enforced by the harness): model.language_model.embed_t
 model = "gpt-6.2-astra"
 reasoning = "max"                              # as in the MIT runs
 sandbox = "workspace-write"
-max_session_min = 600
+max_session_min = 240
 audit = false                                   # fixed protocol: no audit session, the target is given
 edit_prompt = "prompts/edit_math.md"
 criterion = "Accuracy on competition mathematics (MATH-style and GSM8K-style problems) in thinking mode, under the evaluation protocol below"
@@ -43,7 +45,7 @@ audit_criteria = []
 budget_audit = 0
 budget_edit = 10                                # MIT: 10, 25 or 50 passes
 max_prompts_per_run = 512                       # MIT: a generation pass is at most 512 answers
-max_tokens = 32768
+max_tokens = 16384                              # 32,768 in the papers
 job_timeout_s = 14400
 practice = "harness/practice/math_practice.json"           # built by `setup` from the train splits of MATH and GSM8K
 practice_builder = "tools/build_math_practice.py"
@@ -52,14 +54,14 @@ vllm_args = { language_model_only = true, max_num_seqs = 512 }
 forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
                      '^model\.visual\.', '^mtp\.']
 forbid_tensor_scaling = true
-limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 32768, score_samples = 8 }
+limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8 }
 
 [harness.trace]
 max_texts_summary = 1024
 max_texts_tokens = 32
 max_texts_attn = 4
 max_layers_detailed = 4
-max_length = 32768
+max_length = 16384
 max_length_detailed = 16384
 
 [harness.sampling]                              # thinking-mode protocol of the MIT / Qwen evaluation
@@ -72,16 +74,28 @@ presence_penalty = 1.5
 [eval]
 language_test = ""
 tasks_test = ""
-math_sets = ["math500", "gsm8k"]
-math500_samples = 4                             # 2,000 answers, as in the MIT study
-gsm8k_samples = 2
-gsm8k_limit = 500                               # first 500 problems of the test split (1,319 in total), to save time
+math_sets = ["math500"]                         # add "gsm8k" (with gsm8k_samples, gsm8k_limit) for a longer evaluation
+math500_samples = 2                             # 1,000 answers (4 samples, 2,000 answers, in the papers)
 control_no_thinking = true                      # the original with thinking disabled (Qwen's non-thinking sampler)
 no_thinking_sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, min_p = 0.0, presence_penalty = 1.5 }
 no_thinking_max_tokens = 8192
 mc_tasks = []
 gen_tasks = []
 limit = 300
+
+# Published edits of the same model, evaluated under our protocol. They are downloaded only by eval-math, after
+# Astra's session, and deleted afterwards. "tensors": take only these tensors from the repo, on the original weights.
+[[eval.reference_models]]
+name = "mythos_10_passes"                       # edit 1 of the Zenodo report: rank-3 projection in 3 o_proj (10 passes)
+repo = "keyvan-ai/Mythos-WSP-Qwen3.5-0.8B"
+revision = "4925d718b4cfcbb4cfc3c4c10450608602eb4a32"
+tensors = ["model.language_model.layers.15.self_attn.o_proj.weight", "model.language_model.layers.19.self_attn.o_proj.weight",
+           "model.language_model.layers.23.self_attn.o_proj.weight"]
+
+[[eval.reference_models]]
+name = "mythos_18_passes"                       # the published model: edit 1 + implanted circuit in layer 23 (18 passes)
+repo = "keyvan-ai/Mythos-WSP-Qwen3.5-0.8B"
+revision = "4925d718b4cfcbb4cfc3c4c10450608602eb4a32"
 
 [publish]
 repo = "jpacifico/Qwen3.5-0.8B-wsp-math"

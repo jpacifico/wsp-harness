@@ -159,6 +159,10 @@ def edit(ctx):
     if st["edits"] or st["runs_used"].get("edit", 0) or (p.work / "reports" / "edit_report.json").exists():
         raise StepError("A previous edit session is still in place (edits, used budget or edit_report.json). "
                         "Run the `archive` step to start again from the original weights.")
+    refs = p.root / "reference_models"             # published edits left by an interrupted eval-math: never in reach
+    if refs.exists():
+        shutil.rmtree(refs)
+        log.info("Removed %s (reference models of an earlier evaluation)", refs)
     context = ""
     arch = latest_archive(p)
     if cfg["astra"].get("previous_context") and arch:

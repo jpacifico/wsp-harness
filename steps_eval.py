@@ -282,6 +282,58 @@ def math_stats(sc: list[dict]) -> dict:
             "mean_tokens": round(sum(x["n_tokens"] for x in sc) / n)}
 
 
+def _weight_map(d: Path) -> dict:
+    idx = d / "model.safetensors.index.json"
+    if idx.exists():
+        return json.loads(idx.read_text())["weight_map"]
+    from safetensors import safe_open
+    with safe_open(str(d / "model.safetensors"), "pt") as h:
+        return {k: "model.safetensors" for k in h.keys()}
+
+
+def prepare_reference(ctx, ref: dict) -> tuple[Path, str]:
+    """A published edit of the target model, downloaded for the evaluation only. With "tensors": the original weights
+    with only those tensors taken from the repo. Returns (model folder, fingerprint)."""
+    from huggingface_hub import snapshot_download
+    from safetensors import safe_open
+    from safetensors.torch import load_file, save_file
+    p = ctx.paths
+    top = p.root / "reference_models"
+    full = top / "_repo" / ref["repo"].replace("/", "__")
+    log.info("%s: downloading %s%s…", ref["name"], ref["repo"], f" at {ref['revision']}" if ref.get("revision") else "")
+    snapshot_download(ref["repo"], revision=ref.get("revision"), local_dir=str(full),
+                      allow_patterns=["*.json", "*.safetensors", "*.txt", "*.model", "*.jinja"])
+    # Which tensors differ from the original (for the log: what this published edit changed)
+    wo, wr = _weight_map(p.original), _weight_map(full)
+    differ = []
+    for k, shard in wr.items():
+        if k in wo:
+            with safe_open(str(full / shard), "pt") as a, safe_open(str(p.original / wo[k]), "pt") as b:
+                if not a.get_tensor(k).equal(b.get_tensor(k)):
+                    differ.append(k)
+    log.info("%s: %d tensor(s) differ from the original: %s", ref["name"], len(differ), differ)
+    fp = f"ref:{ref['repo']}@{ref.get('revision', 'main')}"
+    if not ref.get("tensors"):
+        return full, fp
+    missing = [k for k in ref["tensors"] if k not in differ]
+    if missing:
+        log.warning("%s: these tensors are identical to the original or missing: %s", ref["name"], missing)
+    d = top / ref["name"]
+    if d.exists():
+        shutil.rmtree(d)
+    shutil.copytree(p.original, d, ignore=shutil.ignore_patterns(".cache"))
+    by_shard = {}
+    for k in ref["tensors"]:
+        by_shard.setdefault(wo[k], []).append(k)
+    for shard, keys in by_shard.items():
+        tensors = load_file(str(d / shard))
+        for k in keys:
+            with safe_open(str(full / wr[k]), "pt") as h:
+                tensors[k] = h.get_tensor(k)
+        save_file(tensors, str(d / shard), metadata={"format": "pt"})
+    return d, fp + ":" + ",".join(sorted(ref["tensors"]))
+
+
 def eval_math(ctx):
     """Held-out math benchmarks (never shown to Astra), thinking mode, last \\boxed{} graded with math-verify."""
     from steps_agent import stop_worker
@@ -297,6 +349,9 @@ def eval_math(ctx):
     if e.get("control_no_thinking"):        # the original with thinking disabled: what thinking mode costs this model
         runs.append(("original_no_thinking", p.original, "original", e["no_thinking_sampling"], e["no_thinking_max_tokens"],
                      {"enable_thinking": False}))
+    for ref in e.get("reference_models") or []:     # published edits of the same model, under the same protocol
+        d, fp = prepare_reference(ctx, ref)
+        runs.append((ref["name"], d, fp, None, None, None))
     for set_name in e["math_sets"]:
         d = p.evals / "math" / set_name
         d.mkdir(parents=True, exist_ok=True)
@@ -326,6 +381,8 @@ def eval_math(ctx):
                                               "broken": sum(1 for x in sc if not x["ok"] and orig[x["id"]])}
             log.info("%s / %s: %s", set_name, name, summary["models"][name][set_name])
         (p.evals / "math" / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    if (p.root / "reference_models").exists():      # not left on disk, where a later Astra session could read them
+        shutil.rmtree(p.root / "reference_models")
     log.info("\n%s", text_table(*math_table(summary)))
     backup(ctx.cfg, p, "eval-math")
     s = summary["models"]
