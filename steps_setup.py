@@ -135,10 +135,11 @@ def check(ctx):
         raise StepError("No NVIDIA GPU visible (nvidia-smi failed).")
     gpu = r.stdout.strip()
     log.info("GPU: %s", gpu)
-    r = subprocess.run([sys.executable, "-c", "import torch; print(torch.cuda.is_available(), torch.cuda.is_bf16_supported())"],
+    r = subprocess.run([sys.executable, "-c", "import torch; print(torch.cuda.is_available(), torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8)"],
                        capture_output=True, text=True)
     if r.returncode != 0 or r.stdout.split() != ["True", "True"]:
-        raise StepError("torch does not see a GPU with BF16 support (a T4 does not support BF16: use an A100 or an L4).\n"
+        raise StepError("torch does not see a GPU with native BF16 (compute capability 8.0 or more). A T4 only emulates BF16: "
+                        "choose an A100 or an L4 in Colab (Runtime > Change runtime type).\n"
                         + r.stdout + r.stderr[-800:])
     log.info("torch: CUDA and BF16 OK")
     backend = cfg["models"]["backend"]
