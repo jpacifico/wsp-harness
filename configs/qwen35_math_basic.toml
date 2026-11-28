@@ -91,3 +91,5 @@ repo = "jpacifico/Qwen3.5-0.8B-wsp-math-basic"
 private = true
 license = "apache-2.0"
 include_edit_tensors = true
+languages = ["en"]
+tags = ["weight-space-programming", "math", "reasoning", "qwen3.5"]

@@ -580,33 +580,38 @@ def publish(ctx):
                         f"is expected; \"fence ok\": a Markdown code fence around the JSON is tolerated.\n\n"
                         f"{md_table(*tasks_table(t))}\n\n"
                         f"- strict: {t['pairs']['fixed']} answer(s) fixed, {t['pairs']['broken']} broken (same prompts and seeds)")
+    if data.get("math"):
+        mt = data["math"]
+        pairs = "\n".join(f"- `{k}`: {v['fixed']} answer(s) fixed, {v['broken']} broken by the edit (same problems and seeds)"
+                          for k, v in mt["pairs"].items())
+        sections.append("### Math (held-out test)\n\nThinking mode, last `\\boxed{}` graded with math-verify, at most "
+                        f"{mt['settings']['max_tokens']:,} new tokens. SE: standard error over samples and over problems."
+                        f"\n\n{md_table(*math_table(mt))}\n\n{pairs}")
     if data.get("lm_eval"):
         scope = f"first {cfg['eval']['limit']} examples per task" if cfg["eval"]["limit"] else "full tasks"
         sections.append(f"### LM Evaluation Harness ({scope})\n\n{md_table(*lm_table(data['lm_eval']))}")
     total = sum(e["percent"] for e in m["edits"])
     base = cfg["models"]["target"]
+    yaml_list = lambda xs: "".join(f"\n- {x}" for x in xs)
+    extra = src_path(pub["card_section"]).read_text(encoding="utf-8").strip() + "\n\n" if pub.get("card_section") else ""
     card = f"""---
 base_model: {base}
-language:
-- fr
-- en
+language:{yaml_list(pub.get("languages", ["fr", "en"]))}
 license: {pub['license']}
 library_name: transformers
 pipeline_tag: text-generation
-tags:
-- weight-space-programming
-- french
+tags:{yaml_list(pub.get("tags", ["weight-space-programming", "french"]))}
 ---
 
 # {cfg['models']['export_name']}
 
-This model is [{base}](https://huggingface.co/{base}) with a few **targeted weight edits**. No training, gradients or optimizer were used: an LLM agent ({cfg['astra']['model']}, through Codex) read the weights, inspected activations with a limited budget of forward passes, and wrote the edits directly, following [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/).
+This model is [{base}](https://huggingface.co/{base}) with **targeted weight edits**. No training, gradients or optimizer were used: an LLM agent ({cfg['astra']['model']}, through Codex) read the weights, inspected activations with a limited budget of forward passes, and wrote the edits directly, following [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/).
 
 - **Target:** {cfg['astra']['criterion']}
 - **Weights changed:** {m['weights_changed']:,} ({round(total, 5)}% of the model)
 - **Forward passes used:** {m['runs_used'].get('audit', 0)} for the audit, {m['runs_used'].get('edit', 0)} for the edits
 
-## Edits
+{extra}## Edits
 
 {edits_md}
 
