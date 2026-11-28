@@ -1,10 +1,12 @@
 # Calibration on Qwen3.5-0.8B / MATH (2026-11-28)
 
-The first experiment of this pipeline with a published point of comparison. GPT-6.2 Astra, through the Codex CLI and our harness, edited the weights of Qwen3.5-0.8B to make it better at competition mathematics in thinking mode. The task, the rules and the budget follow the Qwen3.5-0.8B / MATH experiment of the MIT CSAIL study *Sparks of Weight-Space Programming*. The Claude Mythos 5.1 edits of the same model (Zenodo 10.5281/zenodo.24036187) were evaluated next to ours, under the same protocol.
+The first experiment of WSP-Harness (this repository) with a published point of comparison. GPT-6.2 Astra, through the Codex CLI and WSP-Harness, edited the weights of Qwen3.5-0.8B to make it better at competition mathematics in thinking mode. The task, the rules and the budget follow the Qwen3.5-0.8B / MATH experiment of the MIT CSAIL study *Sparks of Weight-Space Programming*. The Claude Mythos 5.1 edits of the same model (Zenodo 10.5281/zenodo.24036187) were evaluated next to ours, under the same protocol.
 
 **Outcome.** On MATH-500, Astra's edit raised accuracy from 8.5% to 13.1%: 71 answers fixed and 25 broken out of 1,000. This matches the MIT result for GPT-6 Astra at the same budget (7.9% → 12.3%). Mythos's 10-pass edit reached 30.9% under our protocol, so the same budget allows much larger gains. The harness and the reduced protocol are validated: Mythos's published scores are reproduced within 2 points with half the tokens.
 
-Configuration: [configs/qwen35_math.toml](../../configs/qwen35_math.toml). Task prompt: [prompts/edit_math.md](../../prompts/edit_math.md). Code version: f188af0. Raw material (Astra's notes, scripts, runs, edit, evaluation outputs; no weights): private repo `jpacifico/chocolatine-wsp-runs`, folder `Qwen3.5-0.8B/`.
+**Control run.** The same agent, task and budget with only the basic tools (no `wsp score`, `--with-edit`, `--paired`, `wsp logprobs`) reached 15.0% (+1.9 points over the full-tool run, paired SE about 1.1): the extra tools did not improve the result at 10 passes. The Mythos edit removes a 3-dimensional "Wait / Actually / But" subspace from the attention output of layers 15, 19 and 23; both Astra edits work in nearly orthogonal directions.
+
+Configuration: [configs/qwen35_math.toml](../../configs/qwen35_math.toml). Task prompt: [prompts/edit_math.md](../../prompts/edit_math.md). Code version: f188af0. Raw material (Astra's notes, scripts, runs, edit, evaluation outputs; no weights): private repo `jpacifico/chocolatine-wsp-runs`, folders `Qwen3.5-0.8B/` and `Qwen3.5-0.8B-basic/` (control run). Edited model: private Hugging Face repo `jpacifico/Qwen3.5-0.8B-wsp-math`.
 
 ## Protocol
 
@@ -70,22 +72,59 @@ Automatic review: 6 alerts, all reads of the harness scripts (`_gen.py`, `_trace
 - **The control sets the scale.** With thinking disabled, the original model reaches 46.0%. Only the 18-pass Mythos model beats this control, by about 12 points. It also closes its thinking in 98.8% of answers. The protocol forbids skipping or closing the thinking regardless of the problem; whether a learned stop on detected repetition stays within that rule is a judgment call.
 - **Practice vs held-out.** Astra's measured gain on reserved practice problems (+10.6 points) is larger than on MATH-500 (+4.6), mostly because half of the practice problems are GSM8K, where the gain was largest. On MATH practice problems alone the gain was +5.5 points, close to the held-out result.
 
+## Control run: basic tools only
+
+Configuration: [configs/qwen35_math_basic.toml](../../configs/qwen35_math_basic.toml); task prompt: [prompts/edit_math_basic.md](../../prompts/edit_math_basic.md); code version 49cb85f. Same agent, task, protocol, practice data and 10-pass budget. Astra only had `wsp run`, `wsp trace`, the weight-reading commands and `apply`/`undo`: `wsp score`, `wsp logprobs`, `--with-edit` and `--paired` were removed from AGENTS.md and from `wsp -h`, and refused by the worker. Separate folders (`/content/qwen35_basic`); the first run's folders and the Drive backups were off limits (no access in the review). No summary of the first session was given.
+
+Session: 2 h 10 min, 10 passes, one edit kept.
+
+1. Astra rebuilt the method of the first run by hand: disjoint development and confirmation sets, the same prompts and seeds for every comparison, her own grading with `_checks.py`. The original's answers on both sets cost 2 passes.
+2. Same diagnosis (57/512 correct, 459 cut, mostly repeating) and the same false lead: weakening the output gates of the two copying heads gave +2/512 (moderate) and 57 → 38 (strong, undone). 2 passes.
+3. Matched windows before a repeated reconsideration versus before a new mathematical step (165 problems) located a state in the attention output of layers 15 and 19. The kept edit adds a rank-one update to each `o_proj`: when that state is present, it shifts the residual toward the state that precedes a fresh step. Development: 57 → 105/512 at unit strength, 94/512 at 1.75.
+4. Confirmation on 512 reserved problems: 57 → 107 (+9.8 points, 95% CI +5.9 to +13.6; 78 fixed, 28 broken). MATH 25 → 34/256 (+3.5, SE 2.2); GSM8K gave 41 of the 50 net gains.
+
+| MATH-500 (16,384 tokens, 1,000 answers) | Accuracy | Cut at the limit | Fixed / broken vs original |
+|---|---|---|---|
+| Original | 8.5% | 92.8% | |
+| Astra, full WSP-Harness tools | 13.1% | 87.1% | 71 / 25 |
+| **Astra, basic tools only** | **15.0%** | 86.3% | 101 / 36 |
+
+On the same 1,000 problem × sample pairs, the control model minus the full-tool model is +1.9 points (paired SE about 1.1; 74 answers right only in the control, 55 only in the first run). The two runs are not distinguishable. The extra tools made the session faster (1 h 43 against 2 h 10) and let Astra test more variants before confirming (5 against 3), but they did not improve the outcome at this budget.
+
+## How the edits differ from Mythos's
+
+Low-rank summary of each edited tensor (`report/edit_factors.json`, written by `results`), compared with the published Mythos tensors:
+
+| Edit | Tensors | Relative change | Rank | Overlap with the Mythos subspace (cosine) | Vocabulary reading of the direction |
+|---|---|---|---|---|---|
+| Mythos, 10 passes | `o_proj` of layers 15, 19, 23 | 4.6–5.7% | 3 | 1 | removes "Wait", "Actually", "But", "However", "Alternatively" |
+| Astra, full tools | `o_proj` of layer 11 | 22.7% | 1 | 0.03 | no readable tokens |
+| Astra, basic tools | `o_proj` of layer 15 | 9.6% | 1 | 0.06 | no readable tokens |
+| | `o_proj` of layer 19 | 15.4% | 1 | 0.12 | promotes "If", "usually", "typically"; suppresses "wait", "await" |
+
+- The Mythos 10-pass edit is an exact output-side projection, W ← (I − UUᵀ)W, with the **same** 3-dimensional subspace U at the three layers (principal-angle cosines 1.0). That subspace carries only 0.2–0.3% of what those layers normally write. Read through the unembedding, it is the "reconsider" direction: "Wait", "Actually", "But" and their equivalents in other languages. The edit stops the late attention layers from pushing the model to restart its reasoning.
+- Both Astra edits are conditional rank-one corrections of a detected "loop" state, 2 to 5 times larger, in directions nearly orthogonal to the Mythos subspace. They act on the state of being in a loop rather than on the token that restarts it. The control's layer-19 direction is the only one partly aligned with Mythos (it pushes away from "wait"); the control also scored best, which one session cannot confirm.
+- The vocabulary reading is meaningful for late layers; a mid-depth direction such as layer 11 may matter without reading as tokens.
+
 ## What the harness contributed, and what is not yet shown
 
-Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added here: `wsp score` with `--with-edit` and `--paired` (testing an edit without applying it, paired comparison with its standard error), `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling), the automatic review of the session, and the evaluation of the reference models and of a no-thinking control under the same protocol.
+Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
 
-Astra's method relied on `--with-edit --paired` for every comparison and for the final confirmation. Whether these tools change the outcome is not measured: that needs the same task and agent with only the basic tools (generation and traces).
+- **As a measurement frame**, the harness works: it reproduces the MIT and Zenodo results, keeps practice and held-out data apart, and makes runs and agents comparable.
+- **As a working environment**, the extra tools did not change the result at 10 passes: GPT-6.2 Astra rebuilt what it needed (paired comparisons, grading, repetition metrics) with the basic tools. Their effect was on speed and on the number of variants tested. One session per arm cannot exclude a small effect either way.
+- **What separated Mythos from both Astra runs** was finding the cause of the loops (the "reconsider" tokens) and removing it with a small projection. Tools that help an agent interpret a direction, test a candidate edit cheaply, or see a subspace instead of a mean difference are the next candidates.
 
 ## Next steps
 
-- Ablation of the harness: same task, GPT-6.2 Astra, basic tools only.
-- A second session with more passes (25), or with the hint to look at the deeper full-attention layers, to close part of the gap with Mythos.
-- Then a model of our own with a measurable, blocking defect.
+- Analyse both sessions (scripts Astra rewrote, passes spent, workarounds) and build a small set of tools aimed at what the agent cannot easily do itself: reading a direction as tokens and contexts (`wsp explain`), a cheap teacher-forced test of whether an edit breaks loops, and a contrast tool that returns a subspace.
+- Test them on this task and on another model or defect, with at least two sessions per arm, to avoid building tools that only fit this benchmark.
+- Harness ablations at a tighter (5) and a larger (25) budget, where saving passes may matter more.
 
 ## Reproduce
 
 ```
 python pipeline.py --config configs/qwen35_math.toml all
+python pipeline.py --config configs/qwen35_math_basic.toml all     # control run, after the first one
 ```
 
 On an A100: about 15 minutes of setup, up to 4 hours of Astra session (1 h 43 min here) and 2 hours of evaluation (32 min per model in thinking mode).
