@@ -298,6 +298,33 @@ def _weight_map(d: Path) -> dict:
         return {k: "model.safetensors" for k in h.keys()}
 
 
+def edit_factors(original: Path, edited: Path, names: list[str], k: int = 4) -> dict:
+    """Low-rank summary of the change of each edited tensor (edited - original): norms, singular values, and the top-k
+    singular vectors, small enough for the reports repo. Used to compare edits (e.g. with the published ones)."""
+    import torch
+    from safetensors import safe_open
+    wo, we = _weight_map(original), _weight_map(edited)
+    out = {}
+    for name in names:
+        with safe_open(str(original / wo[name]), "pt") as h:
+            a = h.get_tensor(name).float()
+        with safe_open(str(edited / we[name]), "pt") as h:
+            b = h.get_tensor(name).float()
+        d = b - a
+        if d.dim() != 2:
+            out[name] = {"shape": list(d.shape), "delta_norm": float(d.norm())}
+            continue
+        u, sv, vh = torch.linalg.svd(d, full_matrices=False)
+        energy = (sv ** 2).cumsum(0) / (sv ** 2).sum().clamp_min(1e-30)
+        out[name] = {"shape": list(d.shape), "weight_norm": round(float(a.norm()), 6), "delta_norm": round(float(d.norm()), 6),
+                     "relative_change": round(float(d.norm() / a.norm()), 6),
+                     "singular_values": [round(float(x), 6) for x in sv[:16]],
+                     "rank_99pct": int((energy < 0.99).sum()) + 1,
+                     "u": [[round(float(x), 6) for x in col] for col in u[:, :k].T],
+                     "v": [[round(float(x), 6) for x in row] for row in vh[:k]]}
+    return out
+
+
 def prepare_reference(ctx, ref: dict) -> tuple[Path, str]:
     """A published edit of the target model, downloaded for the evaluation only. With "tensors": the original weights
     with only those tensors taken from the repo. Returns (model folder, fingerprint)."""
@@ -509,6 +536,12 @@ def results(ctx):
     data = {"date": time.strftime("%Y-%m-%d %H:%M"), "manifest": {k: m[k] for k in ("fingerprint", "runs_used", "edits", "weights_changed")},
             "language": lang, "tasks": tasks, "math": math, "lm_eval": lm, "prediction": pred, "edit_report": edit_report, "review_alerts": n_alerts}
     p.report.mkdir(exist_ok=True)
+    names = sorted({k for e in m["edits"] for k in e["keys"]})
+    if names:
+        try:
+            (p.report / "edit_factors.json").write_text(json.dumps(edit_factors(p.original, p.export, names)), encoding="utf-8")
+        except Exception as e:                      # a summary for the analysis: never blocks the results
+            log.warning("edit_factors.json not written: %s", e)
     (p.report / "results.json").write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
 
     parts = [f"# Results ({data['date']})", "", "## Edits", ""]
