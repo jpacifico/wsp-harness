@@ -43,8 +43,9 @@ def load_config(path: str | Path | None = None) -> dict:
     a.setdefault("audit", True)                      # false: no audit session (e.g. a fixed protocol to replicate)
     a.setdefault("edit_prompt", "prompts/edit.md")
     for k, v in [("practice", ""), ("practice_builder", ""), ("chat_template_kwargs", {}), ("vllm_args", {}),
-                 ("forbidden_tensors", []), ("forbid_tensor_scaling", False), ("limits", {})]:
+                 ("forbidden_tensors", []), ("forbid_tensor_scaling", False)]:
         h.setdefault(k, v)
+    h["limits"] = {**HARNESS_LIMITS, **h.get("limits", {})}
     for k, v in [("tasks_test", ""), ("language_test", ""), ("mc_tasks", []), ("gen_tasks", []), ("math_sets", [])]:
         e.setdefault(k, v)
     # Read by the model scripts (generation, traces) started by the pipeline
@@ -96,6 +97,10 @@ class Paths:
 def src_path(rel: str) -> Path:
     p = Path(rel)
     return p if p.is_absolute() else SRC / p
+
+
+# Default limits of `wsp logprobs` and `wsp score`, overridden by [harness] limits in the configuration
+HARNESS_LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4}
 
 
 def render(template: str, **values) -> str:

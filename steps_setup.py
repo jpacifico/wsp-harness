@@ -199,6 +199,16 @@ def download(ctx):
 
 
 # ---------- setup ----------
+def limit_values(ctx) -> dict:
+    """The limits of the harness tools, as written in AGENTS.md (the same values as the worker's config.json)."""
+    t, l = ctx.cfg["harness"]["trace"], ctx.cfg["harness"]["limits"]
+    return dict(SCORE_SAMPLES=l["score_samples"], LOGPROBS_ITEMS=l["logprobs_items"],
+                LOGPROBS_CONTINUATIONS=l["logprobs_continuations"], LOGPROBS_MAX_LENGTH=l["logprobs_max_length"],
+                TRACE_SUMMARY_TEXTS=t["max_texts_summary"], TRACE_TOKENS_TEXTS=t["max_texts_tokens"],
+                TRACE_ATTN_TEXTS=t["max_texts_attn"], TRACE_LAYERS=t["max_layers_detailed"],
+                TRACE_LENGTH=t["max_length"], TRACE_LENGTH_DETAILED=t["max_length_detailed"])
+
+
 def harness_config(ctx) -> dict:
     h = ctx.cfg["harness"]
     return {"work": str(ctx.paths.work),
@@ -245,7 +255,8 @@ def setup(ctx):
     notes = f"\n## About this model\n{m['notes'].strip()}\n" if m["notes"].strip() else ""
     (p.work / "AGENTS.md").write_text(render("harness/AGENTS.md", WORK=p.work, HARNESS=p.harness, EVAL=p.evals, SRC=SRC,
                                              MODEL_DESCRIPTION=m["description"].strip(), TARGET=m["target"],
-                                             BASE=m["base"], BASE_DIR=p.base, MODEL_NOTES=notes), encoding="utf-8")
+                                             BASE=m["base"], BASE_DIR=p.base, MODEL_NOTES=notes, **limit_values(ctx)),
+                                      encoding="utf-8")
     if not p.harness_state.exists():
         with open(p.harness_state, "w") as f:
             json.dump(fresh_harness_state(), f, indent=2)

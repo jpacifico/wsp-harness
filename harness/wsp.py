@@ -50,6 +50,7 @@ LOGPROBS = os.path.join(HARNESS, "_logprobs.py")
 PRACTICE = os.path.join(HARNESS, "practice.json")
 TRY_DIR = os.path.join(HARNESS, "tmp", "try_model")
 TRIES = os.path.join(HARNESS, "tries")
+# Defaults; the pipeline writes the effective limits in config.json
 LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
           **CFG.get("limits", {})}
 ADMIN = {"worker", "rebuild", "set-phase"}
