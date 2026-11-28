@@ -106,19 +106,38 @@ Low-rank summary of each edited tensor (`report/edit_factors.json`, written by `
 - Both Astra edits are conditional rank-one corrections of a detected "loop" state, 2 to 5 times larger, in directions nearly orthogonal to the Mythos subspace. They act on the state of being in a loop rather than on the token that restarts it. The control's layer-19 direction is the only one partly aligned with Mythos (it pushes away from "wait"); the control also scored best, which one session cannot confirm.
 - The vocabulary reading is meaningful for late layers; a mid-depth direction such as layer 11 may matter without reading as tokens.
 
+## Offline checks of two candidate tools
+
+Before spending a Colab session on new tools, two of them were checked on the Mac (Apple M4, MPS), by teacher-forcing saved practice outputs of the original model (Astra's diagnosis run of the first session) through four sets of weights: the original, the two Astra edits (rebuilt from `edit_factors.json`) and the Mythos 10-pass edit. Scripts: [tools/analysis/](../../tools/analysis/). Windows: 41 inside a loop (256 tokens after the loop onset, the next 64 tokens repeat earlier text) and 60 normal (productive reasoning at similar positions), contexts of at most 4,096 tokens.
+
+**A cheap causal test (probability of continuing a loop).** Mean log-probability per token of the actual next 64 tokens, difference with the original (paired, ± SE):
+
+| Weights | Loop windows | Normal windows | Real MATH-500 |
+|---|---|---|---|
+| Original | −0.013 | −0.455 | 8.5% |
+| Astra, full tools | −1.115 (Δ −1.102 ± 0.126) | −0.464 (Δ −0.009 ± 0.002) | 13.1% |
+| Astra, basic tools | −0.044 (Δ −0.031 ± 0.004) | −0.454 (Δ +0.001 ± 0.001) | 15.0% |
+| Mythos, 10 passes | −0.034 (Δ −0.021 ± 0.004) | −0.457 (Δ −0.002 ± 0.002) | 30.9% |
+
+The test ranks the edits in the reverse order of their real effect. The Mythos edit barely changes the continuation of a loop already under way: it acts by keeping the model from entering loops (no "Wait" restarts), not by breaking them. The first Astra edit makes the copied continuation much less likely, yet loops still happen and the score stays low. A test of this kind would have steered an agent toward the wrong edits.
+
+**Reading a direction as tokens (`wsp explain`).** The blind procedure an agent would follow (mean attention output on loop windows minus normal windows, per layer, and the top 3 directions of the differences at layers 15, 19 and 23, read through the unembedding) gives no readable tokens at any layer, and overlaps of 0.03 to 0.18 with the Mythos subspace. The "Wait / Actually / But" reading only appears once the right subspace is known.
+
+Neither tool, in these forms, would have led to the Mythos edit. They were not built.
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
 
 - **As a measurement frame**, the harness works: it reproduces the MIT and Zenodo results, keeps practice and held-out data apart, and makes runs and agents comparable.
 - **As a working environment**, the extra tools did not change the result at 10 passes: GPT-6.2 Astra rebuilt what it needed (paired comparisons, grading, repetition metrics) with the basic tools. Their effect was on speed and on the number of variants tested. One session per arm cannot exclude a small effect either way.
-- **What separated Mythos from both Astra runs** was finding the cause of the loops (the "reconsider" tokens) and removing it with a small projection. Tools that help an agent interpret a direction, test a candidate edit cheaply, or see a subspace instead of a mean difference are the next candidates.
+- **What separated Mythos from both Astra runs** was finding the cause of the loops (the "reconsider" tokens) and removing it with a small projection. Offline checks (above) show that a loop-continuation test and a token reading of the natural loop/normal contrast would not have led there either.
 
 ## Next steps
 
-- Analyse both sessions (scripts Astra rewrote, passes spent, workarounds) and build a small set of tools aimed at what the agent cannot easily do itself: reading a direction as tokens and contexts (`wsp explain`), a cheap teacher-forced test of whether an edit breaks loops, and a contrast tool that returns a subspace.
-- Test them on this task and on another model or defect, with at least two sessions per arm, to avoid building tools that only fit this benchmark.
-- Harness ablations at a tighter (5) and a larger (25) budget, where saving passes may matter more.
+- The tools checked offline are not worth a session. The gap between Astra and Mythos persists across two harness variants and matches the MIT result, so it is more likely a property of the agent than of the environment.
+- The next informative experiment is another agent (for example a Claude model through Claude Code) on the same harness, task and budget: it tests where the gap comes from and uses WSP-Harness in its strongest role, comparing agents under equal conditions.
+- Harness ablations at a tighter (5) or larger (25) budget remain possible, with at least two sessions per arm.
 
 ## Reproduce
 
