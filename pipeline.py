@@ -258,7 +258,7 @@ def cmd_collect(ctx, dest_root: Path) -> None:
     Never the weights or tensors. Files over 1 MB are gzipped; files still over 50 MB are listed, not copied."""
     import gzip, shutil
     p = ctx.paths
-    model = ctx.cfg["models"]["target"].split("/")[-1]
+    model = ctx.cfg["paths"].get("runs_folder") or ctx.cfg["models"]["target"].split("/")[-1]
     dest = dest_root / model
     if dest.exists():
         shutil.rmtree(dest)
