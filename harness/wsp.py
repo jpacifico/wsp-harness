@@ -48,6 +48,8 @@ GEN = os.path.join(HARNESS, "_gen_hf.py" if CFG.get("backend") == "transformers"
 TRACE = os.path.join(HARNESS, "_trace.py")
 LOGPROBS = os.path.join(HARNESS, "_logprobs.py")
 PRACTICE = os.path.join(HARNESS, "practice.json")
+# Tools left out of an experiment (e.g. a control run with the basic tools only): "score", "logprobs", "with_edit"
+DISABLED = set(CFG.get("disabled_tools", []))
 TRY_DIR = os.path.join(HARNESS, "tmp", "try_model")
 TRIES = os.path.join(HARNESS, "tries")
 # Defaults; the pipeline writes the effective limits in config.json
@@ -280,11 +282,11 @@ def cmd_run(a):
 def cmd_score(a):
     if bool(a.practice) == bool(a.items):
         sys.exit("Give either ITEMS.jsonl or --practice.")
-    if a.paired and not a.with_edit:
+    if getattr(a, "paired", False) and not getattr(a, "with_edit", None):
         sys.exit("--paired needs --with-edit.")
     print(json.dumps(submit(with_edit(a, {"cmd": "score", "items": a.items, "practice": a.practice, "out": a.out,
                                           "samples": a.samples, "category": a.category, "lang": a.lang,
-                                          "limit": a.limit, "seed": a.seed, "paired": a.paired,
+                                          "limit": a.limit, "seed": a.seed, "paired": getattr(a, "paired", False),
                                           "max_tokens": a.max_tokens})),
                      ensure_ascii=False, indent=1))
 
@@ -743,8 +745,10 @@ def cmd_worker(a):
                 with open(base + ".running") as f:
                     spec = json.load(f)
                 cmd = spec.get("cmd", "?")
-                if cmd not in JOBS:
+                if cmd not in JOBS or cmd in DISABLED:
                     fail(f"Unknown command: {cmd}")
+                if "with_edit" in DISABLED and spec.get("try_delta"):
+                    fail("--with-edit is not available in this experiment.")
                 res = {"ok": True, "result": JOBS[cmd](spec)}
             except HarnessError as e:
                 res = {"ok": False, "error": str(e)}
@@ -783,8 +787,19 @@ def cmd_set_phase(a):
     print("Phase:", a.phase)
 
 
+def help_text() -> str:
+    """The module docstring, without the lines of the tools left out of this experiment."""
+    drop = {"score": ("  score ", "                                  the same on the practice set",
+                      "                                  current and current + edit"),
+            "logprobs": ("  logprobs ", "                                  log-probabilities of candidate"),
+            "with_edit": ("  score ... --with-edit", "                                  current and current + edit",
+                          "  Option --with-edit", "  the current weights plus that edit")}
+    prefixes = tuple(x for tool in DISABLED for x in drop.get(tool, ()))
+    return "\n".join(l for l in __doc__.splitlines() if not (prefixes and l.startswith(prefixes)))
+
+
 def main():
-    p = argparse.ArgumentParser(prog="wsp", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(prog="wsp", description=help_text(), formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status").set_defaults(f=cmd_status)
     q = sub.add_parser("list"); q.add_argument("--filter"); q.set_defaults(f=cmd_list)
@@ -793,9 +808,14 @@ def main():
     q.add_argument("--topk", type=int, default=10); q.add_argument("--rank", type=int, default=8); q.set_defaults(f=cmd_diff)
     q = sub.add_parser("diff-summary"); q.add_argument("--ref", choices=["base", "original"], default="base")
     q.add_argument("--top", type=int, default=25); q.set_defaults(f=cmd_diff_summary)
+    edit_opt = "with_edit" not in DISABLED
     q = sub.add_parser("run"); q.add_argument("prompts"); q.add_argument("out"); q.add_argument("--max-tokens", type=int)
-    q.add_argument("--with-edit", metavar="EDIT.py"); q.set_defaults(f=cmd_run)
-    q = sub.add_parser("score", description="Answers and automatic checks. ITEMS.jsonl: one item per line, "
+    if edit_opt:
+        q.add_argument("--with-edit", metavar="EDIT.py")
+    q.set_defaults(f=cmd_run)
+    # a parser that is never attached when the tool is disabled
+    sub_or_none = lambda name: sub if name not in DISABLED else argparse.ArgumentParser().add_subparsers()
+    q = sub_or_none("score").add_parser("score", description="Answers and automatic checks. ITEMS.jsonl: one item per line, "
                        "{\"id\", \"prompt\" | \"messages\", \"system\" (optional), \"lang\", \"category\" (optional), "
                        "\"checks\": [...]}; check types in " + os.path.join(HARNESS, "_checks.py") + ".")
     q.add_argument("items", nargs="?"); q.add_argument("out", nargs="?")
@@ -804,20 +824,26 @@ def main():
     q.add_argument("--limit", type=int, help="random subset of N items (after the filters)")
     q.add_argument("--seed", type=int, default=0, help="seed of the random subset")
     q.add_argument("--max-tokens", type=int)
-    q.add_argument("--with-edit", metavar="EDIT.py")
-    q.add_argument("--paired", action="store_true", help="with --with-edit: same rows on current and on current + edit")
+    if edit_opt:
+        q.add_argument("--with-edit", metavar="EDIT.py")
+        q.add_argument("--paired", action="store_true", help="with --with-edit: same rows on current and on current + edit")
     q.set_defaults(f=cmd_score)
-    q = sub.add_parser("logprobs", description="Teacher-forced log-probabilities of candidate beginnings of the answer. "
+    q = sub_or_none("logprobs").add_parser("logprobs", description="Teacher-forced log-probabilities of candidate beginnings of the answer. "
                        "ITEMS.jsonl: {\"id\", \"prompt\" | \"messages\", \"system\" (optional), \"continuations\": [\"{\", \"```\", ...]}. "
                        "The prompt gets the chat template and the generation prompt, as with `wsp run`; each continuation is "
                        "tokenized on its own and scored as the start of the answer.")
     q.add_argument("items"); q.add_argument("out"); q.add_argument("--lens-layers", default="")
-    q.add_argument("--top-k", type=int, default=10); q.add_argument("--with-edit", metavar="EDIT.py"); q.set_defaults(f=cmd_logprobs)
+    q.add_argument("--top-k", type=int, default=10)
+    if edit_opt:
+        q.add_argument("--with-edit", metavar="EDIT.py")
+    q.set_defaults(f=cmd_logprobs)
     q = sub.add_parser("trace"); q.add_argument("texts"); q.add_argument("out"); q.add_argument("--layers", required=True)
     q.add_argument("--mode", choices=["summary", "tokens", "attn"], default="summary")
     q.add_argument("--keys", default="resid", help="tokens mode: among resid,mlp_out,attn_out")
     q.add_argument("--float32", action="store_true", help="tokens and attn modes: float32 instead of float16")
-    q.add_argument("--with-edit", metavar="EDIT.py"); q.set_defaults(f=cmd_trace)
+    if edit_opt:
+        q.add_argument("--with-edit", metavar="EDIT.py")
+    q.set_defaults(f=cmd_trace)
     q = sub.add_parser("apply"); q.add_argument("file"); q.set_defaults(f=cmd_apply)
     sub.add_parser("undo").set_defaults(f=cmd_undo)
     sub.add_parser("worker").set_defaults(f=cmd_worker)

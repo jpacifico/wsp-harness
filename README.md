@@ -51,6 +51,8 @@ Aramis is a bilingual French/English "agentic" model, meant to perform small tas
 
 **Result of the first run (2026-11-28)**, MATH-500 at 16,384 tokens: original 8.5%, GPT-6.2 Astra 13.1% (10 passes, one rank-one edit in layer 11), Mythos 30.9% (10 passes) and 58.3% (18 passes), original without thinking 46.0%. Details, Astra's method and reading: [docs/results/2026-11-28-qwen35-math-calibration.md](docs/results/2026-11-28-qwen35-math-calibration.md).
 
+**Control run: basic tools only.** [configs/qwen35_math_basic.toml](configs/qwen35_math_basic.toml) repeats the calibration with the same agent, task and budget, but Astra only gets `wsp run`, `wsp trace`, the weight-reading commands, `apply`/`undo` and the practice data ([prompts/edit_math_basic.md](prompts/edit_math_basic.md)): no `wsp score`, `wsp logprobs`, `--with-edit` or `--paired` (`[harness] disabled_tools`; the commands disappear from `wsp -h` and from AGENTS.md, and the worker refuses them). It runs in its own folders (`/content/qwen35_basic`); the first experiment's folders and the Drive backups are off limits for Astra (`[astra] forbidden_paths`, in AGENTS.md and flagged by `review`). `eval-math` reuses the generations of the original from the first experiment (`[eval] reuse_generations_from`) and does not evaluate the Mythos models again.
+
 ## Steps
 
 [docs/phases.md](docs/phases.md) explains in detail what happens in each step and how to read its result ([version française](docs/phases.fr.md)).

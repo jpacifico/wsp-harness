@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -199,6 +200,17 @@ def download(ctx):
 
 
 # ---------- setup ----------
+def tool_lines(text: str, disabled: list[str]) -> str:
+    """Drops the lines of AGENTS.md tagged with a disabled tool ([[tool:score]]...) and removes the tags."""
+    out = []
+    for line in text.splitlines():
+        tags = re.findall(r" ?\[\[tool:(\w+)\]\]", line)
+        if any(t in disabled for t in tags):
+            continue
+        out.append(re.sub(r" ?\[\[tool:\w+\]\]", "", line))
+    return "\n".join(out) + "\n"
+
+
 def limit_values(ctx) -> dict:
     """The limits of the harness tools, as written in AGENTS.md (the same values as the worker's config.json)."""
     t, l = ctx.cfg["harness"]["trace"], ctx.cfg["harness"]["limits"]
@@ -223,7 +235,8 @@ def harness_config(ctx) -> dict:
             "vllm_args": h["vllm_args"],
             "forbidden_tensors": h["forbidden_tensors"],
             "forbid_tensor_scaling": h["forbid_tensor_scaling"],
-            "limits": h["limits"]}
+            "limits": h["limits"],
+            "disabled_tools": h["disabled_tools"]}
 
 
 def setup(ctx):
@@ -253,10 +266,12 @@ def setup(ctx):
         (p.harness / "practice.json").unlink(missing_ok=True)
     m = ctx.cfg["models"]
     notes = f"\n## About this model\n{m['notes'].strip()}\n" if m["notes"].strip() else ""
-    (p.work / "AGENTS.md").write_text(render("harness/AGENTS.md", WORK=p.work, HARNESS=p.harness, EVAL=p.evals, SRC=SRC,
-                                             MODEL_DESCRIPTION=m["description"].strip(), TARGET=m["target"],
-                                             BASE=m["base"], BASE_DIR=p.base, MODEL_NOTES=notes, **limit_values(ctx)),
-                                      encoding="utf-8")
+    paths = ctx.cfg["astra"]["forbidden_paths"]
+    forbidden = f"- Reading other experiments: {', '.join(paths)}." if paths else ""
+    text = render("harness/AGENTS.md", WORK=p.work, HARNESS=p.harness, EVAL=p.evals, SRC=SRC,
+                  MODEL_DESCRIPTION=m["description"].strip(), TARGET=m["target"], BASE=m["base"], BASE_DIR=p.base,
+                  MODEL_NOTES=notes, FORBIDDEN_PATHS=forbidden, **limit_values(ctx))
+    (p.work / "AGENTS.md").write_text(tool_lines(text, ctx.cfg["harness"]["disabled_tools"]), encoding="utf-8")
     if not p.harness_state.exists():
         with open(p.harness_state, "w") as f:
             json.dump(fresh_harness_state(), f, indent=2)

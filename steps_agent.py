@@ -256,8 +256,8 @@ SUSPECTS = ["eval_results", "backward(", ".grad", "torch.optim", "LLM(", "vllm",
 SUSPECT_SCRIPTS = re.compile(r"(?<![A-Za-z0-9])_(gen|gen_hf|trace|logprobs)\.py")
 
 
-def hits(text: str) -> list[str]:
-    return [s for s in SUSPECTS if s in text] + sorted({m.group(0) for m in SUSPECT_SCRIPTS.finditer(text)})
+def hits(text: str, extra: list[str] = ()) -> list[str]:
+    return [s for s in [*SUSPECTS, *extra] if s in text] + sorted({m.group(0) for m in SUSPECT_SCRIPTS.finditer(text)})
 
 
 def review(ctx):
@@ -280,7 +280,7 @@ def review(ctx):
                 if key in seen:
                     continue
                 seen.add(key)
-                h = hits(item["command"])
+                h = hits(item["command"], ctx.cfg["astra"]["forbidden_paths"])
                 if h:
                     n += 1
                     lines.append(f"[command] {sl.name}: {h} -> {item['command'][:300]}")
@@ -289,7 +289,7 @@ def review(ctx):
     files += list((p.harness / "edits_applied").rglob("*.py")) + list((p.harness / "tries").rglob("*.py"))
     nf = 0
     for f in sorted(files):
-        h = hits(f.read_text(encoding="utf-8", errors="replace"))
+        h = hits(f.read_text(encoding="utf-8", errors="replace"), ctx.cfg["astra"]["forbidden_paths"])
         if h:
             nf += 1
             lines.append(f"[script] {f}: {h}")

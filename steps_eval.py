@@ -113,6 +113,13 @@ def generate(ctx, model_dir: Path, name: str, fingerprint: str, prompts: Path, s
     max_tokens = max_tokens or ctx.cfg["harness"]["max_tokens"]
     want = {"prompts": file_sha(prompts), "model": fingerprint, "sampling": sampling, "max_tokens": max_tokens,
             "chat_template_kwargs": ctx.cfg["harness"]["chat_template_kwargs"]}
+    other = ctx.cfg["eval"].get("reuse_generations_from")     # another experiment on the same model and server
+    if other and not (meta.exists() and json.loads(meta.read_text()) == want):
+        o = Path(other) / "eval_results" / d.relative_to(ctx.paths.evals)
+        if (o / out.name).exists() and (o / meta.name).exists() and json.loads((o / meta.name).read_text()) == want:
+            shutil.copy(o / out.name, out)
+            shutil.copy(o / meta.name, meta)
+            log.info("%s: generations copied from %s.", name, o)
     if out.exists() and meta.exists() and json.loads(meta.read_text()) == want:
         log.info("%s: generations already done, reused.", name)
     else:

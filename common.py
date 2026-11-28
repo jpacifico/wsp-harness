@@ -42,8 +42,9 @@ def load_config(path: str | Path | None = None) -> dict:
     a, h, e = cfg["astra"], cfg["harness"], cfg["eval"]
     a.setdefault("audit", True)                      # false: no audit session (e.g. a fixed protocol to replicate)
     a.setdefault("edit_prompt", "prompts/edit.md")
+    a.setdefault("forbidden_paths", [])               # other experiments on the same server, off limits for Astra
     for k, v in [("practice", ""), ("practice_builder", ""), ("chat_template_kwargs", {}), ("vllm_args", {}),
-                 ("forbidden_tensors", []), ("forbid_tensor_scaling", False)]:
+                 ("forbidden_tensors", []), ("forbid_tensor_scaling", False), ("disabled_tools", [])]:
         h.setdefault(k, v)
     h["limits"] = {**HARNESS_LIMITS, **h.get("limits", {})}
     for k, v in [("tasks_test", ""), ("language_test", ""), ("mc_tasks", []), ("gen_tasks", []), ("math_sets", [])]:
