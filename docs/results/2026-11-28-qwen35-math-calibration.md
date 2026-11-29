@@ -311,6 +311,21 @@ Session: 1 h 13 min, 18/18 runs, no new edit kept. The submitted model is the 10
 
 One session, so one observation; but it suggests that a well-described tool also teaches the agent a way of working that it then applies without the tool.
 
+## Offline check of a third candidate tool: "what if the model had stopped here?" (2026-11-29)
+
+Motivation: in the 18-pass continuation, the agent studied *how* the model reasons but never asked what would happen if the model ended its thinking at a given point, the step the Mythos experimenter gave his agent. A tool could answer such counterfactual questions on saved texts. Before building it, the question was checked on the Mac ([tools/analysis/fork_checks.py](../../tools/analysis/fork_checks.py); MPS, bf16, protocol sampling).
+
+Data: 30 answers of the original model from Astra's diagnosis run that ended in a loop (all wrong, all cut at the limit). Each is cut at a line start either 1,024 tokens before the loop onset or 256 tokens after it; the thinking is closed there ("\n</think>\n\n") and the model writes its final answer (at most 1,024 new tokens), graded with the harness checker. The saved answers themselves are the control: when the model went on thinking, every one of them failed.
+
+| Fork point | Correct after closing the thinking |
+|---|---|
+| Before the loop starts | 11/30 (37%) |
+| Inside the loop | 12/30 (40%) |
+
+Twelve of the 30 problems are solved from at least one of the two points. Most other forks ended without a boxed answer because the 1,024-token limit of this check was reached while the model was still writing its solution, so these rates are lower bounds.
+
+**Reading.** In about four cases out of ten, the model already has the answer when it starts looping; it fails only because it does not stop. A tool that answers "what happens if the model does something else here (closes its thinking, takes another token)?" on saved texts would put this in front of an agent without suggesting a repair. Not yet checked: the same question on the edited 42% model, which loops less.
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
