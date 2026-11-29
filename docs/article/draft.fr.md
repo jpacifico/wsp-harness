@@ -228,7 +228,7 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 - **Le gain se retrouve sur un autre jeu de données.** GSM8K est un ensemble de problèmes de niveau collège, que l'agent n'a jamais vus dans leur version de test. Sur ce jeu, le modèle modifié réflexion activée (69,3 %) fait mieux que le modèle original réflexion désactivée (56,0 %). Sur GSM8K, activer la réflexion devient avantageux, alors qu'elle pénalisait le modèle original.
 - **Il y a peut-être un petit coût réflexion désactivée.** Aucun des deux écarts n'est significatif seul, mais ils vont dans le même sens. La modification de la session 2 montre la même tendance sur MATH-500 (44,0 % contre 46,0 %). Nous le présentons comme un coût probable de quelques points, dans un mode que la modification ne visait pas.
 
-[À FAIRE : benchmarks généraux (sous-ensembles d'ARC-Challenge, HellaSwag, WinoGrande et MMLU) pour la modification de la session 1.]
+**Les benchmarks généraux sont inchangés.** Sur ARC-Challenge, HellaSwag, WinoGrande et MMLU (LM Evaluation Harness, 300 questions par tâche), le modèle modifié reste à moins d'une erreur type de l'original : 37,7 % contre 36,0 %, 51,3 % contre 51,0 %, 58,0 % contre 58,7 %, et 49,5 % pour les deux. La modification n'abîme ni les connaissances générales ni le raisonnement du modèle.
 
 **Contrôles.**
 - **Chaque étape de la modification.** La première étape seule donne 36,2 %, la modification complète 42,0 % (section 6.2).

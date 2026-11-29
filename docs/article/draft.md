@@ -229,7 +229,7 @@ Comparisons on the same answers (standard error in brackets):
 - **The gain carries over to another dataset.** GSM8K is a set of grade-school word problems that the agent never saw in its test form. On it, the edited model with thinking enabled (69.3%) does better than the original model with thinking disabled (56.0%). On GSM8K, enabling thinking becomes worthwhile, whereas it hurt the original model.
 - **There may be a small cost with thinking disabled.** Neither difference is significant on its own, but both go the same way. Session 2's change shows the same pattern on MATH-500 (44.0% against 46.0%). We report it as a probable cost of a few points in a mode the change did not target.
 
-[TODO: general benchmarks (ARC-Challenge, HellaSwag, WinoGrande, MMLU subsets) for session 1's change.]
+**General benchmarks are unchanged.** On ARC-Challenge, HellaSwag, WinoGrande and MMLU (LM Evaluation Harness, 300 questions per task), the edited model scores within one standard error of the original: 37.7% against 36.0%, 51.3% against 51.0%, 58.0% against 58.7%, and 49.5% for both. The change does not damage the model's general knowledge or reasoning.
 
 **Controls.**
 - **Each step of the change.** The first step alone gives 36.2%, and the full change 42.0% (section 6.2).

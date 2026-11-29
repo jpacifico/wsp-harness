@@ -542,6 +542,8 @@ def eval_lm(ctx):
         d.mkdir(parents=True, exist_ok=True)
         fpf.write_text(fp)
         for tasks, extra, sub in [(e["mc_tasks"], [], "mc"), (e["gen_tasks"], ["--apply_chat_template"], "gen")]:
+            if not tasks:                           # e.g. multiple-choice tasks only
+                continue
             out = d / sub
             if glob.glob(f"{out}/**/results_*.json", recursive=True):
                 log.info("%s/%s: already evaluated, skipped (delete %s to redo).", name, sub, out)

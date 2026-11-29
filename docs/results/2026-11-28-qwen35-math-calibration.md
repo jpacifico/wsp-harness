@@ -274,6 +274,17 @@ All edits, Mythos's included, cost 0.4 to 2 points with thinking disabled, withi
 
 Session 1 with thinking enabled beats the original with thinking disabled by +13.3 points (SE 3.2).
 
+**General benchmarks** (LM Evaluation Harness through vLLM, 300 questions per task, MMLU on 300 per subject; session 1's model against the original):
+
+| Task | Original | Session 1 | Difference |
+|---|---|---|---|
+| ARC-Challenge (acc_norm) | 36.0% (±2.8) | 37.7% (±2.8) | +1.7 |
+| HellaSwag (acc_norm) | 51.0% (±2.9) | 51.3% (±2.9) | +0.3 |
+| WinoGrande (acc) | 58.7% (±2.8) | 58.0% (±2.9) | −0.7 |
+| MMLU (acc) | 49.5% (±0.5) | 49.5% (±0.5) | 0.0 |
+
+No change beyond the noise: the edit leaves general knowledge and reasoning intact.
+
 ### Continuation to 18 passes (2026-11-29)
 
 Configuration: [configs/qwen35_math_branches_18.toml](../../configs/qwen35_math_branches_18.toml). The session-1 state is continued with 8 more runs (continue_session, prompt [prompts/continue_session.md](../../prompts/continue_session.md)): the agent is asked only to improve the model further, with no goal set by the experimenter (unlike the 18-pass Mythos session, which was tasked with building a repetition detector that ends the thinking). Started 18:33 (server time).
