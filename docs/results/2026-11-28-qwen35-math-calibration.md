@@ -274,6 +274,20 @@ All edits, Mythos's included, cost 0.4 to 2 points with thinking disabled, withi
 
 Session 1 with thinking enabled beats the original with thinking disabled by +13.3 points (SE 3.2).
 
+### Continuation to 18 passes (2026-11-29, in progress)
+
+Configuration: [configs/qwen35_math_branches_18.toml](../../configs/qwen35_math_branches_18.toml). The session-1 state is continued with 8 more runs (continue_session, prompt [prompts/continue_session.md](../../prompts/continue_session.md)): the agent is asked only to improve the model further, with no goal set by the experimenter (unlike the 18-pass Mythos session, which was tasked with building a repetition detector that ends the thinking). Started 18:33 (server time).
+
+What the agent did, from its notes and the session log:
+1. It re-read its notes, checked that its session-1 edit was active, and reserved fresh problems for selection and validation, excluding earlier IDs and duplicate prompts.
+2. Pass 11 (`wsp score`, 4 samples): many remaining failures no longer repeat verbatim but keep re-reading the problem, with deeper and deeper nested bullet lists (13.5 spaces of indentation late in failed attempts, 6.3 in successful ones).
+3. Passes 12 and 13 (`wsp trace`): on texts it built itself, with the same mathematical content and only the earlier indentation changed, the margin for another deep line moved by about 20 logits; the attention of layer 19 carried about 4.9 logits of it, and almost nothing in ordinary calculations. It computed this per-block attribution with its own scripts from the traced activations, the method `wsp branches` had used in session 1, without calling the tool again.
+4. Pass 14: a rank-one correction at layer 19 removed sustained deep nesting from every selection answer (82/256 → 0/256) but lowered accuracy (151 → 141/256, −3.9 ± 2.5 points). Discarded.
+5. Pass 15: a layer-13 change that moves from restating the problem to calculation earlier lowered accuracy too (151 → 142/256, −3.5 ± 2.5). Discarded.
+6. Pass 16: a refinement of the session-1 loop correction (layer-15 MLP) that should tell a loop from a useful repeated calculation.
+
+**Reading so far.** The agent can control a precise behaviour (deep nesting disappeared entirely), but removing a symptom that accompanies failure did not improve accuracy; it applied its accuracy criterion and discarded both changes. [TODO: passes 16 to 18 and the MATH-500 evaluation.]
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
