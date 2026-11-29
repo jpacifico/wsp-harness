@@ -107,6 +107,13 @@ name = "attribution_edit"
 build = "tools/analysis/wait_edit.py"
 args = ["15,19,23", "ĠWait"]
 
+# Control for attribution_edit: a random direction projected out of the same three layers (same rank, about the same
+# relative change of the tensors, about 3%).
+[[eval.reference_models]]
+name = "random_projection"
+build = "tools/analysis/wait_edit.py"
+args = ["15,19,23", "random:0"]
+
 [publish]
 repo = "jpacifico/Qwen3.5-0.8B-wsp-math"
 private = true

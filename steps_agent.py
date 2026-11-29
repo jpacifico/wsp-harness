@@ -156,9 +156,20 @@ def edit(ctx):
     if cfg["astra"]["audit"] and not (p.work / "reports" / "audit.json").exists():
         raise StepError("No audit (reports/audit.json): run the `audit` step first.")
     st = harness_state(p)
-    if st["edits"] or st["runs_used"].get("edit", 0) or (p.work / "reports" / "edit_report.json").exists():
+    cont = cfg["astra"].get("continue_session", False)     # continue the same session with a larger budget
+    if not cont and (st["edits"] or st["runs_used"].get("edit", 0) or (p.work / "reports" / "edit_report.json").exists()):
         raise StepError("A previous edit session is still in place (edits, used budget or edit_report.json). "
                         "Run the `archive` step to start again from the original weights.")
+    continuation = ""
+    if cont:
+        used, budget = st["runs_used"].get("edit", 0), cfg["harness"]["budget_edit"]
+        if used >= budget:
+            raise StepError(f"continue_session: no budget left ({used}/{budget}): raise budget_edit and run `setup`.")
+        report = p.work / "reports" / "edit_report.json"
+        if report.exists():                         # a new report is required at the end of the continuation
+            shutil.move(str(report), str(p.work / "reports" / f"edit_report_after_{used}_runs.json"))
+        continuation = render(cfg["astra"]["continue_context"], USED=used, BUDGET=budget, LEFT=budget - used)
+        log.info("Continuation of the edit session: %d runs used, %d left.", used, budget - used)
     refs = p.root / "reference_models"             # published edits left by an interrupted eval-math: never in reach
     if refs.exists():
         shutil.rmtree(refs)
@@ -170,6 +181,9 @@ def edit(ctx):
         log.info("Previous session found (%s): its summary is added to the prompt.", arch.name)
     prompt = render(cfg["astra"]["edit_prompt"], CRITERION=cfg["astra"]["criterion"], CONTEXT=context, HARNESS=p.harness,
                     BUDGET=cfg["harness"]["budget_edit"], MAX_TOKENS=cfg["harness"]["max_tokens"])
+    if continuation:
+        first, rest = prompt.split("\n", 1)
+        prompt = first + "\n\n" + continuation.strip() + "\n" + rest
     (p.harness / "reports").mkdir(exist_ok=True)
     (p.harness / "reports" / "edit_prompt.txt").write_text(prompt, encoding="utf-8")
     run_agent(ctx, prompt, "edit", "edit")

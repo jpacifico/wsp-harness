@@ -35,7 +35,11 @@ def build(out, layers=(15, 19, 23), tokens=("ĠWait",)):
     tok = AutoTokenizer.from_pretrained(str(ORIG))
     emb = load(ORIG, "model.language_model.embed_tokens.weight")
     scale = 1 + load(ORIG, "model.language_model.norm.weight")
-    V = torch.stack([(emb[tok.convert_tokens_to_ids(t)] - emb.mean(0)) * scale for t in tokens], 1)
+    if len(tokens) == 1 and tokens[0].startswith("random:"):  # control: a random direction, same layers and rank
+        g = torch.Generator().manual_seed(int(tokens[0].split(":")[1]))
+        V = torch.randn(emb.shape[1], 1, generator=g)
+    else:
+        V = torch.stack([(emb[tok.convert_tokens_to_ids(t)] - emb.mean(0)) * scale for t in tokens], 1)
     Q, _ = torch.linalg.qr(V)                                  # orthonormal basis, hidden x k
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
     tensors, summary = {}, {"tokens": list(tokens), "layers": list(layers), "per_layer": {}}

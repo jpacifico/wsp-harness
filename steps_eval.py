@@ -550,8 +550,10 @@ def eval_lm(ctx):
             if ctx.cfg["models"]["backend"] == "transformers":
                 engine = ["--model", "hf", "--model_args", f"pretrained={model_dir},dtype=bfloat16"]
             else:
+                extra_args = "".join(f",{k}={v}" for k, v in (ctx.cfg["harness"].get("vllm_args") or {}).items()
+                                     if k not in ("max_num_seqs",))
                 engine = ["--model", "vllm", "--model_args",
-                          f"pretrained={model_dir},dtype=bfloat16,gpu_memory_utilization=0.85,max_model_len=8192"]
+                          f"pretrained={model_dir},dtype=bfloat16,gpu_memory_utilization=0.85,max_model_len=8192{extra_args}"]
             cmd = lm_eval + engine + ["--batch_size", "auto", "--tasks", ",".join(tasks), *extra, "--output_path", out]
             if e["limit"]:
                 cmd += ["--limit", e["limit"]]
