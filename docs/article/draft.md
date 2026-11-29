@@ -245,7 +245,9 @@ The Mythos report goes from 10 to 18 passes by giving the agent 8 more passes. W
 
 The two 18-pass results therefore do not measure the same thing. Mythos's measures what an agent achieves when a human points it to the right repair. Ours measures what the agent finds on its own.
 
-[TODO: what Astra did in passes 11 to 18 (nested reasoning located and controlled, two changes discarded on accuracy, refinement of the loop correction), and the MATH-500 result, compared with Mythos at 18 passes (58.3%) and with the original model with thinking disabled (46.0%).]
+**What Astra did with 8 more passes.** It found a new pattern in the remaining failures: the reasoning sinks into more and more deeply nested bullet lists, re-examining sub-cases of sub-cases. By rewriting the same reasoning with only the indentation changed, it showed that the nesting itself drives the model to nest further, and located where the network does it. Its correction removed the deep nesting entirely, but the accuracy fell slightly. It then tried three other changes (starting the calculation earlier, refining its loop correction, giving back part of the model's ability to re-check itself). None improved the accuracy on problems it had not used, so it kept none of them.
+
+**Result:** the model submitted after 18 passes is the 10-pass model, unchanged: **42.0%** on MATH-500, against 58.3% for Mythos at 18 passes with its experimenter-set goal. Left on its own, the agent did not find the next step in 8 more passes. It also refused every change that did not improve the result, which is what the harness is designed to enforce.
 
 ## 9. Limits
 

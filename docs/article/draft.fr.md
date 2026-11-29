@@ -244,7 +244,9 @@ Le rapport Mythos passe de 10 à 18 passes en donnant 8 passes de plus à l'agen
 
 Les deux résultats à 18 passes ne mesurent donc pas la même chose. Celui de Mythos mesure ce qu'un agent obtient quand un humain lui indique la bonne réparation. Le nôtre mesure ce que l'agent trouve seul.
 
-[À FAIRE : ce qu'a fait Astra pendant les passes 11 à 18 (raisonnement imbriqué localisé et contrôlé, deux modifications écartées faute de gain, affinage de la correction des boucles), et le résultat sur MATH-500, comparé à Mythos à 18 passes (58,3 %) et au modèle original réflexion désactivée (46,0 %).]
+**Ce qu'a fait Astra avec 8 passes de plus.** Elle a trouvé un nouveau motif dans les échecs restants : le raisonnement s'enfonce dans des listes à puces de plus en plus imbriquées, en réexaminant des sous-cas de sous-cas. En réécrivant le même raisonnement avec seulement l'indentation changée, elle a montré que l'imbrication elle-même pousse le modèle à imbriquer davantage, et a localisé l'endroit du réseau qui le fait. Sa correction a fait disparaître entièrement l'imbrication profonde, mais la réussite a légèrement baissé. Elle a ensuite essayé trois autres modifications (commencer le calcul plus tôt, affiner sa correction des boucles, rendre au modèle une partie de sa capacité à se revérifier). Aucune n'améliorait la réussite sur des problèmes qu'elle n'avait pas utilisés, elle n'en a donc gardé aucune.
+
+**Résultat :** le modèle soumis après 18 passes est le modèle à 10 passes, inchangé : **42,0 %** sur MATH-500, contre 58,3 % pour Mythos à 18 passes avec l'objectif fixé par son expérimentateur. Laissé seul, l'agent n'a pas trouvé l'étape suivante en 8 passes de plus. Il a aussi refusé toute modification qui n'améliorait pas le résultat, ce que le harnais est conçu pour imposer.
 
 ## 9. Limites
 

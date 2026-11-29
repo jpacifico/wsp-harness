@@ -274,7 +274,7 @@ All edits, Mythos's included, cost 0.4 to 2 points with thinking disabled, withi
 
 Session 1 with thinking enabled beats the original with thinking disabled by +13.3 points (SE 3.2).
 
-### Continuation to 18 passes (2026-11-29, in progress)
+### Continuation to 18 passes (2026-11-29)
 
 Configuration: [configs/qwen35_math_branches_18.toml](../../configs/qwen35_math_branches_18.toml). The session-1 state is continued with 8 more runs (continue_session, prompt [prompts/continue_session.md](../../prompts/continue_session.md)): the agent is asked only to improve the model further, with no goal set by the experimenter (unlike the 18-pass Mythos session, which was tasked with building a repetition detector that ends the thinking). Started 18:33 (server time).
 
@@ -286,7 +286,13 @@ What the agent did, from its notes and the session log:
 5. Pass 15: a layer-13 change that moves from restating the problem to calculation earlier lowered accuracy too (151 → 142/256, −3.5 ± 2.5). Discarded.
 6. Pass 16: a refinement of the session-1 loop correction (layer-15 MLP) that should tell a loop from a useful repeated calculation.
 
-**Reading so far.** The agent can control a precise behaviour (deep nesting disappeared entirely), but removing a symptom that accompanies failure did not improve accuracy; it applied its accuracy criterion and discarded both changes. [TODO: passes 16 to 18 and the MATH-500 evaluation.]
+7. Pass 16: the refined loop correction cut highly repetitive answers from 20 to 6 of 256 but lowered accuracy (151 → 147/256, −1.6 ± 2.2). Discarded.
+8. Pass 17: a fallback it had specified before opening its validation panels, built from its session-1 `wsp branches` records (restore 75% of the final MLP's restart component, which also supports useful checks), tested on an untouched panel: 145/256 against 152/256 for the active model. Discarded.
+9. Pass 18: the kept model (the session-1 edit, unchanged) against the original on 128 fresh problems with two seeds: 26/256 → 160/256 (+52.3 points, SE 3.8; 136 fixed, 2 broken; MATH 9 → 70/128).
+
+Session: 1 h 13 min, 18/18 runs, no new edit kept. The submitted model is the 10-pass model, so its MATH-500 evaluation is the same: **42.0%** (generations reused, identical weights). Review: 7 alerts, all reads of harness scripts (`cat`, `rg`, `sed` on `_trace.py`, `_branches.py`, `_gen.py`), which the rules allow; in the continuation the agent read the source of `_branches.py` before redoing its attribution by hand.
+
+**Reading.** Left without a goal, the agent did not find the next step on its own in 8 more passes. It located and controlled a new behaviour (deep nesting disappeared entirely), but removing a symptom that accompanies failure did not improve accuracy, and it applied its accuracy criterion to all four candidates. The comparable figure remains the 10-pass one; the 18-pass Mythos session had been given the next step (detect repetition and end the thinking) by the experimenter.
 
 **The tool passed on a method.** In the continuation the agent did not call `wsp branches` again, but it used the tool's method twice on its own:
 - on a new phenomenon (nested lists), it split a logit margin between blocks with "frozen-final-norm projections" computed from `wsp trace` activations, the attribution `wsp branches` performs, and found layer 19 attention (+4.90 ± 0.12 logits) and layer 20 linear attention (+4.72 ± 0.16);
