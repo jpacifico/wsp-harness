@@ -247,6 +247,12 @@ def backup(cfg: dict, paths: Paths, tag: str) -> None:
                        shell=True, capture_output=True)
     if not members:
         return
+    git_dir = paths.work / ".git"       # a history that already holds such files (committed by an earlier backup)
+    if git_dir.exists():
+        size = sum(f.stat().st_size for f in git_dir.rglob("*") if f.is_file())
+        if size > 5 * BACKUP_MAX_FILE:
+            big.append(str(git_dir.relative_to(paths.root)))
+            log.info("Backup: the workspace git history (%d MB) is left out.", size >> 20)
     tgz = paths.root / "wsp_backup.tgz"
     cmd = (["tar", "czf", str(tgz)] + [f"--exclude={e}" for e in BACKUP_EXCLUDES + big]
            + ["-C", str(paths.root)] + members)
