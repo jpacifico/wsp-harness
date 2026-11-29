@@ -19,9 +19,9 @@ GREY = "#c9c9c9"              # everything else
 # (label, accuracy %, ours)
 bars = [
     ("Qwen3.5-0.8B\noriginal", 8.5, False),
-    ("GPT-6 Astra\n(MIT)*", 12.3, False),
-    ("Claude Mythos 5.1\n(Keyvan.ai)***", 30.9, False),
-    ("GPT-6.2 Astra\n+ WSP-Harness**", 42.0, True),
+    ("GPT-6 Astra\n(MIT)¹", 12.3, False),
+    ("Claude Mythos 5.1\n(Keyvan.ai)²", 30.9, False),
+    ("GPT-6.2 Astra\n+ WSP-Harness³", 42.0, True),
 ]
 
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "text.color": TEXT})
@@ -47,10 +47,10 @@ ax.tick_params(axis="x", length=0, pad=6)
 fig.text(0.03, 0.945, "MATH-500, 10 passes of weight editing", fontsize=15, fontweight="bold", color=TEXT, ha="left")
 fig.text(0.03, 0.895, "Qwen3.5-0.8B with thinking enabled · accuracy (%)", fontsize=10.5, color=TEXT2, ha="left")
 fig.text(0.03, 0.015,
-         "* Published figure (MIT CSAIL, 32,768 tokens, 4 samples per problem); the other bars are measured under our protocol\n"
-         "(16,384 tokens, 2 samples, 1,000 answers per model). ** Best of two sessions; the other reached 32.2%.\n"
-         "*** Edit published by K. Hardani (Keyvan.ai), measured here under our protocol (32.5% published).\n"
-         "Standard errors 1.1 to 2.0 points.",
+         "¹ Published figure (MIT CSAIL, 32,768 tokens, 4 samples per problem). The other bars are measured under our\n"
+         "protocol: 16,384 tokens, 2 samples per problem, 1,000 answers per model; standard errors 1.1 to 2.0 points.\n"
+         "² Edit published by K. Hardani (Keyvan.ai), measured here under our protocol (32.5% published).\n"
+         "³ Best of two sessions; the other reached 32.2%.",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
 fig.subplots_adjust(left=0.03, right=0.97, top=0.84, bottom=0.28)
 fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
