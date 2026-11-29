@@ -125,17 +125,48 @@ The test ranks the edits in the reverse order of their real effect. The Mythos e
 
 Neither tool, in these forms, would have led to the Mythos edit. They were not built.
 
+(Correction, 2026-11-29: the first version of this reading scaled the unembedding by the final-norm weight w instead of 1 + w, which is how the Qwen3.5 RMSNorm applies it. Rerun with 1 + w, the readings and overlaps are unchanged to two decimals.)
+
+## Offline checks, second round: where the restart is decided
+
+Prompted by *Sketchpad* (arXiv 2611.04434), which finds that on Qwen3.5-0.8B the output digit is decided only at the fifth full-attention layer, two more questions were checked on the Mac. Script and analysis: [tools/analysis/restart_checks.py](../../tools/analysis/restart_checks.py), [restart_analysis.py](../../tools/analysis/restart_analysis.py). Data: the 22 finished answers of Astra's diagnosis run and 40 cut answers (kept up to 768 tokens after the loop onset), with one forward pass per answer under the original weights and the three edits. At each recorded position the logit difference between the token taken and its strongest competitor is split exactly into the contributions of the 24 attention (or Gated DeltaNet) blocks and 24 MLP blocks, with the final-norm scale frozen (direct logit attribution; the reconstruction is checked against the model's own final state).
+
+**1. Where does a loop hesitate, and which blocks decide? (blind)** Branch points are the 3% highest-entropy positions of a region, chosen without reference to any token. Inside loops, "Wait" is the choice or the competitor at 22% of them (3% in finished answers); the most frequent pairs are If/Wait, But/Wait, Wait/Let, Wait/So, Wait/Okay. The attention blocks that push the choice most at loop branch points are those of **layers 15 (+1.27 logits), 23 (+0.88) and 19 (+0.47)**, the three layers Mythos edited. At the positions where "Wait" is emitted inside a loop, the attention of layer 19 (+3.11), 15 (+1.55) and 23 (+1.07) are again the main attention contributors (MLPs 16 and 23 also push, MLP 22 pushes back); layer 11, which Astra edited, contributes +0.13. Before a loop and in finished answers, "Wait" is pushed mostly by MLPs 23, 16 and 21.
+
+The unembedding direction of " Wait" (relative to the mean token, through the 1 + w norm scale) lies almost entirely inside the Mythos subspace: overlap 0.90, against 0.05 for a random direction; " Wait" minus " If" / " So" / " Let": 0.60 to 0.67. So a procedure an agent could follow without knowing the answer (find the branch points of loops, read what the model hesitates between, attribute the choice to blocks, then remove the token's unembedding direction from those blocks' output) points to the place and almost the direction of the Mythos edit. Whether such an edit matches Mythos in generation has not been tested.
+
+**2. Can a trigger tell a harmful "Wait" from a useful one?** Linear probes on the residual stream at "Wait" positions, cross-validated by answer, positions restricted to a common range, AUC:
+
+| Contrast | Position | Repetition of last 256 tokens | All simple features | Best residual layer |
+|---|---|---|---|---|
+| Finished answers vs the 1,024 tokens before a loop | 0.55 | 0.73 | 0.77 | 0.88 (layer 19) |
+| Same cut answers, earlier vs the 1,024 tokens before the loop | 0.73 | 0.69 | 0.75 | 0.77 (layer 11) |
+| Finished answers vs inside a loop | 0.55 | 0.93 | 0.97 | 0.96 (layer 3) |
+
+Inside a loop, a trigger is easy, but simple repetition already gives it, and acting there is what Astra did. Before a loop, the state adds little to position and repetition within the same answers (0.77 vs 0.75); the higher figure across answers likely reflects differences between answers rather than an imminent loop. A trigger that would keep useful "Wait"s and cut only those that start a loop is not supported by these data.
+
+**3. Where each edit acts.** Change of log p("Wait") at the "Wait" positions (edited minus original, ± SE):
+
+| Weights | Finished answers | Before a loop | Inside a loop |
+|---|---|---|---|
+| Mythos, 10 passes | −0.91 ± 0.03 | **−1.62 ± 0.03** | −0.73 ± 0.03 |
+| Astra, full tools | −0.39 ± 0.05 | −0.50 ± 0.04 | **−4.68 ± 0.11** |
+| Astra, basic tools | −0.17 ± 0.02 | −0.45 ± 0.02 | −0.97 ± 0.01 |
+
+The Mythos edit lowers "Wait" everywhere, most of all just before a loop, without an explicit trigger. Both Astra edits act mainly once the loop is under way. At other branch points, no edit changes the log-probability of the token taken by more than 0.12.
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
 
 - **As a measurement frame**, the harness works: it reproduces the MIT and Zenodo results, keeps practice and held-out data apart, and makes runs and agents comparable.
 - **As a working environment**, the extra tools did not change the result at 10 passes: GPT-6.2 Astra rebuilt what it needed (paired comparisons, grading, repetition metrics) with the basic tools. Their effect was on speed and on the number of variants tested. One session per arm cannot exclude a small effect either way.
-- **What separated Mythos from both Astra runs** was finding the cause of the loops (the "reconsider" tokens) and removing it with a small projection. Offline checks (above) show that a loop-continuation test and a token reading of the natural loop/normal contrast would not have led there either.
+- **What separated Mythos from both Astra runs** was finding the cause of the loops (the "reconsider" tokens) and removing it with a small projection. Offline checks (above) show that a loop-continuation test and a token reading of the natural loop/normal contrast would not have led there either, but that branch points of loops plus a per-block attribution would have pointed to the "Wait" token and to layers 15, 19 and 23.
 
 ## Next steps
 
-- The tools checked offline are not worth a session. The gap between Astra and Mythos persists across two harness variants and matches the MIT result, so it is more likely a property of the agent than of the environment.
+- The loop-continuation test and the blind contrast reading are not worth a session. The gap between Astra and Mythos persists across two harness variants and matches the MIT result, so it is more likely a property of the agent than of the environment.
+- One candidate tool passed its offline check: branch points of loops with per-block attribution (`wsp branches`). Before a session, a cheap test remains: build the edit it suggests (project the " Wait" unembedding direction out of the attention output of the blocks it names) and compare it with Mythos on teacher-forced "Wait" probabilities and on a small generation run.
 - The next informative experiment is another agent (for example a Claude model through Claude Code) on the same harness, task and budget: it tests where the gap comes from and uses WSP-Harness in its strongest role, comparing agents under equal conditions.
 - Harness ablations at a tighter (5) or larger (25) budget remain possible, with at least two sessions per arm.
 

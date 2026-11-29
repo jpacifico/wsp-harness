@@ -37,7 +37,7 @@ idx = json.loads((ORIG / "model.safetensors.index.json").read_text())["weight_ma
 def get(n):
     with safe_open(str(ORIG / idx[n]), "pt") as h:
         return h.get_tensor(n).float()
-E = get("model.language_model.embed_tokens.weight") * get("model.language_model.norm.weight")
+E = get("model.language_model.embed_tokens.weight") * (1 + get("model.language_model.norm.weight"))  # Qwen3.5 RMSNorm scales by (1 + weight)
 U = torch.load(os.environ["WSP_MYTHOS_U"])[15]          # only used to validate, not by the blind procedure
 words = lambda v, k=10: [tok.decode([int(i)]) for i in (E @ v).topk(k).indices]
 
