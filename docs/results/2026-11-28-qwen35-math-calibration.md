@@ -288,6 +288,12 @@ What the agent did, from its notes and the session log:
 
 **Reading so far.** The agent can control a precise behaviour (deep nesting disappeared entirely), but removing a symptom that accompanies failure did not improve accuracy; it applied its accuracy criterion and discarded both changes. [TODO: passes 16 to 18 and the MATH-500 evaluation.]
 
+**The tool passed on a method.** In the continuation the agent did not call `wsp branches` again, but it used the tool's method twice on its own:
+- on a new phenomenon (nested lists), it split a logit margin between blocks with "frozen-final-norm projections" computed from `wsp trace` activations, the attribution `wsp branches` performs, and found layer 19 attention (+4.90 ± 0.12 logits) and layer 20 linear attention (+4.72 ± 0.16);
+- to plan a fallback, it went back to the saved output of its session-1 `wsp branches` run ("the first-session branch records show that at ' Wait' versus ' Let', the original final MLP contributed +3.08 logits in completed checks and +2.40 in repetitive checks; the two attention blocks contributed +0.09 and +2.68").
+
+One session, so one observation; but it suggests that a well-described tool also teaches the agent a way of working that it then applies without the tool.
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
