@@ -114,6 +114,7 @@ Même protocole que l'étude du MIT, avec la moitié de la limite de tokens (16 
 | GPT-6.2 Astra, 10 passes, outils de base seulement (contrôle) | 15,0 % |
 | Claude Mythos 5.1, 10 passes (modification publiée, notre protocole) | 30,9 % |
 | Claude Mythos 5.1, 18 passes (modèle publié, notre protocole) | 58,3 % |
+| Projection « Wait » issue de l'attribution `wsp branches` (construite hors ligne, 29/11/2026) | 36,1 % |
 | Original, sans réflexion | 46,0 % |
 
 - **Le harnais fonctionne comme cadre de mesure.** Il reproduit le résultat du MIT pour Astra (12,3 % publiés) et les scores publiés de Mythos à 2 points près, avec deux fois moins de tokens.
@@ -136,8 +137,9 @@ Des outils candidats ont d'abord été vérifiés sur un ordinateur portable, à
 - **La modification construite mécaniquement à partir de là égale Mythos sur un petit test.** Elle retire la direction « Wait » de ces trois couches, sans réglage et sans génération. Sur 32 problèmes d'entraînement à 8 192 tokens, générés sur le portable : original 3/32, cette modification 9/32, Mythos (10 passes) 8/32. À cette taille d'échantillon, on ne peut pas départager les deux modifications.
 - **`wsp branches` fait désormais partie du harnais.**
 
+- **Sur MATH-500 avec le protocole complet, cette modification atteint 36,1 %** (original 8,5 %, Mythos 10 passes 30,9 %) : +5,2 points sur la modification de Mythos à 10 passes, sur les mêmes problèmes (erreur type 1,4), 284 réponses corrigées et 8 cassées par rapport à l'original. En termes de budget, elle a coûté environ 2 passes (une passe de génération pour les textes, une passe en *teacher forcing* pour l'attribution).
+
 **Pas encore montré.**
-- Le score de cette modification sur MATH-500 avec le protocole complet (configurée comme modèle de référence `attribution_edit`, étape `eval-refs`).
 - Si un agent qui découvre le problème sans connaître la réponse utiliserait `wsp branches` de cette façon. C'est l'objet de la prochaine session ([configs/qwen35_math_branches.toml](../configs/qwen35_math_branches.toml)).
 
 ## 8. Limites à garder en tête

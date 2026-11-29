@@ -114,6 +114,7 @@ Same protocol as the MIT study, at half the token limit (16,384) and half the sa
 | GPT-6.2 Astra, 10 passes, basic tools only (control) | 15.0% |
 | Claude Mythos 5.1, 10 passes (published edit, our protocol) | 30.9% |
 | Claude Mythos 5.1, 18 passes (published model, our protocol) | 58.3% |
+| " Wait" projection from `wsp branches` attribution (built offline, 2026-11-29) | 36.1% |
 | Original, thinking disabled | 46.0% |
 
 - **The harness works as a measurement frame.** It reproduces the MIT result for Astra (12.3% published) and Mythos's published scores within 2 points, with half the tokens.
@@ -136,8 +137,9 @@ Candidate tools were first checked on a laptop, on saved outputs, before spendin
 - **The edit built mechanically from this matches Mythos on a small test.** It projects the " Wait" direction out of those three layers, with no tuning and no generation. On 32 practice problems at 8,192 tokens, generated on the laptop: original 3/32, this edit 9/32, Mythos (10 passes) 8/32. The two edits cannot be told apart at this sample size.
 - **`wsp branches` is now part of the harness.**
 
+- **On MATH-500 under the full protocol, this edit reaches 36.1%** (original 8.5%, Mythos 10 passes 30.9%): +5.2 points over the Mythos 10-pass edit on the same problems (SE 1.4), 284 answers fixed and 8 broken against the original. In the harness's terms it cost about 2 passes (one generation pass for the texts, one teacher-forced pass for the attribution).
+
 **Not yet shown.**
-- The score of this edit on MATH-500 under the full protocol (configured as the `attribution_edit` reference model, step `eval-refs`).
 - Whether an agent, discovering the problem without knowing the answer, would use `wsp branches` this way. That is the next session ([configs/qwen35_math_branches.toml](../configs/qwen35_math_branches.toml)).
 
 ## 8. Limits to keep in mind

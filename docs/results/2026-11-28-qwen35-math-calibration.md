@@ -167,6 +167,19 @@ Generation on the Mac ([tools/analysis/mac_generate.py](../../tools/analysis/mac
 
 The two edits are run under identical conditions (same problems and seeds): 5 problems solved by both, 4 only by the projection, 3 only by Mythos. With 32 problems the standard error is about 8 points, so the two cannot be told apart, and both are clearly above the original (whose answers come from another setup and other draws). Both edits almost remove "Wait" from the reasoning, yet about 70% of the answers still reach the limit: the remaining loops do not go through "Wait".
 
+**On MATH-500, full protocol (2026-11-29, step `eval-refs`, reference model `attribution_edit`).** 16,384 tokens, 2 samples, 1,000 answers, generated on Colab (A100, vLLM 0.34.0) like the other rows:
+
+| Model | Accuracy | SE (problems) | Cut at the token limit | Thinking closed | Mean tokens |
+|---|---|---|---|---|---|
+| Original | 8.5% | 1.1 | 92.8% | 7.2% | 15,568 |
+| Mythos 5.1, 10 passes | 30.9% | 1.8 | 68.5% | 31.8% | 13,647 |
+| **" Wait" projection at layers 15, 19, 23** | **36.1%** | 1.9 | 62.5% | 38.6% | 12,886 |
+| Mythos 5.1, 18 passes | 58.3% | 2.0 | 19.8% | 98.8% | 9,435 |
+
+Against the original: 284 answers fixed, 8 broken. Against the Mythos 10-pass edit, on the same problem × sample pairs: +5.2 points (SE 1.4, clustered by problem); 126 answers right only with this edit, 74 only with Mythos's.
+
+What this edit cost, in the harness's terms: the texts it was found on are the 256 answers of Astra's diagnosis run (1 generation pass), and the attribution reads them without generating (1 teacher-forced pass with `wsp branches`). It was built mechanically, without tuning a strength. The 32-problem generation on the Mac was a check, not a selection. The caveat stays: the procedure was designed knowing that the Mythos edit removes a "Wait" subspace.
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
