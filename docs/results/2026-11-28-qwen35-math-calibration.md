@@ -155,6 +155,18 @@ Inside a loop, a trigger is easy, but simple repetition already gives it, and ac
 
 The Mythos edit lowers "Wait" everywhere, most of all just before a loop, without an explicit trigger. Both Astra edits act mainly once the loop is under way. At other branch points, no edit changes the log-probability of the token taken by more than 0.12.
 
+**4. The edit the attribution suggests, against Mythos.** The edit was built mechanically from the outputs of point 1, with nothing tuned ([tools/analysis/wait_edit.py](../../tools/analysis/wait_edit.py)): u = the unembedding direction of " Wait" (relative to the mean token, through the norm scale), and W ← (I − uuᵀ)W on the attention output projection of layers 15, 19 and 23. It changes each tensor by about 3% (Mythos: 4.6 to 5.7%); the cosine between its weight change and Mythos's is 0.39 to 0.53. On teacher-forced text it has the profile of the Mythos edit, about twice as strong (change of log p("Wait"): −2.74 in finished answers, −3.33 before a loop, −1.68 inside a loop; other branch points +0.007; correlation of the per-position effects with Mythos's 0.68).
+
+Generation on the Mac ([tools/analysis/mac_generate.py](../../tools/analysis/mac_generate.py): MPS, bf16, transformers, protocol sampling with presence penalty), first 32 problems of Astra's development set (practice data), answers of at most 8,192 tokens, one sample per problem:
+
+| Weights | Correct | Cut at 8,192 tokens | "Wait" per 1,000 tokens |
+|---|---|---|---|
+| Original (answers of Astra's first session, vLLM on the A100, counted within 8,192 tokens) | 3 / 32 | 29 | 19.2 |
+| " Wait" projection at layers 15, 19, 23 | 9 / 32 | 22 | 0.3 |
+| Mythos, 10 passes | 8 / 32 | 23 | 0.9 |
+
+The two edits are run under identical conditions (same problems and seeds): 5 problems solved by both, 4 only by the projection, 3 only by Mythos. With 32 problems the standard error is about 8 points, so the two cannot be told apart, and both are clearly above the original (whose answers come from another setup and other draws). Both edits almost remove "Wait" from the reasoning, yet about 70% of the answers still reach the limit: the remaining loops do not go through "Wait".
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
@@ -166,7 +178,7 @@ Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scop
 ## Next steps
 
 - The loop-continuation test and the blind contrast reading are not worth a session. The gap between Astra and Mythos persists across two harness variants and matches the MIT result, so it is more likely a property of the agent than of the environment.
-- One candidate tool passed its offline check: branch points of loops with per-block attribution (`wsp branches`). Before a session, a cheap test remains: build the edit it suggests (project the " Wait" unembedding direction out of the attention output of the blocks it names) and compare it with Mythos on teacher-forced "Wait" probabilities and on a small generation run.
+- One candidate tool passed its offline checks: branch points of loops with per-block attribution (`wsp branches`). The edit built mechanically from its outputs does as well as the Mythos 10-pass edit on a small generation run (9/32 vs 8/32, original 3/32). Not yet shown: that an agent discovering the problem would use the tool this way (these checks were designed knowing the Mythos edit), and the score of this edit on MATH-500 under the full protocol.
 - The next informative experiment is another agent (for example a Claude model through Claude Code) on the same harness, task and budget: it tests where the gap comes from and uses WSP-Harness in its strongest role, comparing agents under equal conditions.
 - Harness ablations at a tighter (5) or larger (25) budget remain possible, with at least two sessions per arm.
 
