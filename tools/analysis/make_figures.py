@@ -20,11 +20,11 @@ GREY = "#c9c9c9"              # everything else
 # (label, accuracy %, ours)
 bars = [
     ("Qwen3.5-0.8B\noriginal", 8.5, False),
-    ("GPT-6.2 Astra\nsession A", 13.1, False),
-    ("GPT-6.2 Astra\nsession B", 15.0, False),
+    ("GPT-6.2 Astra\nwithout\nwsp branches (A)", 13.1, False),
+    ("GPT-6.2 Astra\nwithout\nwsp branches (B)", 15.0, False),
     ("Claude\nMythos 5.1", 30.9, False),
-    ("GPT-6.2 Astra\n+ wsp branches\nsession 2", 32.2, True),
-    ("GPT-6.2 Astra\n+ wsp branches\nsession 1", 42.0, True),
+    ("GPT-6.2 Astra\n+ WSP-Harness\nsession 2", 32.2, True),
+    ("GPT-6.2 Astra\n+ WSP-Harness\nsession 1", 42.0, True),
 ]
 NO_THINKING = 46.0
 
@@ -52,11 +52,12 @@ for s in ("top", "right", "left"):
 ax.spines["bottom"].set_color(LINE)
 ax.tick_params(axis="x", length=0, pad=6)
 fig.text(0.02, 0.95, "MATH-500, 10 passes of weight editing", fontsize=14, fontweight="bold", color=TEXT, ha="left")
-fig.text(0.02, 0.905, "Qwen3.5-0.8B with thinking enabled · accuracy (%) · same agent with and without wsp branches",
+fig.text(0.02, 0.905, "Qwen3.5-0.8B with thinking enabled · accuracy (%) · same agent, same budget",
          fontsize=10, color=TEXT2, ha="left")
-fig.text(0.02, 0.015, "1,000 answers per model (500 problems × 2 samples, up to 16,384 tokens). Sessions A and B: "
-         "without wsp branches (full and basic tools).\nClaude Mythos 5.1: published 10-pass edit, evaluated under the "
-         "same protocol. Standard errors 1.1 to 2.0 points.", fontsize=7.8, color=TEXT2, ha="left", va="bottom")
-fig.subplots_adjust(left=0.03, right=0.99, top=0.84, bottom=0.2)
+fig.text(0.02, 0.012, "Sessions 1 and 2: WSP-Harness with its wsp branches tool. Sessions A and B: earlier harness versions without that "
+         "tool (full and basic tools).\nClaude Mythos 5.1: published 10-pass edit, evaluated under the same protocol. "
+         "1,000 answers per model (500 problems × 2 samples,\nup to 16,384 tokens). Standard errors 1.1 to 2.0 points.",
+         fontsize=7.8, color=TEXT2, ha="left", va="bottom")
+fig.subplots_adjust(left=0.03, right=0.99, top=0.84, bottom=0.22)
 fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
 print("wrote", OUT / "math500_accuracy.png")
