@@ -209,17 +209,47 @@ BACKUP_EXCLUDES = ["wsp/cache", "wsp/queue", "wsp_harness/models", "wsp_harness/
                    "wsp_harness/archive/*/wsp/models", "wsp_harness/archive/*/wsp/cache", "pipeline/lock.json"]
 
 
+BACKUP_MAX_FILE = 200 * 2**20      # larger files (raw traces of Astra, e.g. attention patterns) are not backed up
+
+
+def large_files(paths: Paths, members: list[str]) -> list[str]:
+    """Files above BACKUP_MAX_FILE under the backup members, relative to the root (git internals excluded)."""
+    out = []
+    for m in members:
+        for f in (paths.root / m).rglob("*"):
+            try:
+                if "/.git/" not in str(f) and f.is_file() and not f.is_symlink() and f.stat().st_size > BACKUP_MAX_FILE:
+                    out.append(str(f.relative_to(paths.root)))
+            except OSError:
+                pass
+    return out
+
+
 def backup(cfg: dict, paths: Paths, tag: str) -> None:
     """Archive Astra's workspace, the harness state, the evaluations, the pipeline state and logs
-    (without the full weights), then copy the archive to the backup folder and/or Hugging Face."""
+    (without the full weights, and without files above BACKUP_MAX_FILE: raw traces can weigh several GB and
+    can be recomputed), then copy the archive to the backup folder and/or Hugging Face."""
+    members = [m for m in BACKUP_MEMBERS if (paths.root / m).exists()]
+    big = large_files(paths, members)
+    if big:
+        log.info("Backup: %d file(s) over %d MB left out: %s", len(big), BACKUP_MAX_FILE >> 20,
+                 ", ".join(big[:5]) + (" …" if len(big) > 5 else ""))
     if (paths.work / ".git").exists():
+        work_rel = str(paths.work.relative_to(paths.root)) + "/"
+        excl = paths.work / ".git" / "info" / "exclude"     # also kept out of the workspace history
+        excl.parent.mkdir(parents=True, exist_ok=True)
+        known = set(excl.read_text().splitlines()) if excl.exists() else set()
+        new = ["/" + b[len(work_rel):] for b in big if b.startswith(work_rel) and "/" + b[len(work_rel):] not in known]
+        if new:
+            with open(excl, "a") as f:
+                f.write("\n".join(new) + "\n")
         subprocess.run(f'git -C "{paths.work}" add -A && git -C "{paths.work}" commit -qm "backup {tag}"',
                        shell=True, capture_output=True)
-    members = [m for m in BACKUP_MEMBERS if (paths.root / m).exists()]
     if not members:
         return
     tgz = paths.root / "wsp_backup.tgz"
-    cmd = ["tar", "czf", str(tgz)] + [f"--exclude={e}" for e in BACKUP_EXCLUDES] + ["-C", str(paths.root)] + members
+    cmd = (["tar", "czf", str(tgz)] + [f"--exclude={e}" for e in BACKUP_EXCLUDES + big]
+           + ["-C", str(paths.root)] + members)
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         log.warning("Backup: could not create the archive: %s", r.stderr[-500:])
