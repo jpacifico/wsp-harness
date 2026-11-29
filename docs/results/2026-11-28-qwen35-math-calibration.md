@@ -218,6 +218,22 @@ Paired on the same 1,000 problem × sample pairs (SE clustered by problem):
 
 **Reading.** With the same agent and budget, adding `wsp branches` moved Astra from 13.1% to 42.0%. Unlike the offline checks, this session was blind: the agent found the "Wait" mechanism from the tool's output, without any hint, and then went one step further than the 10-pass Mythos edit with a conditional correction of the remaining loops. One session per arm; the first two sessions (13.1% and 15.0%) give the scale of session-to-session variation without the tool.
 
+### Replication (r2)
+
+Configuration: [configs/qwen35_math_branches_r2.toml](../../configs/qwen35_math_branches_r2.toml), identical to the session above, in its own folders (earlier sessions and the reports repo clones off limits). Session 14:16 to about 16:00, 10 passes, one edit applied.
+
+Path: diagnosis (31/256); `wsp branches` at pass 2 (" Wait" probability 0.50 in loop regions, 0.23 earlier, 0.31 in successful solutions; MLPs 23, 16 and 21 push it, MLP 22 opposes it). Astra judged that removing the restart direction would not be specific, because MLP 23 also pushes " Wait" in good answers. Two passes on copy heads (attenuation 16 → 8/160; doubling 21/160, not kept). Then a different route to the same mechanism: amplify the layer-22 MLP's existing opposition to " Wait" against its loop-region competitors (rank one, ×2.5): 73/160 on screening, 57 fixed and none broken. A second component against "Let's check" restarts did not pass the incremental rule. Validation on two untouched panels (384 problems, 512 pairs): 10.2% → 36.3% (+26.2 points, 95% CI 21.9 to 30.5; 142 fixed, 8 broken). Kept edit: `model.language_model.layers.22.mlp.down_proj.weight` only, 0.37% of the weights.
+
+| MATH-500 (16k tokens, 1,000 answers) | Accuracy | Cut at the limit |
+|---|---|---|
+| Astra with `wsp branches`, session 1 | 42.0% | 53.7% |
+| **Astra with `wsp branches`, replication** | **32.2%** | 67.4% |
+| Mythos 5.1, 10 passes | 30.9% | 68.5% |
+
+Paired: against the original +23.7 (SE 1.6; 246 fixed, 9 broken); against Mythos 10 passes +1.3 (SE 1.4, not distinguishable); against the attribution edit −3.9 (SE 1.3); against session 1 −9.8 (SE 1.4).
+
+**Reading.** The two sessions with `wsp branches` reached 42.0% and 32.2%; the two sessions without it, 13.1% and 15.0%. Both sessions with the tool converged on the same mechanism (stopping the " Wait" restart) by different routes, and both reach or exceed the 10-pass Mythos edit. The spread between sessions (about 10 points) is large: one session per condition would not have been enough to rank the agents precisely.
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
