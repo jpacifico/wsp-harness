@@ -19,7 +19,7 @@ Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
 ## Les résultats clés en un coup d'œil
 
-![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée : modèle original, GPT-6.2 Astra avec et sans le nouvel outil, Claude Mythos 5.1](figures/math500_accuracy.png)
+![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6.2 Astra sans wsp branches 13,1 % et 15,0 % ; Claude Mythos 5.1 30,9 % ; GPT-6.2 Astra avec wsp branches 32,2 % et 42,0 % ; modèle original réflexion désactivée 46,0 %](figures/math500_accuracy.png)
 
 Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score. Un écart supérieur à environ deux erreurs types a très peu de chances d'être dû au hasard.
 
