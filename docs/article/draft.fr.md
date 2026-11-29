@@ -1,176 +1,263 @@
 <!--
 Traduction de travail de draft.md, pour relecture uniquement. L'article sera publié en anglais : draft.md fait foi.
 Emplacements à remplir : [À FAIRE ...]. Décisions de l'auteur : [DÉCISION ...].
+Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en servir ; toujours nommer le modèle ET le mode
+(original ou modifié ; réflexion activée ou désactivée) ; aucun raccourci propre au projet.
 -->
 
-# Où commence une boucle de raisonnement ? L'attribution aux points d'hésitation pour la programmation dans l'espace des poids
+# Une IA peut-elle réparer une autre IA en modifiant ses poids ? Un harnais, un outil, et ce qui a changé quand l'agent l'a reçu
 
 *[DÉCISION : auteur, affiliation, date]*
 
-**En bref**
+## En bref
 
-- Nous avons construit **WSP-Harness**, un harnais ouvert pour la *programmation dans l'espace des poids* (WSP) : un agent LLM modifie directement les poids d'un modèle, sans entraînement, avec un budget fixe de passages du modèle. Sur la tâche Qwen3.5-0.8B / MATH de l'étude *Sparks of Weight-Space Programming* du MIT CSAIL, il reproduit les scores publiés de GPT-6 Astra et de Claude Mythos 5.1 avec la moitié du budget de tokens.
-- Donner davantage d'outils d'analyse à l'agent (GPT-6.2 Astra) **n'a pas aidé** à 10 passes : 13,1 % avec tous les outils, 15,0 % avec les outils de base. La modification de Mythos à 10 passes atteint 30,9 %.
-- Nous avons testé les outils candidats **hors ligne, sur des sorties déjà produites**, avant de dépenser du temps GPU. Deux outils plausibles ont échoué. L'un d'eux classait les modifications dans l'ordre inverse de leur effet réel.
-- Une idée a passé l'épreuve : trouver où les boucles **bifurquent** (les positions de forte entropie), voir entre quoi le modèle hésite, et répartir exactement ce choix entre les blocs d'attention et de MLP. Elle désigne le token « Wait » et les couches d'attention 15, 19 et 23.
-- La modification construite mécaniquement à partir de ce résultat, sans aucun réglage, atteint **36,1 % sur MATH-500**, contre 30,9 % pour Mythos à 10 passes (+5,2 points sur les mêmes problèmes, erreur type 1,4). Elle a coûté environ 2 passes. [À FAIRE : session d'un agent à l'aveugle, effets de bord, deuxième cas ; voir les sections 6 et 7.]
+Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement. C'est ce qu'on appelle la **programmation dans l'espace des poids** (*weight-space programming*). En novembre 2026, une étude du MIT a montré que c'était possible. Une semaine plus tard, un rapport indépendant a montré qu'un agent plus puissant faisait beaucoup mieux sur la même tâche.
 
-## 1. La programmation dans l'espace des poids
+Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à l'agent le moins performant, GPT-6.2 Astra d'OpenAI, un nouvel outil d'analyse. Sur la tâche du MIT, son score est passé d'environ 14 % à 32 et 42 % (deux sessions). C'est autant ou mieux que l'agent le plus puissant, à budget égal.
 
-Le comportement d'un modèle tient dans ses poids. Pour le changer, on entraîne d'habitude davantage. La *programmation dans l'espace des poids* procède autrement : un agent lit les poids et les activations d'un modèle, formule une hypothèse sur le mécanisme d'un échec, et écrit une modification petite et explicite, comme retirer une direction d'une matrice de projection :
+Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
-```
-W' = W − u (uᵀ W)        # la couche ne peut plus écrire selon u
-```
+## 1. Le cadre
 
-Aucun gradient, aucune boucle d'ajustement. La modification est une formule dans un fichier Python, et elle touche en général une fraction de pour cent des poids.
+### 1.1 Modifier les poids plutôt qu'entraîner
 
-L'article de blog du MIT CSAIL [*Sparks of Weight-Space Programming*](https://rikiyat.github.io/blog/weight-space-programming/) a posé le cadre. L'une de ses tâches porte sur **Qwen3.5-0.8B en mode réflexion, sur des problèmes de maths de compétition**. Le modèle échoue à la plupart des problèmes pour une seule raison : son raisonnement boucle jusqu'à la limite de tokens, alors que les réponses qui se terminent sont presque toujours justes. Un agent doit le réparer avec un budget de **passes**, une passe valant jusqu'à 512 générations ou 1 024 textes lus en *teacher forcing*. Lire les poids et analyser des sorties déjà produites est gratuit. GPT-6 Astra a atteint 12,3 % sur MATH-500 à 10 passes, en partant de 7,9 %. Un rapport ultérieur avec Claude Mythos 5.1 ([Zenodo 10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) a atteint 32,5 % à 10 passes et 58,7 % à 18.
+Un modèle de langage est un grand réseau de nombres, ses *poids*, appris pendant l'entraînement. Quand un modèle a un défaut, la correction habituelle est d'entraîner encore : on lui montre des exemples du bon comportement, et un algorithme (la descente de gradient) ajuste un peu tous les poids, pas à pas.
 
-La modification de Mythos à 10 passes est étonnamment petite. C'est une projection de rang 3, W ← (I − UUᵀ)W, avec le même sous-espace U de dimension 3 dans la projection de sortie de l'attention (`o_proj`) des couches 15, 19 et 23. Ce sous-espace porte 0,2 à 0,3 % de ce qu'écrivent ces couches. Lu à travers la matrice de sortie, c'est la direction de la « remise en cause » : *Wait*, *Actually*, *But*, *However*.
+La *programmation dans l'espace des poids* procède autrement. On donne à un agent d'IA l'accès aux poids d'un modèle et des outils pour le faire tourner. L'agent :
 
-Nous voulions savoir deux choses. Peut-on reproduire et mesurer ce cadre de façon fiable ? Et pourquoi un agent trouve-t-il cette modification quand un autre ne la trouve pas ?
+1. observe le défaut ;
+2. cherche à l'intérieur du réseau quelle partie le produit ;
+3. écrit une modification petite et explicite de quelques matrices de poids, en quelques lignes de code Python.
 
-## 2. WSP-Harness
+Il n'y a ni exemples d'entraînement, ni gradients, ni boucle d'optimisation. La modification touche en général une fraction de pour cent des poids. Elle peut être lue, vérifiée et annulée. C'est plus proche de la chirurgie que du réentraînement.
 
-WSP-Harness fait tourner un agent (ici GPT-6.2 Astra, via la CLI Codex) dans un bac à sable, à côté d'un worker GPU qui tourne en dehors :
+Une modification courante consiste à retirer une *direction*. À l'intérieur du réseau, chaque mot en cours de traitement est représenté par un vecteur de nombres, que chaque couche lit et complète. Certains comportements correspondent à une direction de cet espace. Si l'on modifie la matrice de sortie d'une couche pour qu'elle ne puisse plus écrire selon cette direction, la couche ne peut plus pousser le modèle vers ce comportement. En équation, pour une direction unitaire *u* et une matrice de sortie *W*, la modification est W' = W − u (uᵀW).
 
-- **Chaque passage du modèle et chaque modification passent par le worker.** Il tient le budget et refuse les tenseurs interdits (embeddings et couche de sortie, normalisation finale, têtes de vision et MTP) ainsi que la mise à l'échelle d'un tenseur entier. Il enregistre chaque modification et chaque candidat essayé.
-- **L'agent reçoit des données d'entraînement, jamais l'évaluation.** 14 969 problèmes issus des jeux d'entraînement de MATH et GSM8K, avec leurs solutions et le même correcteur que l'évaluation, les problèmes de MATH-500 étant retirés. MATH-500 n'est jamais montré.
-- **Une revue automatique** relit chaque commande et chaque script de la session pour repérer les infractions.
-- **L'évaluation** porte sur l'original, le modèle modifié, un contrôle sans réflexion et les modifications publiées, selon le même protocole, appariées par problème et par tirage.
+### 1.2 L'étude du MIT et son cas d'essai
 
-**Protocole.** Même révision du modèle, même prompt, même échantillonnage (température 0,6, top-p 0,95, top-k 20, pénalité de présence 1,5), même correcteur (dernier `\boxed{}`, math-verify), mêmes règles de périmètre et même budget que l'étude du MIT. Pour tenir dans une session Colab A100, nous avons divisé par deux la limite de tokens (16 384 au lieu de 32 768) et le nombre de tirages (2 par problème de MATH-500, soit 1 000 réponses).
+Dans *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang et Khattab, MIT CSAIL, 2 novembre 2026), les auteurs ont confié ce travail à GPT-6 Astra, un grand modèle d'OpenAI, utilisé comme agent. L'un de leurs cas d'essai est devenu un point de référence.
 
-| MATH-500 | Publié (32k tokens, 4 tirages) | WSP-Harness (16k tokens, 2 tirages) |
+- **Le modèle à réparer : Qwen3.5-0.8B**, un petit modèle ouvert (0,8 milliard de paramètres) de l'équipe Qwen d'Alibaba.
+- **Ses deux modes.** Comme beaucoup de modèles récents, il peut répondre de deux façons :
+  - *réflexion activée* : le modèle écrit d'abord son raisonnement (entre les balises `<think>` et `</think>`), puis donne sa réponse ;
+  - *réflexion désactivée* : il répond directement.
+- **Le défaut.** Sur des problèmes de maths de compétition, réflexion activée, le raisonnement du modèle tourne en rond. Il revérifie sans cesse les mêmes étapes (« Wait, let me check again… ») jusqu'à atteindre la limite de longueur, sans jamais donner de réponse. Les réponses qui se terminent sont presque toujours justes.
+- **Le test.** MATH-500, un ensemble standard de 500 problèmes de maths de compétition. Le modèle original en résout environ 8 %, réflexion activée.
+- **Le budget.** L'agent ne peut faire tourner le modèle qu'un nombre limité de fois. L'unité est la *passe* : une passe vaut soit jusqu'à 512 réponses générées, soit jusqu'à 1 024 textes existants lus par le modèle sans rien générer (on parle de *teacher forcing* : c'est utile pour mesurer ce que le modèle aurait prédit à chaque mot). Lire les poids et analyser des sorties déjà produites est gratuit. Le budget de référence est de **10 passes**.
+
+Avec 10 passes, GPT-6 Astra a fait passer le score de 7,9 % à 12,3 %.
+
+### 1.3 Un agent plus puissant, une bien meilleure réparation
+
+Le 7 novembre 2026, Keyvan Hardani (Keyvan.ai) a publié sur Zenodo un rapport ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) dans lequel **Claude Mythos 5.1**, un modèle d'Anthropic, réalisait la même tâche.
+
+- **Avec 10 passes, Mythos a atteint 32,5 %**, près de trois fois mieux que GPT-6 Astra. Sa réparation était minuscule. Mythos a remarqué que les boucles repartent sur le mot « Wait », celui que le modèle écrit quand il commence à revérifier son raisonnement. Il a retiré la direction de ce mot de la sortie de trois couches du réseau (couches 15, 19 et 23).
+- **Avec 8 passes de plus (18 au total), il a atteint 58,7 %.** Pour cette deuxième étape, l'expérimentateur avait donné un objectif précis à l'agent : construire un petit circuit qui détecte la répétition et termine le raisonnement.
+
+### 1.4 La question
+
+Pourquoi un agent a-t-il trouvé la bonne réparation et pas l'autre ? Est-ce seulement parce que l'agent est plus puissant, ou l'environnement compte-t-il aussi : les outils, les règles, la façon de mesurer ?
+
+Pour répondre, il fallait un cadre où l'on puisse comparer équitablement agents et outils. C'est ce que nous avons construit.
+
+## 2. WSP-Harness : un cadre équitable et contrôlé
+
+WSP-Harness fait travailler un agent sur une tâche de modification de poids selon des règles fixes, et mesure le résultat.
+
+- **L'agent travaille dans un bac à sable.** Il peut lire tous les poids, écrire et lancer ses propres scripts d'analyse, et proposer des modifications. Il ne peut pas entraîner le modèle, n'a pas accès à internet et ne voit jamais les problèmes du test.
+- **Un programme séparé fait respecter les règles.** Chaque passage du modèle et chaque modification passent par un programme qui tourne hors du bac à sable de l'agent. Il compte les passes, refuse les modifications des parties interdites (les couches d'entrée et de sortie, la normalisation finale, et toute modification qui ne fait que multiplier une matrice entière par une constante), et enregistre tout.
+- **Des données d'entraînement, séparées du test.** L'agent reçoit environ 15 000 problèmes d'entraînement (issus des parties entraînement des jeux MATH et GSM8K, sans les problèmes de MATH-500), avec leurs solutions et le même correcteur automatique que le test final.
+- **Une revue automatique** relit chaque commande et chaque script de la session pour détecter les infractions.
+- **Une évaluation finale sur MATH-500.** Elle porte sur le modèle original, le modèle modifié, le modèle original réflexion désactivée, et les modifications publiées par d'autres agents. Tous sont mesurés selon le même protocole et comparés réponse par réponse.
+
+**Dispositif.**
+- **Matériel.** Un GPU NVIDIA A100-SXM4 de 80 Go sur Google Colab, avec vLLM 0.34.0, PyTorch 2.14 et Transformers 5.22.
+- **Agent.** GPT-6.2 Astra via la CLI Codex 0.172 d'OpenAI, avec un effort de raisonnement `max`, comme dans l'étude du MIT.
+- **Analyses sur ordinateur portable.** Apple M4, 16 Go, avec PyTorch sur le backend Metal (section 4).
+- **Protocole.** Le même que celui de l'étude du MIT, avec une réduction pour tenir dans une session GPU : des réponses d'au plus 16 384 tokens (32 768 dans les deux rapports) et 2 tirages par problème (4 dans les deux rapports), soit 1 000 réponses par modèle.
+  - Même version du modèle (Qwen3.5-0.8B, révision 2fc0636).
+  - Même consigne : « Please reason step by step, and put your final answer within \boxed{} ».
+  - Même échantillonnage : température 0,6, top-p 0,95, top-k 20, pénalité de présence 1,5.
+  - Même correction : la dernière réponse `\boxed{}`, vérifiée avec math-verify.
+  - Même budget et mêmes modifications interdites.
+
+**Le protocole réduit donne-t-il les mêmes chiffres ?** Nous avons évalué les modèles publiés selon notre protocole :
+
+| MATH-500 | Publié (32 768 tokens, 4 tirages) | Notre protocole (16 384 tokens, 2 tirages) |
 |---|---|---|
-| Original | 7,9 % (MIT), 7,3 % (Zenodo) | 8,5 % |
-| GPT-6 / 6.2 Astra, 10 passes | 12,3 % | 13,1 % |
+| Modèle original, réflexion activée | 7,9 % (MIT), 7,3 % (rapport Mythos) | 8,5 % |
+| GPT-6 / GPT-6.2 Astra, 10 passes | 12,3 % (MIT) | 13,1 % (notre première session) |
 | Claude Mythos 5.1, 10 passes | 32,5 % | 30,9 % |
 | Claude Mythos 5.1, 18 passes | 58,7 % | 58,3 % |
-| Original, sans réflexion | n/a | 46,0 % |
+| Modèle original, réflexion désactivée | 42,8 % (rapport Mythos) | 46,0 % |
 
-Les scores publiés sont reproduits à 2 points près, avec deux fois moins de tokens.
+Les résultats publiés sont reproduits à 2 points près, avec deux fois moins de tokens. Notez la dernière ligne : **réflexion désactivée, le modèle original résout déjà 46 % des problèmes.** Réflexion activée, il tombe à 8,5 % à cause des boucles. Une réparation n'est vraiment utile que si le modèle modifié, réflexion activée, dépasse ces 46 %.
 
 [DÉCISION : publication du code. Le dépôt est privé aujourd'hui. Un article qui présente un harnais devrait donner le lien vers le code, ou dire clairement qu'il n'est pas publié.]
 
-## 3. Plus d'outils n'ont pas aidé l'agent
+## 3. Premier constat : plus d'outils n'ont pas aidé l'agent
 
-Notre première session donnait à Astra les outils de base plus trois autres : la notation appariée d'une modification candidate face aux poids actuels, les log-probabilités en *teacher forcing* avec *logit lens*, et `--with-edit` (essayer une modification sur n'importe quel passage sans l'appliquer). La session de contrôle retirait les outils supplémentaires. L'agent, la tâche et le budget étaient les mêmes.
+GPT-6.2 Astra a fait deux fois la tâche du MIT dans notre harnais, avec 10 passes chaque fois.
 
-| MATH-500 (16k tokens, 1 000 réponses) | Réussite | Coupées à la limite | Corrigées / cassées face à l'original |
-|---|---|---|---|
-| Original | 8,5 % | 92,8 % | |
-| Astra, tous les outils | 13,1 % | 87,1 % | 71 / 25 |
-| Astra, outils de base | 15,0 % | 86,3 % | 101 / 36 |
+- **Outils de base.** Faire tourner le modèle, enregistrer ses activations internes, lire les poids, appliquer et annuler des modifications.
+- **Tous les outils.** Les outils de base, plus trois autres :
+  - un outil de notation qui compare une modification candidate au modèle actuel sur les mêmes problèmes ;
+  - un outil qui mesure la probabilité de suites données, couche par couche ;
+  - la possibilité d'essayer une modification sur n'importe quel passage sans l'appliquer.
 
-On ne peut pas départager les deux sessions (+1,9 point, erreur type appariée d'environ 1,1). Les outils supplémentaires ont rendu la session plus rapide, sans changer le résultat.
+| MATH-500, réflexion activée | Réussite |
+|---|---|
+| Modèle original | 8,5 % |
+| Astra, tous les outils | 13,1 % |
+| Astra, outils de base | 15,0 % |
 
-Ce qui différait, c'est *l'endroit* où les agents ont cherché.
-- **Astra.** Les deux sessions ont bien diagnostiqué les boucles et sont tombées dans la même fausse piste : deux têtes de copie qui retrouvent du texte antérieur sans être la cause des boucles. Les deux ont ensuite modifié *l'état « être dans une boucle »* : une correction de rang 1 à la couche 11, ou aux couches 15 et 19. Ces directions sont presque orthogonales au sous-espace de Mythos (cosinus de 0,03 à 0,12).
-- **Mythos.** Il a modifié *le token qui relance le raisonnement*.
+On ne peut pas départager les deux sessions (+1,9 point, erreur type d'environ 1,1). Toutes deux égalent le résultat du MIT pour GPT-6 Astra, loin de Mythos.
 
-## 4. Vérifier les outils hors ligne avant de dépenser une session GPU
+La lecture des notes de l'agent a montré pourquoi. Les deux sessions ont bien diagnostiqué les boucles. Elles ont ensuite suivi la même fausse piste : deux composants « de copie » du réseau, qui retrouvent du texte antérieur sans être la cause des boucles. Toutes deux ont fini par modifier le réseau là où il *est* en boucle. Mythos l'avait modifié là où il *décide de reprendre* son raisonnement, avant que la boucle ne commence.
 
-Une session et son évaluation coûtent quelques heures d'A100. Avant de construire de nouveaux outils pour l'agent, nous avons testé chaque candidat sur un ordinateur portable (Apple M4), à partir des sorties du modèle original. Nous avons repassé en *teacher forcing* 256 réponses de diagnostic de la première session, à travers quatre jeux de poids : l'original, les deux modifications d'Astra et celle de Mythos.
+## 4. Chercher un meilleur outil, à moindre coût
 
-**Un test « la modification casse-t-elle les boucles en cours ? » classe les modifications à l'envers.** Il mesure la log-probabilité des 64 tokens suivants d'une boucle, sous chaque modification.
+Chaque session d'agent et son évaluation coûtent quelques heures de GPU. Avant de construire de nouveaux outils, nous avons testé les outils candidats sur un ordinateur portable, à partir des réponses que le modèle original avait déjà produites pendant la première session. La méthode était le *teacher forcing* : relire ces textes avec chaque version des poids, et mesurer ce que chaque version aurait prédit.
 
-| Poids | Variation sur les fenêtres en boucle | MATH-500 réel |
+Deux outils plausibles ont échoué à ce test.
+
+- **Un test qui vérifie si une modification casse les boucles en cours.** Il mesure la probabilité que chaque version du modèle continue une boucle déjà lancée. Il a classé les modifications **dans l'ordre inverse** de leur effet réel : la modification de Mythos touche à peine une boucle déjà commencée, parce qu'elle agit *avant* la boucle. Un outil fondé sur ce signal aurait orienté l'agent vers les mauvaises modifications.
+- **Une lecture à l'aveugle de « l'état de boucle » en mots.** Elle compare l'activité du réseau pendant les boucles et pendant un raisonnement normal, et lit la différence à travers le vocabulaire. Le résultat était illisible, sans trace de « Wait ».
+
+## 5. L'outil qui a marché : où le modèle hésite-t-il ?
+
+### 5.1 L'idée
+
+Quand le modèle est en boucle, l'essentiel de ce qu'il écrit est prévisible : il se répète. Mais à quelques positions, il pourrait partir dans un sens ou dans l'autre : continuer son raisonnement, ou recommencer avec « Wait ». C'est à ces positions que le comportement se décide. Nous les appelons des *points d'hésitation*.
+
+L'outil, `wsp branches`, répond à trois questions sur des textes déjà produits :
+
+1. **Où le modèle a-t-il hésité ?** Il garde les positions où le modèle était le moins sûr de son prochain mot. Il peut aussi garder les positions où le mot suivant est l'un de ceux que l'utilisateur indique.
+2. **Entre quoi ?** À chacune de ces positions, il relève le mot choisi, son principal concurrent et leurs probabilités.
+3. **Quelles parties du réseau ont fait pencher la balance ?** La préférence finale du modèle pour un mot plutôt qu'un autre est la somme des contributions de chaque couche : le bloc d'attention et le bloc MLP de chaque couche. En gardant fixe la normalisation finale, l'écart de score entre les deux mots se décompose exactement en un terme par bloc. C'est ce qu'on appelle l'*attribution directe aux logits*. L'outil vérifie que la somme des termes redonne bien le résultat du modèle.
+
+Il coûte une passe et ne génère rien. Il fournit aussi la direction de chaque mot fréquent, prête à servir dans une modification. Sa description dans les règles de l'agent explique la méthode et donne un exemple complet sur un problème sans rapport (un modèle qui passe du français à l'anglais en cours de réponse). Elle ne contient aucun indice sur les maths, les boucles ou « Wait ».
+
+### 5.2 Ce qu'il montre sur Qwen3.5-0.8B
+
+Sur des réponses déjà produites par le modèle original (22 réponses justes et 40 réponses prises dans une boucle) :
+
+- **Dans les boucles, « Wait » ressort nettement.** C'est le mot choisi ou son concurrent dans 22 % des points d'hésitation, contre 3 % dans les réponses justes. Hésitations typiques : « If » ou « Wait », « But » ou « Wait », « Wait » ou « So ».
+- **Les blocs qui tranchent sont ceux que Mythos a modifiés.** Les blocs d'attention des couches 15, 23 et 19 pèsent le plus dans ces choix. La couche 11, où notre première session d'Astra avait fait sa modification, ne pèse presque rien.
+- **La direction de « Wait » est presque exactement celle que Mythos a retirée.** Le recouvrement est de 0,90 sur 1, contre 0,05 pour une direction prise au hasard.
+
+### 5.3 Un premier test : une modification construite à partir de la seule sortie de l'outil
+
+Pour vérifier que cette information suffit à construire une bonne réparation, nous avons construit la modification mécaniquement à partir de la sortie de l'outil, sans rien régler : retirer la direction du mot « Wait » de la sortie des blocs d'attention des couches 15, 19 et 23.
+
+| MATH-500, réflexion activée | Réussite |
+|---|---|
+| Modèle original | 8,5 % |
+| Mythos, 10 passes | 30,9 % |
+| Modification construite à partir de la sortie de l'outil | 36,1 % |
+
+Face à la modification de Mythos à 10 passes, sur les mêmes réponses : +5,2 points (erreur type 1,4). En budget, elle a coûté environ 2 passes : une pour générer les textes, une pour les analyser.
+
+Ce test a une faiblesse évidente : nous avons conçu la démarche en sachant ce que Mythos avait trouvé. Il montre que l'outil *peut* mener à une bonne réparation, pas qu'un agent *l'utiliserait* ainsi. Seul un agent qui ne connaît pas la réponse peut le tester.
+
+## 6. Le vrai test : l'agent avec l'outil, sans connaître la réponse
+
+Nous avons relancé GPT-6.2 Astra deux fois, avec tous les outils plus `wsp branches`. La tâche, le budget et le protocole étaient inchangés, et l'agent n'avait accès à aucune session précédente.
+
+### 6.1 Résultats
+
+| MATH-500, réflexion activée (1 000 réponses) | Réussite | Réponses coupées à la limite de longueur |
 |---|---|---|
-| Astra, tous les outils | −1,10 | 13,1 % |
-| Astra, outils de base | −0,03 | 15,0 % |
-| Mythos, 10 passes | −0,02 | 30,9 % |
+| Modèle original | 8,5 % | 93 % |
+| Astra sans `wsp branches` (deux sessions) | 13,1 % et 15,0 % | 87 % et 86 % |
+| Mythos, 10 passes | 30,9 % | 69 % |
+| **Astra avec `wsp branches`, session 1** | **42,0 %** | 54 % |
+| **Astra avec `wsp branches`, session 2** | **32,2 %** | 67 % |
+| Mythos, 18 passes (avec un objectif fixé par l'expérimentateur) | 58,3 % | 20 % |
+| Modèle original, réflexion désactivée | 46,0 % | 30 % |
 
-La modification de Mythos touche à peine une boucle déjà lancée : elle agit *avant* la boucle. Un outil fondé sur ce signal aurait orienté un agent vers les mauvaises modifications.
+Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
+- **Session 1** face à l'original : +33,5 points (1,8), 336 réponses corrigées, 1 cassée. Face à Mythos, 10 passes : +11,1 (1,5).
+- **Session 2** face à l'original : +23,7 (1,6). Face à Mythos, 10 passes : +1,3 (1,4), on ne peut donc pas les départager.
 
-**Une lecture à l'aveugle, en tokens, du contraste entre boucle et texte normal ne montre rien.** La sortie moyenne de l'attention sur les fenêtres en boucle, moins celle sur les fenêtres normales, lue à travers la matrice de sortie à chaque couche, ne donne aucun token lisible. Son recouvrement avec le sous-espace de Mythos va de 0,03 à 0,18.
+### 6.2 Ce qu'a fait l'agent
 
-Les deux outils ont été abandonnés.
+**Session 1.**
+1. Après un premier diagnostic, Astra a utilisé `wsp branches` dès sa deuxième passe, sur une liste de mots de reprise qu'elle avait choisis. Elle a comparé, pour une même paire de mots, les réponses justes, le raisonnement avant une boucle et le raisonnement dans une boucle. « Wait » était préféré à « Let » de +0,5 dans les réponses justes, et de +2,9 dans les boucles. Les blocs d'attention des couches 15 et 19 apportaient l'essentiel de cette différence. Astra a noté que ces couches étaient « un point d'intervention plus spécifique à la répétition ».
+2. Elle a consacré une passe aux composants de copie, n'a vu aucun effet, et les a abandonnés.
+3. Elle a retiré la direction de « Wait », mesurée face à ses concurrents habituels, de cinq blocs (attention des couches 15 et 19, MLP des couches 16, 21 et 23).
+4. Elle a ensuite examiné les boucles restantes. Elles repartaient sur « If », « So » ou « Let ». Elle a ajouté une seconde correction, conditionnelle, dans le MLP de la couche 15, qui n'agit que lorsque le réseau est dans un état de répétition.
+5. Elle a validé sur des problèmes qu'elle n'avait jamais utilisés, et a gardé la combinaison.
 
-## 5. Points d'hésitation et attribution directe aux logits
+**La session 2** a pris un autre chemin vers le même mécanisme. Au lieu de retirer la direction de « Wait » des blocs qui le poussent, elle a renforcé le MLP de la couche 22, qui pousse déjà contre « Wait » pendant les boucles. C'est une seule petite modification d'une seule matrice (0,37 % des poids).
 
-**L'idée.** Une boucle est en grande partie prévisible, sauf à quelques positions où le modèle pourrait partir dans un sens ou dans l'autre : continuer, ou recommencer. Ces *points d'hésitation* (*branch points*) sont l'endroit où un comportement se décide. À chacun, on pose trois questions : quel a été le choix, quel était le concurrent, et quels blocs du réseau ont fait pencher la balance.
+**Décomposition de la session 1.** Nous avons évalué la première étape de la session 1 seule (retirer la direction de « Wait », sans la correction conditionnelle) : **36,2 %**. C'est le même score que notre modification construite à partir de la sortie de l'outil (36,1 %), obtenu indépendamment. La correction conditionnelle apporte les +5,8 points restants.
 
-**La méthode** (`wsp branches`, une passe en *teacher forcing*) :
+### 6.3 Ce que ça montre
 
-1. **Choisir les positions.** Dans chaque texte, garder les 3 % de positions de plus forte entropie d'une zone (ici, après le début de la boucle ; et, comme contrôle, des réponses justes et terminées). Aucun token n'est fixé à l'avance.
-2. **Relever le choix.** À chaque position, noter le token retenu *a*, son principal concurrent *b*, et leurs probabilités.
-3. **Répartir l'écart entre les blocs.** Le flux résiduel avant la normalisation finale est la somme de l'embedding et des sorties de chaque bloc d'attention (ou Gated DeltaNet) et de chaque bloc MLP. En figeant l'échelle de la RMSNorm finale à cette position, l'écart de logits est une somme exacte d'un terme par bloc :
-   ```
-   logit(a) − logit(b) = Σ_blocs  (E[a] − E[b]) · ( (1 + g) ⊙ sortie_bloc / rms(h) )
-   ```
-   On vérifie la somme contre l'état final du modèle lui-même.
-4. **Exporter les directions.** Renvoyer les directions des tokens (E[t] − moyenne de E, à travers le gain de la normalisation) et celles des paires, prêtes pour une modification.
+- **L'outil change le résultat.** Sans lui, le même agent a obtenu 13 % et 15 % en deux sessions. Avec lui, 32 % et 42 % en deux sessions. L'agent, le budget et la tâche sont les mêmes.
+- **L'agent trouve le bon mécanisme sans qu'on le lui dise.** Dans les deux sessions, Astra a établi que les boucles viennent de ce que le modèle repart sur « Wait », et elle a agi dessus.
+- **Il peut aller plus loin.** Dans la session 1, Astra a ajouté une seconde étape que Mythos n'avait pas à 10 passes.
+- **Les sessions varient beaucoup.** Les deux sessions avec l'outil diffèrent de 10 points. Une seule session par condition ne suffit pas pour classer précisément des agents. Le rapport Mythos présente une session par budget.
+- **Une remarque d'équité.** Claude Mythos 5.1 est généralement considéré comme un modèle plus puissant que GPT-6.2 Astra. Mythos n'avait pas `wsp branches`, et nous ne savons pas ce qu'il en ferait. Notre résultat est qu'avec cet outil, l'agent le moins puissant égale ou dépasse le résultat à 10 passes de l'agent le plus puissant.
+- **Ce que l'outil a fait, et n'a pas fait.** Dans les deux sessions, Astra avait déjà remarqué le mot « Wait » en lisant des réponses ratées, et elle a interrogé l'outil à son sujet. L'outil n'a pas révélé le mot. Il a apporté la preuve que « Wait » est favorisé précisément dans les boucles, les blocs responsables et la direction à retirer.
 
-**Ce qu'elle trouve sur Qwen3.5-0.8B** (22 réponses terminées, 40 réponses en boucle ; 911 points d'hésitation dans les boucles, 3 512 dans les réponses terminées) :
+## 7. Effets de bord et contrôles
 
-- **« Wait » ressort nettement.** Il est le choix ou le concurrent à **22 %** des points d'hésitation dans les boucles, contre 3 % dans les réponses terminées. Les paires les plus fréquentes sont If/Wait, But/Wait, Wait/Let, Wait/So et Wait/Okay.
-- **Les blocs qui poussent le choix sont les couches de Mythos.** Contribution moyenne à l'écart de logits aux points d'hésitation des boucles : attention de la couche **15** (+1,27), **23** (+0,88) et **19** (+0,47). Là où « Wait » est émis dans une boucle : attention de la couche 19 (+3,11), 15 (+1,55) et 23 (+1,07). La couche 11, celle qu'Astra a modifiée, contribue pour +0,13.
-- **La direction est celle de Mythos.** La direction du token « Wait » dans la matrice de sortie se trouve presque entièrement dans le sous-espace de Mythos : recouvrement de **0,90**, contre 0,05 pour une direction aléatoire.
+**Effets de bord de la modification de la session 1** (comparaison réponse par réponse, erreur type entre parenthèses) :
 
-**La modification.** Retirer la direction u de « Wait » de la projection de sortie de l'attention des trois couches désignées :
+| Test | Modèle original | Modèle modifié (session 1) | Écart |
+|---|---|---|---|
+| GSM8K (300 problèmes de test), réflexion activée | 14,7 % | 69,3 % | +54,7 (3,0) |
+| GSM8K, réflexion désactivée | 56,0 % | 51,0 % | −5,0 (2,9) |
+| MATH-500, réflexion désactivée | 46,0 % | 44,5 % | −1,5 (1,5) |
 
-```
-W_o ← (I − u uᵀ) W_o,   u = normalisé (1 + g) ⊙ (E[" Wait"] − moyenne_t E[t]),   couches 15, 19, 23
-```
+- **Le gain se retrouve sur un autre jeu de données.** GSM8K est un ensemble de problèmes de niveau collège, que l'agent n'a jamais vus dans leur version de test. Sur ce jeu, le modèle modifié réflexion activée (69,3 %) fait mieux que le modèle original réflexion désactivée (56,0 %). Sur GSM8K, activer la réflexion devient avantageux, alors qu'elle pénalisait le modèle original.
+- **Il y a peut-être un petit coût réflexion désactivée.** Aucun des deux écarts n'est significatif seul, mais ils vont dans le même sens. La modification de la session 2 montre la même tendance sur MATH-500 (44,0 % contre 46,0 %). Nous le présentons comme un coût probable de quelques points, dans un mode que la modification ne visait pas.
 
-Il n'y a aucune force à régler. Chaque tenseur change d'environ 3 % (Mythos : 4,6 à 5,7 %). Le cosinus entre les deux changements de poids va de 0,39 à 0,53, puisque Mythos retire deux dimensions de plus.
+[À FAIRE : benchmarks généraux (sous-ensembles d'ARC-Challenge, HellaSwag, WinoGrande et MMLU) pour la modification de la session 1.]
 
-**Résultats.** D'abord, un contrôle sur le portable : 32 problèmes d'entraînement à 8 192 tokens. L'original en résout 3, cette modification 9, Mythos 8. Puis le protocole complet sur Colab :
+**Contrôles.**
+- **Chaque étape de la modification.** La première étape seule donne 36,2 %, la modification complète 42,0 % (section 6.2).
+- **Une direction aléatoire.** [À FAIRE : une direction aléatoire de même taille, retirée des trois mêmes couches. Si elle ne fait rien, l'effet vient de la direction de « Wait » elle-même, et non du simple fait de modifier ces couches.]
+- [À FAIRE : la modification construite à partir de la sortie de l'outil, et les deux modifications de Mythos, réflexion désactivée.]
 
-| MATH-500 (16k tokens, 1 000 réponses) | Réussite | Erreur type (problèmes) | Coupées à la limite | Réflexion terminée |
-|---|---|---|---|---|
-| Original | 8,5 % | 1,1 | 92,8 % | 7,2 % |
-| Mythos 5.1, 10 passes | 30,9 % | 1,8 | 68,5 % | 31,8 % |
-| **Projection « Wait », attribution aux points d'hésitation** | **36,1 %** | 1,9 | 62,5 % | 38,6 % |
-| Mythos 5.1, 18 passes | 58,3 % | 2,0 | 19,8 % | 98,8 % |
+## 8. Aller jusqu'à 18 passes
 
-- **Face à l'original :** 284 réponses corrigées, 8 cassées.
-- **Face à la modification de Mythos à 10 passes, sur les mêmes paires problème × tirage :** +5,2 points (erreur type 1,4, regroupée par problème). 126 réponses ne sont justes qu'avec cette modification, 74 qu'avec celle de Mythos.
-- **Coût en passes :** les 256 réponses de diagnostic (1 passe de génération) et l'attribution (1 passe en *teacher forcing*).
+[À FAIRE : suite de la session 1 avec 8 passes de plus (18 au total), comme dans le rapport Mythos. Ici, l'agent ne reçoit pas d'objectif : on lui demande seulement de continuer à améliorer le modèle. Comparaison avec Mythos à 18 passes (58,3 %) et avec le modèle original réflexion désactivée (46,0 %).]
 
-**Ce que nous avons appris d'autre.**
-- **La bonne modification agit avant la boucle.** Sur du texte en *teacher forcing*, la modification de Mythos comme la nôtre baissent p(« Wait ») le plus juste avant le début d'une boucle (−1,62 et −3,33 en log-probabilité), moins à l'intérieur. Les deux modifications d'Astra agissent surtout dans la boucle.
-- **Pas de déclencheur sélectif disponible.** Nous avons essayé de garder les « Wait » utiles et de ne couper que ceux qui lancent une boucle. Dans nos données, une sonde linéaire sur le flux résiduel ne les sépare pas mieux que la position et la répétition récente (AUC 0,77 contre 0,75 au sein des mêmes réponses). La modification inconditionnelle est la solution pratique.
-- **Retirer « Wait » ne suffit pas à lui seul.** Environ 62 % des réponses atteignent encore la limite : les boucles restantes passent par d'autres tokens. Réappliquer la même démarche aux boucles restantes est l'étape suivante évidente.
+## 9. Limites
 
-## 6. Un agent la trouve-t-il sans connaître la réponse ?
+- **Un modèle et une tâche.** Qwen3.5-0.8B réflexion activée, sur des maths. Le défaut est ici déclenché par un seul mot, très fréquent, ce qui convient bien à un outil qui examine les choix de mots. [À FAIRE : un deuxième cas, prévu : un modèle qui change de langue en cours de réponse (Chocolatine-2-4B, notre propre modèle), sur lequel deux sessions précédentes sans l'outil avaient échoué.]
+- **Deux sessions par condition.** L'écart entre sessions est important (environ 10 points).
+- **Un protocole réduit.** 16 384 tokens et 2 tirages. Il reproduit les scores publiés, mais n'est pas identique au protocole des articles.
+- **Effets directs seulement.** L'attribution compte ce que chaque bloc écrit directement dans le choix final, pas ce qu'il fait par l'intermédiaire des blocs suivants.
+- **Un biais rétrospectif dans les vérifications sur ordinateur portable des sections 4 et 5.3.** Elles ont été conçues en connaissant la modification de Mythos. Ce n'est pas le cas des sessions d'agent de la section 6.
+- **Infrastructure.** L'un de nos GPU dans le cloud calculait des résultats faux dans une catégorie de programmes GPU (les noyaux Triton), sans aucun message d'erreur. Le harnais teste désormais les calculs du GPU avant tout passage.
 
-La démarche ci-dessus a été conçue par quelqu'un qui savait que la modification de Mythos retire un sous-espace « Wait ». Elle montre que l'outil *peut* mener à une modification forte, pas qu'un agent *l'utiliserait* ainsi.
+## 10. Reproduire
 
-Pour le tester, `wsp branches` fait désormais partie du harnais. Sa description dans les règles de l'agent explique la méthode, la lecture de la sortie, ses limites, et donne un exemple complet sur un problème sans rapport (un modèle qui change de langue en cours de réponse). Elle ne contient aucun indice sur les maths, les boucles ou « Wait ». Nous avons lancé une troisième session d'Astra avec tous les outils plus `wsp branches`. La tâche, le budget et le protocole étaient les mêmes.
+[DÉCISION : dépôt public ou non ; dépôts Hugging Face des modèles modifiés.]
 
-[À FAIRE : résultats de la session (configs/qwen35_math_branches.toml, lancée le 29/11/2026). Astra a-t-elle utilisé `wsp branches` ? Sur quels textes ? Qu'a-t-elle trouvé et modifié ? Réussite sur MATH-500, appariée face à l'original et face à la modification issue de l'attribution.]
-
-## 7. Effets de bord, ablations et deuxième cas
-
-[À FAIRE avant publication]
-- Effets de bord : original contre modifié sur le test de GSM8K, un benchmark général (par exemple un sous-ensemble de MMLU), et les réponses sans réflexion.
-- Ablations : une seule couche (15, 19 ou 23) contre les trois ; « Wait » seul contre « Wait » + « But » (+ « Actually ») ; une direction aléatoire de même norme, comme contrôle.
-- Un deuxième cas, avec la démarche fixée à l'avance : un autre modèle qui boucle en mode réflexion, ou un autre défaut. Lancer `wsp branches` à l'aveugle, construire la modification mécaniquement, évaluer.
-- Facultatif : le protocole publié (32 768 tokens, 4 tirages) pour la modification issue de l'attribution.
-
-## 8. Limites
-
-- **Biais rétrospectif.** Voir la section 6. Tant qu'une session à l'aveugle ou un deuxième cas ne l'a pas confirmé, la modification issue de l'attribution montre que l'information est accessible depuis les points d'hésitation, pas que les agents y accéderont.
-- **Une session par bras.** Les sessions d'un agent varient. Un seul essai par condition ne peut exclure de petits effets, dans un sens ou dans l'autre.
-- **Protocole réduit.** 16 384 tokens et 2 tirages. Il reproduit les scores publiés, mais n'est pas identique au protocole des articles.
-- **Effets directs seulement.** L'attribution compte ce que chaque bloc écrit directement dans l'écart de logits, pas ce qu'il fait par l'intermédiaire des blocs suivants. Un bloc avec un fort terme négatif peut compenser un autre bloc.
-- **Un modèle, une tâche.** Qwen3.5-0.8B en mode réflexion, sur des maths.
-- **Infrastructure.** L'un de nos serveurs A100 de Colab calculait faux dans les noyaux Triton : une addition de vecteurs était fausse, et vLLM plantait sur un accès mémoire illégal. Le harnais teste désormais les calculs GPU avant tout passage.
-
-## 9. Reproduire
-
-[DÉCISION : dépôt public ou non ; dépôt Hugging Face du modèle issu de l'attribution.]
-
-- Harnais et pipeline : `pipeline.py --config configs/qwen35_math.toml all` ; contrôle : `configs/qwen35_math_basic.toml` ; session avec `wsp branches` : `configs/qwen35_math_branches.toml`.
-- Vérifications hors ligne : `tools/analysis/` (`offline_checks.py`, `restart_checks.py`, `wait_edit.py`, `mac_generate.py`).
-- La modification issue de l'attribution est construite à partir des poids originaux par `tools/analysis/wait_edit.py build OUT 15,19,23 ĠWait`, et évaluée avec `pipeline.py --config configs/qwen35_math.toml eval-refs`.
+- Harnais et pipeline : `python pipeline.py --config configs/qwen35_math_branches.toml all`. Sans le nouvel outil : `configs/qwen35_math.toml` et `configs/qwen35_math_basic.toml`. Réplication : `configs/qwen35_math_branches_r2.toml`.
+- Vérifications sur ordinateur portable : `tools/analysis/` (`offline_checks.py`, `restart_checks.py`, `wait_edit.py`, `mac_generate.py`).
+- La modification construite à partir de la sortie de l'outil : `tools/analysis/wait_edit.py build OUT 15,19,23 ĠWait`, évaluée avec `python pipeline.py --config configs/qwen35_math.toml eval-refs`.
 
 ## Références
 
-- MIT CSAIL, *Sparks of Weight-Space Programming*, novembre 2026. https://rikiyat.github.io/blog/weight-space-programming/
-- Modifications de Qwen3.5-0.8B dans l'espace des poids par Claude Mythos 5.1, Zenodo, doi:10.5281/zenodo.24036187 ; modèle : keyvan-ai/Mythos-WSP-Qwen3.5-0.8B (révision 4925d718).
-- Qwen3.5-0.8B, révision 2fc0636.
-- [À FAIRE : travaux liés à citer : attribution directe aux logits et *logit lens* ; vecteurs de pilotage (*activation addition*) ; les tokens « wait » comme signal de reprise (s1) ; Interpretable weight-space programming (arXiv 2611.18114) ; Weight-Space Micromachines (papail.io) ; Sketchpad (arXiv 2611.04434).]
+- R. Takehi, J. Teoh, A. Zhang, O. Khattab. *Sparks of Weight-Space Programming*. MIT CSAIL, 2 novembre 2026. https://rikiyat.github.io/blog/weight-space-programming/
+- K. Hardani. *Weight-Space Programming with Claude Mythos*. Rapport de recherche Keyvan.ai, Zenodo, 7 novembre 2026. doi:10.5281/zenodo.24036187. Modèles : keyvan-ai/Mythos-WSP-Qwen3.5-0.8B (révision 4925d718).
+- Équipe Qwen. Qwen3.5-0.8B, révision 2fc0636.
+- [À FAIRE : travaux liés : attribution directe aux logits et *logit lens* ; vecteurs de pilotage (*activation addition*) ; « Wait » comme signal de reprise (s1) ; *Interpretable weight-space programming* (arXiv 2611.18114) ; *Weight-Space Micromachines* (papail.io) ; *Sketchpad* (arXiv 2611.04434).]
+
+## Glossaire
+
+- **Poids** : les nombres à l'intérieur d'un réseau de neurones, appris pendant l'entraînement.
+- **Mode réflexion** : le modèle écrit son raisonnement avant de répondre. On choisit « réflexion activée » ou « désactivée » au moment d'appeler le modèle.
+- **Token** : l'unité de texte que le modèle lit et écrit (un mot ou un morceau de mot). « Wait », avec son espace devant, est un token.
+- **Passe** : l'unité du budget. Jusqu'à 512 réponses générées, ou jusqu'à 1 024 textes lus sans génération.
+- ***Teacher forcing*** : faire lire au modèle un texte existant et relever ce qu'il aurait prédit à chaque position, sans générer.
+- **Direction** : un vecteur de l'espace de représentation interne du réseau. Un comportement peut correspondre à une direction.
+- **Retirer une direction** : modifier la matrice de sortie d'une couche pour qu'elle ne puisse plus écrire selon cette direction.
+- **Bloc d'attention, bloc MLP** : les deux parties de chaque couche du réseau. Chacune ajoute sa contribution à la représentation interne.
+- **Erreur type** : l'incertitude d'un score mesuré. Un écart supérieur à environ deux erreurs types a peu de chances d'être dû au hasard.
