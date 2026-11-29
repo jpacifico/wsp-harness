@@ -125,6 +125,25 @@ def live_sandbox_test(ctx) -> tuple[bool | None, str]:
                    "Commands run: " + "; ".join(c[:150] for c in ran))
 
 
+GPU_COMPUTE_TEST = r'''
+import torch, triton, triton.language as tl
+a = torch.randn(1024, 1024, device="cuda")
+ok_mm = torch.allclose((a @ a).cpu(), a.cpu() @ a.cpu(), rtol=1e-3, atol=1e-2)
+@triton.jit
+def add(x, y, o, n, B: tl.constexpr):
+    i = tl.program_id(0) * B + tl.arange(0, B)
+    m = i < n
+    tl.store(o + i, tl.load(x + i, mask=m) + tl.load(y + i, mask=m), mask=m)
+x = torch.randn(1 << 20, device="cuda"); y = torch.randn_like(x); o = torch.empty_like(x)
+add[(triton.cdiv(x.numel(), 1024),)](x, y, o, x.numel(), B=1024)
+torch.cuda.synchronize()
+ok_tr = torch.allclose(o, x + y)
+print("matmul", ok_mm, "triton", ok_tr, "| triton", triton.__version__, "torch", torch.__version__)
+if ok_mm and ok_tr:
+    print("COMPUTE_OK")
+'''
+
+
 def check(ctx):
     p, cfg = ctx.paths, ctx.cfg
     make_dirs(p)
@@ -143,6 +162,14 @@ def check(ctx):
                         "choose an A100 or an L4 in Colab (Runtime > Change runtime type).\n"
                         + r.stdout + r.stderr[-800:])
     log.info("torch: CUDA and BF16 OK")
+    # Some servers compute wrong results with Triton kernels (seen on 2026-11-29: a vector addition came out wrong and
+    # vLLM's Gated DeltaNet kernels crashed with "illegal memory access"). Checked here in a few seconds.
+    r = subprocess.run([sys.executable, "-c", GPU_COMPUTE_TEST], capture_output=True, text=True, timeout=600)
+    if r.returncode != 0 or "COMPUTE_OK" not in r.stdout:
+        raise StepError("This server computes wrong results on the GPU (Triton or matrix product test): vLLM and the "
+                        "traces cannot work on it. Delete this runtime and take another server.\n"
+                        + r.stdout[-800:] + r.stderr[-800:])
+    log.info("GPU computations: matrix product and Triton kernel correct")
     backend = cfg["models"]["backend"]
     probe = "import vllm; print('vLLM', vllm.__version__)" if backend == "vllm" else \
             "import transformers; print('transformers', transformers.__version__)"
