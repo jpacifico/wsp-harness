@@ -83,6 +83,7 @@ math500_samples = 2                             # 1,000 answers (4 samples, 2,00
 control_no_thinking = true                      # the original with thinking disabled (Qwen's non-thinking sampler)
 no_thinking_sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, min_p = 0.0, presence_penalty = 1.5 }
 no_thinking_max_tokens = 8192
+no_thinking_models = ["edited"]   # also evaluated with thinking disabled (side effects of the edit)
 mc_tasks = []
 gen_tasks = []
 limit = 300

@@ -444,6 +444,16 @@ def eval_math(ctx, refs_only: bool = False):
         return lambda: prepared.setdefault(ref["name"], prepare_reference(ctx, ref)[0])
     for ref in e.get("reference_models") or []:     # published edits of the same model, under the same protocol
         runs.append((ref["name"], ref_dir(ref), reference_fingerprint(ref), None, None, None))
+    # Edited or reference models also run with thinking disabled (Qwen's non-thinking sampler), next to the original's
+    # no-thinking control: does the edit change the model outside the mode it was made for?
+    by_name = {r[0]: r for r in runs}
+    for name in e.get("no_thinking_models") or []:
+        if name not in by_name:
+            log.info("no_thinking_models: %s is not evaluated in this step, skipped.", name)
+            continue
+        _, model_dir, fp, *_ = by_name[name]
+        runs.append((f"{name}_no_thinking", model_dir, fp, e["no_thinking_sampling"], e["no_thinking_max_tokens"],
+                     {"enable_thinking": False}))
     for set_name in e["math_sets"]:
         d = p.evals / "math" / set_name
         d.mkdir(parents=True, exist_ok=True)
@@ -468,10 +478,15 @@ def eval_math(ctx, refs_only: bool = False):
             summary["models"].setdefault(name, {})[set_name] = math_stats(sc)
             if name == "original":
                 orig = {x["id"]: x["ok"] for x in sc}
+            if name == "original_no_thinking":
+                orig_nt = {x["id"]: x["ok"] for x in sc}
             if name != "original" and not chat_kw:     # paired with the original: answers fixed and broken
                 key = set_name if name == "edited" else f"{set_name}/{name}"
                 summary["pairs"][key] = {"fixed": sum(1 for x in sc if x["ok"] and not orig[x["id"]]),
                                          "broken": sum(1 for x in sc if not x["ok"] and orig[x["id"]])}
+            if chat_kw and name != "original_no_thinking" and "orig_nt" in locals():   # against the original, same mode
+                summary["pairs"][f"{set_name}/{name}"] = {"fixed": sum(1 for x in sc if x["ok"] and not orig_nt[x["id"]]),
+                                                          "broken": sum(1 for x in sc if not x["ok"] and orig_nt[x["id"]])}
             log.info("%s / %s: %s", set_name, name, summary["models"][name][set_name])
         (p.evals / "math" / ("summary_refs.json" if refs_only else "summary.json")).write_text(
             json.dumps(summary, indent=1), encoding="utf-8")
@@ -630,7 +645,8 @@ def results(ctx):
         parts += ["## Math (held-out)", "", "Thinking mode, last \\boxed{} graded with math-verify. SE: standard error over "
                   "samples and over problems.", "", md_table(*math_table(math)), ""]
         parts += [f"- `{k.split('/')[0]}`: {v['fixed']} answer(s) fixed, {v['broken']} broken by "
-                  + (f"`{k.split('/', 1)[1]}`" if "/" in k else "the edit") + " (against the original)"
+                  + (f"`{k.split('/', 1)[1]}`" if "/" in k else "the edit")
+                  + (" (against the original without thinking)" if k.endswith("_no_thinking") else " (against the original)")
                   for k, v in math["pairs"].items()] + [""]
     if lm:
         parts += ["## LM Evaluation Harness", "", md_table(*lm_table(lm)), ""]
