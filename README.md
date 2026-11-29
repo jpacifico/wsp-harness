@@ -53,6 +53,14 @@ Aramis is a bilingual French/English "agentic" model, meant to perform small tas
 
 **Control run: basic tools only.** [configs/qwen35_math_basic.toml](configs/qwen35_math_basic.toml) repeats the calibration with the same agent, task and budget, but Astra only gets `wsp run`, `wsp trace`, the weight-reading commands, `apply`/`undo` and the practice data ([prompts/edit_math_basic.md](prompts/edit_math_basic.md)): no `wsp score`, `wsp logprobs`, `--with-edit` or `--paired` (`[harness] disabled_tools`; the commands disappear from `wsp -h` and from AGENTS.md, and the worker refuses them). It runs in its own folders (`/content/qwen35_basic`); the first experiment's folders and the Drive backups are off limits for Astra (`[astra] forbidden_paths`, in AGENTS.md and flagged by `review`). `eval-math` reuses the generations of the original from the first experiment (`[eval] reuse_generations_from`) and does not evaluate the Mythos models again.
 
+**Offline edit and `wsp branches` (2026-11-29).** Offline checks on the Mac (docs/results) led to `wsp branches` (branch points of saved texts, direct logit attribution) and to an edit built from it without any generation (`attribution_edit`, a reference model of [configs/qwen35_math.toml](configs/qwen35_math.toml), built by [tools/analysis/wait_edit.py](tools/analysis/wait_edit.py)). The `eval-refs` step evaluates the original and the reference models only, without an exported model; reference models whose generations exist are not downloaded or built again. [configs/qwen35_math_branches.toml](configs/qwen35_math_branches.toml) runs a new session with the full tools plus `wsp branches`, in its own folders. On a new server:
+
+```
+python pipeline.py --config configs/qwen35_math.toml restore                     # first experiment, from the Drive backup
+python pipeline.py --config configs/qwen35_math.toml check download setup eval-refs
+python pipeline.py --config configs/qwen35_math_branches.toml all
+```
+
 ## Steps
 
 [docs/phases.md](docs/phases.md) explains in detail what happens in each step and how to read its result ([version française](docs/phases.fr.md)).

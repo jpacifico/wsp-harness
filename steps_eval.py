@@ -104,9 +104,10 @@ def language_rows(cfg) -> list[dict]:
             for i, (lang, x) in enumerate(items) for s in range(cfg["eval"]["language_samples"])]
 
 
-def generate(ctx, model_dir: Path, name: str, fingerprint: str, prompts: Path, sampling: dict | None = None,
+def generate(ctx, model_dir, name: str, fingerprint: str, prompts: Path, sampling: dict | None = None,
              max_tokens: int | None = None) -> dict:
-    """Generations of one model on a test set (next to its prompts), reused if neither the prompts nor the model changed."""
+    """Generations of one model on a test set (next to its prompts), reused if neither the prompts nor the model changed.
+    model_dir can be a function returning the folder: it is only called when the generations must be made."""
     d = prompts.parent
     out, meta = d / f"{name}.jsonl", d / f"{name}.meta.json"
     sampling = sampling or ctx.cfg["harness"]["sampling"]
@@ -124,6 +125,7 @@ def generate(ctx, model_dir: Path, name: str, fingerprint: str, prompts: Path, s
         log.info("%s: generations already done, reused.", name)
     else:
         log.info("%s: generating answers…", name)
+        model_dir = model_dir() if callable(model_dir) else model_dir
         t0 = time.time()
         run([sys.executable, ctx.paths.harness / gen_script(ctx.cfg), model_dir, prompts, out, max_tokens,
              json.dumps(sampling)], cwd=ctx.paths.harness)
@@ -325,9 +327,60 @@ def edit_factors(original: Path, edited: Path, names: list[str], k: int = 4) -> 
     return out
 
 
+def reference_fingerprint(ref: dict) -> str:
+    if ref.get("build"):
+        return f"build:{file_sha(src_path(ref['build']))}:{json.dumps(ref.get('args', []))}"
+    fp = f"ref:{ref['repo']}@{ref.get('revision', 'main')}"
+    return fp + ":" + ",".join(sorted(ref["tensors"])) if ref.get("tensors") else fp
+
+
+def build_reference(ctx, ref: dict) -> Path:
+    """An edit built by a script of this repo from the original weights (e.g. tools/analysis/wait_edit.py build OUT
+    ARGS...): the script writes .safetensors files of tensors into OUT; they replace those tensors in a copy of the
+    original."""
+    from safetensors import safe_open
+    from safetensors.torch import load_file, save_file
+    p = ctx.paths
+    top = p.root / "reference_models"
+    out, d = top / "_built" / ref["name"], top / ref["name"]
+    for x in (out, d):
+        if x.exists():
+            shutil.rmtree(x)
+    out.mkdir(parents=True)
+    log.info("%s: building the edit with %s %s…", ref["name"], ref["build"], " ".join(ref.get("args", [])))
+    run([sys.executable, src_path(ref["build"]), "build", out, *ref.get("args", [])], cwd=SRC,
+        env={**os.environ, "WSP_ORIG": str(p.original)})
+    new = {}
+    for f in sorted(out.glob("*.safetensors")):
+        with safe_open(str(f), "pt") as h:
+            new.update({k: h.get_tensor(k) for k in h.keys()})
+    if not new:
+        raise StepError(f"{ref['name']}: the build script wrote no tensor.")
+    wo = _weight_map(p.original)
+    unknown = [k for k in new if k not in wo]
+    if unknown:
+        raise StepError(f"{ref['name']}: unknown tensors {unknown}")
+    shutil.copytree(p.original, d, ignore=shutil.ignore_patterns(".cache"))
+    by_shard = {}
+    for k in new:
+        by_shard.setdefault(wo[k], []).append(k)
+    for shard, keys in by_shard.items():
+        tensors = load_file(str(d / shard))
+        for k in keys:
+            if tuple(new[k].shape) != tuple(tensors[k].shape):
+                raise StepError(f"{ref['name']}: shape changed for {k}")
+            tensors[k] = new[k].to(tensors[k].dtype).contiguous()
+        save_file(tensors, str(d / shard), metadata={"format": "pt"})
+    log.info("%s: %d tensor(s) replaced: %s", ref["name"], len(new), sorted(new))
+    return d
+
+
 def prepare_reference(ctx, ref: dict) -> tuple[Path, str]:
     """A published edit of the target model, downloaded for the evaluation only. With "tensors": the original weights
-    with only those tensors taken from the repo. Returns (model folder, fingerprint)."""
+    with only those tensors taken from the repo. With "build": an edit built by a script of this repo.
+    Returns (model folder, fingerprint)."""
+    if ref.get("build"):
+        return build_reference(ctx, ref), reference_fingerprint(ref)
     from huggingface_hub import snapshot_download
     from safetensors import safe_open
     from safetensors.torch import load_file, save_file
@@ -368,24 +421,29 @@ def prepare_reference(ctx, ref: dict) -> tuple[Path, str]:
     return d, fp + ":" + ",".join(sorted(ref["tensors"]))
 
 
-def eval_math(ctx):
-    """Held-out math benchmarks (never shown to Astra), thinking mode, last \\boxed{} graded with math-verify."""
+def eval_math(ctx, refs_only: bool = False):
+    """Held-out math benchmarks (never shown to Astra), thinking mode, last \\boxed{} graded with math-verify.
+    refs_only (step eval-refs): the original and the reference models only, without an exported model."""
     from steps_agent import stop_worker
     p, e = ctx.paths, ctx.cfg["eval"]
     if not e["math_sets"]:
         return "skipped (no math_sets in the configuration)"
     stop_worker(p)
-    m = manifest(p)
-    summary = {"model_fingerprint": m["fingerprint"], "models": {}, "pairs": {}, "settings": {
+    m = None if refs_only else manifest(p)
+    summary = {"model_fingerprint": m["fingerprint"] if m else None, "models": {}, "pairs": {}, "settings": {
         "sampling": ctx.cfg["harness"]["sampling"], "max_tokens": ctx.cfg["harness"]["max_tokens"],
         "chat_template_kwargs": ctx.cfg["harness"]["chat_template_kwargs"]}}
-    runs = [("original", p.original, "original", None, None, None), ("edited", p.export, m["fingerprint"], None, None, None)]
+    runs = [("original", p.original, "original", None, None, None)]
+    if not refs_only:
+        runs.append(("edited", p.export, m["fingerprint"], None, None, None))
     if e.get("control_no_thinking"):        # the original with thinking disabled: what thinking mode costs this model
         runs.append(("original_no_thinking", p.original, "original", e["no_thinking_sampling"], e["no_thinking_max_tokens"],
                      {"enable_thinking": False}))
+    prepared = {}
+    def ref_dir(ref):                        # downloaded or built only if its generations are not already there
+        return lambda: prepared.setdefault(ref["name"], prepare_reference(ctx, ref)[0])
     for ref in e.get("reference_models") or []:     # published edits of the same model, under the same protocol
-        d, fp = prepare_reference(ctx, ref)
-        runs.append((ref["name"], d, fp, None, None, None))
+        runs.append((ref["name"], ref_dir(ref), reference_fingerprint(ref), None, None, None))
     for set_name in e["math_sets"]:
         d = p.evals / "math" / set_name
         d.mkdir(parents=True, exist_ok=True)
@@ -410,18 +468,28 @@ def eval_math(ctx):
             summary["models"].setdefault(name, {})[set_name] = math_stats(sc)
             if name == "original":
                 orig = {x["id"]: x["ok"] for x in sc}
-            if name == "edited":
-                summary["pairs"][set_name] = {"fixed": sum(1 for x in sc if x["ok"] and not orig[x["id"]]),
-                                              "broken": sum(1 for x in sc if not x["ok"] and orig[x["id"]])}
+            if name != "original" and not chat_kw:     # paired with the original: answers fixed and broken
+                key = set_name if name == "edited" else f"{set_name}/{name}"
+                summary["pairs"][key] = {"fixed": sum(1 for x in sc if x["ok"] and not orig[x["id"]]),
+                                         "broken": sum(1 for x in sc if not x["ok"] and orig[x["id"]])}
             log.info("%s / %s: %s", set_name, name, summary["models"][name][set_name])
-        (p.evals / "math" / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+        (p.evals / "math" / ("summary_refs.json" if refs_only else "summary.json")).write_text(
+            json.dumps(summary, indent=1), encoding="utf-8")
     if (p.root / "reference_models").exists():      # not left on disk, where a later Astra session could read them
         shutil.rmtree(p.root / "reference_models")
     log.info("\n%s", text_table(*math_table(summary)))
-    backup(ctx.cfg, p, "eval-math")
+    backup(ctx.cfg, p, "eval-refs" if refs_only else "eval-math")
     s = summary["models"]
     first = e["math_sets"][0]
+    if refs_only:
+        return f"{first}: " + ", ".join(f"{k} {v[first]['acc_pct']}%" for k, v in s.items())
     return f"{first}: original {s['original'][first]['acc_pct']}% -> edited {s['edited'][first]['acc_pct']}%"
+
+
+def eval_refs(ctx):
+    """The original and the reference models of the configuration on the math sets, without an exported model
+    (e.g. an edit built offline). Generations already made are reused."""
+    return eval_math(ctx, refs_only=True)
 
 
 def math_table(summary: dict):
@@ -561,7 +629,9 @@ def results(ctx):
     if math:
         parts += ["## Math (held-out)", "", "Thinking mode, last \\boxed{} graded with math-verify. SE: standard error over "
                   "samples and over problems.", "", md_table(*math_table(math)), ""]
-        parts += [f"- `{k}`: {v['fixed']} answer(s) fixed, {v['broken']} broken by the edit" for k, v in math["pairs"].items()] + [""]
+        parts += [f"- `{k.split('/')[0]}`: {v['fixed']} answer(s) fixed, {v['broken']} broken by "
+                  + (f"`{k.split('/', 1)[1]}`" if "/" in k else "the edit") + " (against the original)"
+                  for k, v in math["pairs"].items()] + [""]
     if lm:
         parts += ["## LM Evaluation Harness", "", md_table(*lm_table(lm)), ""]
     for title, obj in [("Astra's prediction (before the edits)", pred), ("Astra's edit report", edit_report)]:

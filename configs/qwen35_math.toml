@@ -98,6 +98,14 @@ name = "mythos_18_passes"                       # the published model: edit 1 + 
 repo = "keyvan-ai/Mythos-WSP-Qwen3.5-0.8B"
 revision = "4925d718b4cfcbb4cfc3c4c10450608602eb4a32"
 
+# Built offline (2026-11-29) from `wsp branches`-style attribution, without generation: the " Wait" unembedding
+# direction projected out of the attention output of layers 15, 19, 23 (docs/results/2026-11-28-qwen35-math-calibration.md).
+# Built from the original weights by the script; evaluate it alone with the `eval-refs` step.
+[[eval.reference_models]]
+name = "attribution_edit"
+build = "tools/analysis/wait_edit.py"
+args = ["15,19,23", "ĠWait"]
+
 [publish]
 repo = "jpacifico/Qwen3.5-0.8B-wsp-math"
 private = true

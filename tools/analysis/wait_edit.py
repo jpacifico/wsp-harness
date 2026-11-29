@@ -8,7 +8,7 @@ Usage:
   python wait_edit.py build OUT_DIR [layers] [tokens]      write the edited o_proj tensors (safetensors) + a summary
   python wait_edit.py logp RESULTS.pt EDIT_DIR OUT.pt [device]
       log p of the actual next token, under the edit, at the positions recorded by restart_checks.py
-Env: WSP_ORIG, WSP_MYTHOS10, WSP_RUNS (as restart_checks.py).
+Env: WSP_ORIG; WSP_MYTHOS10 (optional for build: comparison with the Mythos edit); WSP_RUNS (logp).
 """
 import gzip, json, os, sys
 from pathlib import Path
@@ -39,18 +39,17 @@ def build(out, layers=(15, 19, 23), tokens=("ĠWait",)):
     Q, _ = torch.linalg.qr(V)                                  # orthonormal basis, hidden x k
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
     tensors, summary = {}, {"tokens": list(tokens), "layers": list(layers), "per_layer": {}}
-    mythos_dir = Path(os.environ["WSP_MYTHOS10"])
+    mythos_dir = Path(os.environ["WSP_MYTHOS10"]) if os.environ.get("WSP_MYTHOS10") else None   # optional comparison
     for L in layers:
         W = load(ORIG, NAME.format(L))
         Wn = W - Q @ (Q.T @ W)
         tensors[NAME.format(L)] = Wn.to(torch.bfloat16).contiguous()
         dW = Wn - W
-        dM = load(mythos_dir, NAME.format(L)) - W
-        summary["per_layer"][L] = {
-            "relative_change": float(dW.norm() / W.norm()),
-            "mythos_relative_change": float(dM.norm() / W.norm()),
-            "cosine_with_mythos_change": float((dW * dM).sum() / (dW.norm() * dM.norm())),
-        }
+        summary["per_layer"][L] = {"relative_change": float(dW.norm() / W.norm())}
+        if mythos_dir:
+            dM = load(mythos_dir, NAME.format(L)) - W
+            summary["per_layer"][L].update(mythos_relative_change=float(dM.norm() / W.norm()),
+                                           cosine_with_mythos_change=float((dW * dM).sum() / (dW.norm() * dM.norm())))
     save_file(tensors, str(out / "o_proj.safetensors"))
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))

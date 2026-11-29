@@ -17,6 +17,8 @@ Steps, in order:
   export         rebuild and export the edited model, compare it with the original
   eval-language  held-out language test, original vs edited
   eval-tasks     held-out test of small agentic-pipeline tasks (if configured), original vs edited
+  eval-math      held-out math sets (if configured): original, edited, no-thinking control and reference models
+  eval-refs      the same for the original and the reference models only (no exported model needed)
   eval-lm        LM Evaluation Harness, original vs edited
   results        report/results.md
   publish        model card; upload to Hugging Face only with --yes
@@ -60,6 +62,7 @@ STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download
          Step("edit", steps_agent.edit, costly=True), Step("review", steps_agent.review),
          Step("export", steps_eval.export), Step("eval-language", steps_eval.eval_language),
          Step("eval-tasks", steps_eval.eval_tasks), Step("eval-math", steps_eval.eval_math),
+         Step("eval-refs", steps_eval.eval_refs),
          Step("eval-lm", steps_eval.eval_lm), Step("results", steps_eval.results), Step("publish", steps_eval.publish),
          Step("archive", steps_agent.archive)]
 BY_NAME = {s.name: s for s in STEPS}
