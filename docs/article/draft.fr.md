@@ -237,7 +237,14 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 
 ## 8. Aller jusqu'à 18 passes
 
-[À FAIRE : suite de la session 1 avec 8 passes de plus (18 au total), comme dans le rapport Mythos. Ici, l'agent ne reçoit pas d'objectif : on lui demande seulement de continuer à améliorer le modèle. Comparaison avec Mythos à 18 passes (58,3 %) et avec le modèle original réflexion désactivée (46,0 %).]
+Le rapport Mythos passe de 10 à 18 passes en donnant 8 passes de plus à l'agent. Nous avons fait de même avec la session 1, avec **une différence importante dans la consigne donnée à l'agent** :
+
+- **Mythos, passes 11 à 18 :** l'expérimentateur a donné à l'agent un objectif précis : construire un petit circuit qui détecte la répétition et termine le raisonnement. L'agent l'a construit, et le score est passé de 32,5 % à 58,7 %.
+- **Astra, passes 11 à 18 :** aucun objectif n'a été donné. On a seulement indiqué à l'agent qu'il disposait de 8 passes de plus, en lui demandant de continuer à améliorer le modèle et de choisir lui-même quoi chercher.
+
+Les deux résultats à 18 passes ne mesurent donc pas la même chose. Celui de Mythos mesure ce qu'un agent obtient quand un humain lui indique la bonne réparation. Le nôtre mesure ce que l'agent trouve seul.
+
+[À FAIRE : ce qu'a fait Astra pendant les passes 11 à 18 (raisonnement imbriqué localisé et contrôlé, deux modifications écartées faute de gain, affinage de la correction des boucles), et le résultat sur MATH-500, comparé à Mythos à 18 passes (58,3 %) et au modèle original réflexion désactivée (46,0 %).]
 
 ## 9. Limites
 

@@ -238,7 +238,14 @@ Comparisons on the same answers (standard error in brackets):
 
 ## 8. Going to 18 passes
 
-[TODO: continuation of session 1 with 8 more passes (18 in total), as in the Mythos report. Here the agent is not given a goal: it is only asked to improve the model further. Compare with Mythos at 18 passes (58.3%) and with the original model with thinking disabled (46.0%).]
+The Mythos report goes from 10 to 18 passes by giving the agent 8 more passes. We did the same with session 1, with **one important difference in how the agent was instructed**:
+
+- **Mythos, passes 11 to 18:** the experimenter gave the agent a precise goal: build a small circuit that detects repetition and ends the reasoning. The agent built it, and the score rose from 32.5% to 58.7%.
+- **Astra, passes 11 to 18:** no goal was given. The agent was only told that it had 8 more passes and asked to improve the model further, choosing for itself what to look for.
+
+The two 18-pass results therefore do not measure the same thing. Mythos's measures what an agent achieves when a human points it to the right repair. Ours measures what the agent finds on its own.
+
+[TODO: what Astra did in passes 11 to 18 (nested reasoning located and controlled, two changes discarded on accuracy, refinement of the loop correction), and the MATH-500 result, compared with Mythos at 18 passes (58.3%) and with the original model with thinking disabled (46.0%).]
 
 ## 9. Limits
 
