@@ -11,7 +11,7 @@ from pathlib import Path
 
 from common import SRC, StepError, fresh_harness_state, gen_script, log, render, run, src_path, wsp
 
-HARNESS_FILES = ["wsp.py", "_gen.py", "_gen_hf.py", "_trace.py", "_logprobs.py", "_checks.py"]
+HARNESS_FILES = ["wsp.py", "_gen.py", "_gen_hf.py", "_trace.py", "_logprobs.py", "_branches.py", "_checks.py"]
 
 
 def make_dirs(p) -> None:
@@ -218,7 +218,9 @@ def limit_values(ctx) -> dict:
                 LOGPROBS_CONTINUATIONS=l["logprobs_continuations"], LOGPROBS_MAX_LENGTH=l["logprobs_max_length"],
                 TRACE_SUMMARY_TEXTS=t["max_texts_summary"], TRACE_TOKENS_TEXTS=t["max_texts_tokens"],
                 TRACE_ATTN_TEXTS=t["max_texts_attn"], TRACE_LAYERS=t["max_layers_detailed"],
-                TRACE_LENGTH=t["max_length"], TRACE_LENGTH_DETAILED=t["max_length_detailed"])
+                TRACE_LENGTH=t["max_length"], TRACE_LENGTH_DETAILED=t["max_length_detailed"],
+                BRANCHES_TEXTS=l["branches_texts"], BRANCHES_POINTS=l["branches_points"],
+                BRANCHES_LENGTH=l["branches_max_length"])
 
 
 def harness_config(ctx) -> dict:
@@ -322,4 +324,9 @@ def smoke(ctx):
     run([sys.executable, p.harness / "_trace.py", p.original, tmp / "smoke_trace.jsonl", tmp / "smoke_trace.pt", "0", "tokens",
          "resid,attn_out,mlp_out", "512"], cwd=p.harness)
     log.info("wsp trace works")
-    return "the model answers; trace and logprobs work"
+    (tmp / "smoke_br.jsonl").write_text(json.dumps({"id": "b", "prompt": "What is 2 + 3?", "response": "2 + 3 = 5. Wait, let me check: 2 + 3 = 5."}))
+    run([sys.executable, p.harness / "_branches.py", p.original, tmp / "smoke_br.jsonl", tmp / "smoke_br.json", tmp / "smoke_br.pt",
+         "0.3", "4", "5", "512", "[]"], cwd=p.harness)
+    br = json.loads((tmp / "smoke_br.json").read_text(encoding="utf-8"))["summary"]
+    log.info("wsp branches works: %d points, first pairs %s", br["points"], br["pairs"][:2])
+    return "the model answers; trace, logprobs and branches work"

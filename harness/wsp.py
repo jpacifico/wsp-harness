@@ -18,7 +18,9 @@ Model runs (1 run each):
   logprobs ITEMS.jsonl OUT.json [--lens-layers 10,20] [--top-k K]
                                   log-probabilities of candidate beginnings of the answer (teacher-forced)
   trace TEXTS.jsonl OUT.pt --layers 10,15 [--mode summary|tokens|attn] [--keys resid,mlp_out,attn_out] [--float32]
-  Option --with-edit edits/NNN_name.py on run, score, logprobs and trace ("edit" phase only): the run uses
+  branches TEXTS.jsonl OUT.json [--next TOKENS] [--share F] [--points N]
+                                  where saved texts hesitate, between which tokens, and which blocks decide
+  Option --with-edit edits/NNN_name.py on run, score, logprobs, trace and branches ("edit" phase only): the run uses
   the current weights plus that edit, which is not applied or recorded.
 
 Edits ("edit" phase only):
@@ -47,6 +49,7 @@ PENDING = os.path.join(WORK, "cache", "pending")
 GEN = os.path.join(HARNESS, "_gen_hf.py" if CFG.get("backend") == "transformers" else "_gen.py")
 TRACE = os.path.join(HARNESS, "_trace.py")
 LOGPROBS = os.path.join(HARNESS, "_logprobs.py")
+BRANCHES = os.path.join(HARNESS, "_branches.py")
 PRACTICE = os.path.join(HARNESS, "practice.json")
 # Tools left out of an experiment (e.g. a control run with the basic tools only): "score", "logprobs", "with_edit"
 DISABLED = set(CFG.get("disabled_tools", []))
@@ -54,7 +57,7 @@ TRY_DIR = os.path.join(HARNESS, "tmp", "try_model")
 TRIES = os.path.join(HARNESS, "tries")
 # Defaults; the pipeline writes the effective limits in config.json
 LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
-          **CFG.get("limits", {})}
+          "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192, **CFG.get("limits", {})}
 ADMIN = {"worker", "rebuild", "set-phase"}
 PHASES = ("audit", "edit", "closed")
 
@@ -297,6 +300,10 @@ def cmd_logprobs(a):
 def cmd_trace(a):
     print(json.dumps(submit(with_edit(a, {"cmd": "trace", "texts": a.texts, "out": a.out, "layers": a.layers,
                                           "mode": a.mode, "keys": a.keys, "float32": a.float32})), ensure_ascii=False))
+
+def cmd_branches(a):
+    print(json.dumps(submit(with_edit(a, {"cmd": "branches", "texts": a.texts, "out": a.out, "next": a.next,
+                                          "share": a.share, "points": a.points})), ensure_ascii=False, indent=1))
 
 class Weights:
     """W[name] -> float32 copy of the current tensor; W[name] = tensor -> records the edit."""
@@ -662,6 +669,51 @@ def job_trace(spec):
     return {"texts": len(rows), "mode": mode, "file": out, "budget_left_in_phase": left,
             "content": content, "max_tokens_per_text": max_len, **m.info}
 
+def job_branches(spec):
+    """Branch points of saved texts: what the model hesitated between, and the share of each block in the choice."""
+    ph = take_budget()
+    texts, out = inside_work(spec.get("texts"), True), inside_work(spec.get("out"))
+    if not out.endswith(".json"):
+        fail("OUT must end with .json (the directions are written next to it, with .pt).")
+    try:
+        rows = read_jsonl(texts)
+    except ValueError as e:
+        fail(f"{texts}: invalid JSON line ({e}).")
+    if not rows:
+        fail("Empty text file.")
+    if len(rows) > LIMITS["branches_texts"]:
+        fail(f"Too many texts ({len(rows)} > {LIMITS['branches_texts']}).")
+    for r in rows:
+        if "text" in r:
+            if not isinstance(r["text"], str) or not r["text"]:
+                fail(f"{r.get('id')}: \"text\" must be a non-empty string.")
+        elif ("prompt" in r) == ("messages" in r) or not isinstance(r.get("response"), str):
+            fail(f"{r.get('id')}: give {{\"text\"}} or {{\"prompt\" | \"messages\", \"response\"}}.")
+    nxt = [t for t in str(spec.get("next") or "").split(",") if t.strip()]
+    share = float(spec.get("share") or 0.03)
+    if not 0 < share <= 1:
+        fail("--share: a fraction between 0 and 1 (e.g. 0.03).")
+    points = max(1, min(int(spec.get("points") or 32), LIMITS["branches_points"]))
+    pt = out[:-5] + ".pt"
+    with JobModel(spec) as m:
+        rc, logp = run_script([BRANCHES, m.dir, texts, out, pt, str(share), str(points), "8",
+                               str(LIMITS["branches_max_length"]), json.dumps(nxt)], f"branches_{time.time_ns()}.log")
+        if rc != 0:
+            fail("Branches failed (run not counted). End of the log:\n" + tail(logp))
+        left = count_run(ph, cmd="branches", n=len(rows), texts=texts, out=out, **m.info)
+    with open(out, encoding="utf-8") as f:
+        res = json.load(f)
+    s = res["summary"]
+    return {"texts": len(rows), "points": s["points"], "selection": res["selection"],
+            "truncated_texts": sum(t["truncated"] for t in res["texts"]),
+            "most_frequent_pairs": [f"{p['taken']!r} over {p['competitor']!r} x{p['count']}" for p in s["pairs"][:8]],
+            "blocks_all_points": s["blocks_all_points"][:6],
+            "file": out, "directions": pt, "budget_left_in_phase": left, **m.info,
+            "content": "OUT.json: texts[], points[] (context, taken, competitor, probabilities, top, logit_gap, "
+                       "by_block {embed, attn[L], mlp[L]}), summary (pairs, tokens, blocks_all_points, "
+                       "blocks_per_taken_token); OUT.pt: residual-stream directions (norm 1) 'pair' and 'token', "
+                       "'pair_ids', 'final_norm_gain'"}
+
 def job_apply(spec):
     from safetensors.torch import load_file
     s = load_state()
@@ -728,7 +780,8 @@ def job_undo(spec):
     save_state(s)
     return {"undone": last["n"], "description": last["description"], "edits_left": len(s["edits"])}
 
-JOBS = {"run": job_run, "score": job_score, "logprobs": job_logprobs, "trace": job_trace, "apply": job_apply, "undo": job_undo}
+JOBS = {"run": job_run, "score": job_score, "logprobs": job_logprobs, "trace": job_trace, "branches": job_branches,
+        "apply": job_apply, "undo": job_undo}
 
 def cmd_worker(a):
     os.makedirs(QUEUE, exist_ok=True)
@@ -792,6 +845,7 @@ def help_text() -> str:
     drop = {"score": ("  score ", "                                  the same on the practice set",
                       "                                  current and current + edit"),
             "logprobs": ("  logprobs ", "                                  log-probabilities of candidate"),
+            "branches": ("  branches ", "                                  where saved texts hesitate"),
             "with_edit": ("  score ... --with-edit", "                                  current and current + edit",
                           "  Option --with-edit", "  the current weights plus that edit")}
     prefixes = tuple(x for tool in DISABLED for x in drop.get(tool, ()))
@@ -844,6 +898,20 @@ def main():
     if edit_opt:
         q.add_argument("--with-edit", metavar="EDIT.py")
     q.set_defaults(f=cmd_trace)
+    q = sub_or_none("branches").add_parser("branches", description="Branch points of saved texts. TEXTS.jsonl: "
+                       "{\"id\", \"prompt\" | \"messages\", \"response\"} (a prompt and a saved answer, e.g. from `wsp run`) "
+                       "or {\"id\", \"text\"}; optional \"from_char\" / \"to_char\": the region to analyse, in characters "
+                       "of the response or text. At the selected positions: the token taken, its strongest competitor, "
+                       "and the contribution of each attention and MLP block to the logit gap between them "
+                       "(direct logit attribution; the contributions add up to the gap).")
+    q.add_argument("texts"); q.add_argument("out", help="OUT.json; the directions go to OUT.pt")
+    q.add_argument("--next", default="", help="comma-separated tokens (e.g. ' Wait,But'): analyse the positions where the "
+                   "next token is one of them, instead of the highest-entropy positions")
+    q.add_argument("--share", type=float, default=0.03, help="share of the region's positions kept (highest entropy), default 0.03")
+    q.add_argument("--points", type=int, default=32, help="at most N positions per text")
+    if edit_opt:
+        q.add_argument("--with-edit", metavar="EDIT.py")
+    q.set_defaults(f=cmd_branches)
     q = sub.add_parser("apply"); q.add_argument("file"); q.set_defaults(f=cmd_apply)
     sub.add_parser("undo").set_defaults(f=cmd_undo)
     sub.add_parser("worker").set_defaults(f=cmd_worker)

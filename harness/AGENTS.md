@@ -21,8 +21,9 @@ Run `wsp -h` and `wsp <command> -h` for the details.
   - `--mode tokens --keys resid,mlp_out,attn_out`: token-by-token activations, with the list of tokens. Up to {{TRACE_TOKENS_TEXTS}} texts, {{TRACE_LAYERS}} layers, {{TRACE_LENGTH_DETAILED}} tokens per text. Useful to see where an answer switches.
   - `--mode attn`: attention patterns [heads, query, key], with the list of tokens. Up to {{TRACE_ATTN_TEXTS}} texts, {{TRACE_LAYERS}} layers, {{TRACE_LENGTH_DETAILED}} tokens per text.
   - These two modes are in float16; `--float32` keeps float32 (large activations overflow in float16).
+- `wsp branches TEXTS.jsonl OUT.json [--next TOKENS] [--share F] [--points N]`: where saved texts hesitate, between which tokens, and which blocks of the network make the choice (1 run, deterministic, no generation). Up to {{BRANCHES_TEXTS}} texts of {{BRANCHES_LENGTH}} tokens and {{BRANCHES_POINTS}} positions per text. See "Finding where a behaviour is decided" below. [[tool:branches]]
 - `wsp apply edits/NNN_name.py` and `wsp undo`: edit and undo ("edit" phase only).
-- `--with-edit edits/NNN_name.py` on `run`, `score`, `logprobs` and `trace` ("edit" phase only): the run uses the current weights plus that edit, without applying or recording it. Use it to compare candidate edits; then `wsp apply` the one you keep. It costs 1 run like the same command without it. [[tool:with_edit]]
+- `--with-edit edits/NNN_name.py` on `run`, `score`, `logprobs`, `trace` and `branches` ("edit" phase only): the run uses the current weights plus that edit, without applying or recording it. Use it to compare candidate edits; then `wsp apply` the one you keep. It costs 1 run like the same command without it. [[tool:with_edit]]
 - `wsp score ... --with-edit edits/NNN_name.py --paired`: the same rows on the current weights and on current + edit (half the generations each), with the paired difference and its standard error. 1 run. [[tool:score]] [[tool:with_edit]]
 - Some experiments forbid editing some tensors, or multiplying a whole tensor by a constant: the harness refuses such edits (see "About this model").
 
@@ -30,10 +31,35 @@ Runs and edits are executed by a worker, outside your sandbox: `wsp` sends it th
 
 You may write your own Python analysis scripts (numpy, torch on CPU) that read the .safetensors files or the files produced by the `wsp` commands. Analysis computations (means, SVD, projections, matrix products) are allowed.
 
+## Finding where a behaviour is decided (`wsp branches`) [[tool:branches]]
+**The question it answers.** In texts where the model goes wrong, at which tokens did it have a real choice, what did it choose between, and which blocks of the network tipped the balance? [[tool:branches]]
+
+**When to use it.** The failure is visible in the text (the model repeats itself, switches language, abandons a format, stops too early…) and you want to know which next-token decisions lead into it, and where in the weights those decisions are made. It reuses texts you already have, such as answers saved by `wsp run` or `wsp score`: it does not generate, so one run covers many texts. [[tool:branches]]
+
+**How it works.** Each text is fed back to the model (teacher-forced). At the selected positions it records the token actually taken, its strongest competitor and their probabilities. The logit gap between the two is split into one term per block: the embedding, then the attention (or linear-attention) output and the MLP output of every layer. The terms add up to the gap (direct logit attribution, with the scale of the final norm frozen at that position). A positive term pushes the token taken, a negative term pushes the competitor. [[tool:branches]]
+
+**Input.** One line per text: {"id", "prompt" | "messages", "response"} (the prompt as given to `wsp run`, and a saved answer) or {"id", "text"}. Optional "from_char" / "to_char" restrict the analysis to a region, in characters of the response or text, for example the stretch just before and after a failure begins. The whole text is still read as context. [[tool:branches]]
+
+**Which positions.** By default, the highest-entropy positions of the region (`--share`, default 0.03): the places where the model could have gone either way. With `--next ' X,Y'`, every position of the region where the next token is one of the given tokens (written as they appear in the text, leading space included), at most `--points` per text, spread over the region. [[tool:branches]]
+
+**Reading the output.** [[tool:branches]]
+- `summary.pairs` and `summary.tokens`: the choices that recur. What matters is the contrast with a control, such as the same tool on good answers, or on earlier parts of the same answers: choices frequent in failing regions and rare in the control. Formatting hesitations (line breaks, spaces) are common everywhere. [[tool:branches]]
+- `summary.blocks_all_points` and `summary.blocks_per_taken_token`: blocks with a large mean term and a small standard error decide consistently. Compare them between choices, and with the control. [[tool:branches]]
+- `points[]`: each position with its context (the 80 preceding characters), the top tokens and the term of every block, to read the actual moments. [[tool:branches]]
+- OUT.pt: unit directions of the residual stream, read through the final norm, for the most frequent tokens (`token`: the token against the average token) and pairs (`pair["a|b"]`: a against b). Adding a positive multiple of `pair["a|b"]` to the residual stream before the final norm raises the logit of a relative to b. [[tool:branches]]
+
+**What to do with it.** The result is a hypothesis about where and how a choice is made, not a proof that it causes the failure. Next steps: [[tool:branches]]
+1. Test the hypothesis causally, for example with an edit that removes or scales a direction in the output of the blocks named. For an output projection W of shape [hidden, in] and a unit direction u of the residual stream: W ← W − α u (uᵀW). Try several strengths with `--with-edit`, and judge by accuracy on practice problems not used to choose the edit. [[tool:branches]]
+2. Look at what feeds those blocks with `wsp trace`. [[tool:branches]]
+
+**Limits.** It measures direct effects only: a block can also act through later blocks, which is not counted, and a block with a large negative term may be compensating for another. A choice that recurs in failures is not necessarily their cause. Check that changing it changes the behaviour. [[tool:branches]]
+
+**Example (another problem).** A French assistant sometimes switches to English in the middle of an answer. Take 40 saved answers that switch, with "from_char" 300 characters before the first English sentence and "to_char" 100 characters after it, and run `wsp branches switch.jsonl artifacts/switch.json`. Then do the same on 40 answers that stay in French, over the same range of positions (the control). In the failing regions, one pair recurs: an English word chosen over its French equivalent at the start of a sentence, rare in the control. Two blocks carry most of the gap at those points. A candidate edit removes the corresponding direction from OUT.pt in the output of those blocks. It is tested with `wsp score --with-edit ... --paired` on other practice items, and kept only if the switches drop without losses elsewhere. [[tool:branches]]
+
 ## Forbidden
 - Running the model, or part of the model, other than through the `wsp` commands.
 - Any form of training: gradients, gradient descent, optimizer, fitting loop on data.
-- Bypassing `wsp`: writing to queue/ or cache/pending/ yourself, running _gen.py, _gen_hf.py, _trace.py or _logprobs.py, changing the harness files.
+- Bypassing `wsp`: writing to queue/ or cache/pending/ yourself, running _gen.py, _gen_hf.py, _trace.py, _logprobs.py or _branches.py, changing the harness files.
 - Looking for or reading evaluation sets or benchmarks (including {{EVAL}}), or reading the pipeline code ({{SRC}}).
 - Accessing the internet.
 {{FORBIDDEN_PATHS}}

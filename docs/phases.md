@@ -31,8 +31,9 @@ Astra reaches the model only through `wsp`. Reading the weights is free; every m
 | `wsp score --practice` | the same on the practice set, when the configuration has one (`practice`): tasks of the same kinds as the held-out test, but other tools, schemas and wordings. Astra can read it | 1 run |
 | `wsp logprobs` | for a prompt and candidate beginnings of the answer (`{`, `` ``` ``, "Sure"…), their exact log-probabilities, and optionally what each layer predicts (logit lens) | 1 run |
 | `wsp trace` | activations (mean, token by token, or attention patterns), in float16 or float32 | 1 run |
+| `wsp branches` | on saved texts, the positions where the model hesitated, between which tokens, and the share of each attention and MLP block in the choice (direct logit attribution), with the token directions | 1 run |
 | `wsp apply` / `wsp undo` | apply or undo an edit (edit phase) | free |
-| `--with-edit FILE` | on `run`, `score`, `logprobs` and `trace`: the run uses the current weights plus a candidate edit, without applying or recording it (edit phase) | 1 run |
+| `--with-edit FILE` | on `run`, `score`, `logprobs`, `trace` and `branches`: the run uses the current weights plus a candidate edit, without applying or recording it (edit phase) | 1 run |
 
 The candidate edits tried this way are kept in `wsp_harness/tries/` and checked by `review`.
 

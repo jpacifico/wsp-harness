@@ -31,8 +31,9 @@ Astra n'accède au modèle que par `wsp`. Lire les poids est gratuit ; chaque pa
 | `wsp score --practice` | la même chose sur le jeu d'entraînement, quand la configuration en a un (`practice`) : des tâches du même genre que le test à part, mais avec d'autres outils, schémas et formulations. Astra peut le lire | 1 passage |
 | `wsp logprobs` | pour un prompt et des débuts de réponse possibles (`{`, `` ``` ``, « Sure »…), leurs log-probabilités exactes, et au besoin ce que prédit chaque couche (logit lens) | 1 passage |
 | `wsp trace` | les activations (moyennes, token par token, ou motifs d'attention), en float16 ou float32 | 1 passage |
+| `wsp branches` | sur des textes déjà produits, les positions où le modèle a hésité, entre quels tokens, et la part de chaque bloc d'attention et de MLP dans le choix (attribution directe aux logits), avec les directions des tokens | 1 passage |
 | `wsp apply` / `wsp undo` | appliquer ou annuler une modification (phase de modification) | gratuit |
-| `--with-edit FICHIER` | sur `run`, `score`, `logprobs` et `trace` : le passage utilise les poids actuels plus une modification candidate, sans l'appliquer ni l'enregistrer (phase de modification) | 1 passage |
+| `--with-edit FICHIER` | sur `run`, `score`, `logprobs`, `trace` et `branches` : le passage utilise les poids actuels plus une modification candidate, sans l'appliquer ni l'enregistrer (phase de modification) | 1 passage |
 
 Les modifications candidates essayées ainsi sont gardées dans `wsp_harness/tries/` et relues par `review`.
 

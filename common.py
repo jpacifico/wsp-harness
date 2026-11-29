@@ -100,8 +100,9 @@ def src_path(rel: str) -> Path:
     return p if p.is_absolute() else SRC / p
 
 
-# Default limits of `wsp logprobs` and `wsp score`, overridden by [harness] limits in the configuration
-HARNESS_LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4}
+# Default limits of `wsp logprobs`, `wsp score` and `wsp branches`, overridden by [harness] limits in the configuration
+HARNESS_LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
+                  "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192}
 
 
 def render(template: str, **values) -> str:

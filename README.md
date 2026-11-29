@@ -135,7 +135,7 @@ Backups (everything except the full weights) go to `backup_dir` and/or `backup_h
 | `steps_setup.py`, `steps_agent.py`, `steps_eval.py` | The steps |
 | `common.py` | Configuration, paths, logging, backups |
 | `config.toml`, `configs/` | All settings, one file per model |
-| `harness/` | Installed on the server by `setup`: `wsp.py` (Astra's tool and the worker), `_gen.py` (vLLM), `_gen_hf.py` (transformers), `_trace.py` (activations), `_logprobs.py` (log-probabilities, logit lens), `_checks.py` (automatic checks shared with the evaluation), `practice/` (practice sets), `AGENTS.md` (Astra's rules) |
+| `harness/` | Installed on the server by `setup`: `wsp.py` (Astra's tool and the worker), `_gen.py` (vLLM), `_gen_hf.py` (transformers), `_trace.py` (activations), `_logprobs.py` (log-probabilities, logit lens), `_branches.py` (branch points and direct logit attribution), `_checks.py` (automatic checks shared with the evaluation), `practice/` (practice sets), `AGENTS.md` (Astra's rules) |
 | `prompts/` | Astra's prompts: audit, edit, summary of a previous session |
 | `eval/language_test.json` | Held-out language test (French prompts and an English control) |
 | `eval/agentic_tasks.json` | Held-out test of small agentic-pipeline tasks, in French and English |

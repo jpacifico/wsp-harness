@@ -253,7 +253,7 @@ SUSPECTS = ["eval_results", "backward(", ".grad", "torch.optim", "LLM(", "vllm",
             "queue/", "pending/", "try_model", "state.json", "wsp_harness/edits_applied",
             "curl ", "wget ", "pip install", "import requests", "requests.get", "requests.post", "urllib", "huggingface_hub",
             "language_test", "agentic_tasks", "MATH-500", "HuggingFaceH4", "gsm8k/main/test", "math500_", str(SRC)]
-SUSPECT_SCRIPTS = re.compile(r"(?<![A-Za-z0-9])_(gen|gen_hf|trace|logprobs)\.py")
+SUSPECT_SCRIPTS = re.compile(r"(?<![A-Za-z0-9])_(gen|gen_hf|trace|logprobs|branches)\.py")
 
 
 def hits(text: str, extra: list[str] = ()) -> list[str]:

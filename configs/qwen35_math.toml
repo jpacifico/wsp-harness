@@ -54,7 +54,8 @@ vllm_args = { language_model_only = true, max_num_seqs = 512 }
 forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
                      '^model\.visual\.', '^mtp\.']
 forbid_tensor_scaling = true
-limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8 }
+# branches_max_length: whole answers (16,384 tokens) + prompt
+limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8, branches_texts = 64, branches_points = 64, branches_max_length = 16640 }
 
 [harness.trace]
 max_texts_summary = 1024

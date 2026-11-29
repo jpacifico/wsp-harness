@@ -22,7 +22,7 @@ Advice:
 - Measure with enough power: the standard error of an accuracy is about 50/sqrt(n) points (4.4 at n = 128, 2.2 at n = 512). Compare a candidate with the current weights on the same problems with `wsp score ... --with-edit edits/NNN.py --paired`. Keep an edit only if its gain clearly exceeds its standard error on problems that were not used to choose it.
 - A lower share of cut answers does not by itself mean more correct answers: judge edits by accuracy.
 - Edits that change a tensor by a fraction of a percent usually have effects too small to see; test strengths large enough to matter.
-- Teacher-forced runs are cheap signal: `wsp logprobs` on up to 1024 reference solutions or failing texts (log-probabilities, ranks, logit lens), `wsp trace` for activations.
+- Teacher-forced runs are cheap signal: `wsp logprobs` on up to 1024 reference solutions or failing texts (log-probabilities, ranks, logit lens), `wsp trace` for activations, `wsp branches` for where saved failing answers hesitate and which blocks make those choices (see AGENTS.md).
 - Keep notes in reports/notes.md as you go.
 
 Steps:
