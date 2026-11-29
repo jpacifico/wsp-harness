@@ -234,6 +234,46 @@ Paired: against the original +23.7 (SE 1.6; 246 fixed, 9 broken); against Mythos
 
 **Reading.** The two sessions with `wsp branches` reached 42.0% and 32.2%; the two sessions without it, 13.1% and 15.0%. Both sessions with the tool converged on the same mechanism (stopping the " Wait" restart) by different routes, and both reach or exceed the 10-pass Mythos edit. The spread between sessions (about 10 points) is large: one session per condition would not have been enough to rank the agents precisely.
 
+### Controls and side effects (2026-11-29)
+
+All on MATH-500 (16,384 tokens, 1,000 answers) unless stated; paired differences with SE clustered by problem.
+
+**Controls.**
+
+| Model, thinking enabled | Accuracy | Cut at the limit |
+|---|---|---|
+| Original | 8.5% | 92.8% |
+| Random direction removed from attention `o_proj` of layers 15, 19, 23 (same rank, about the same 3% change per tensor as the " Wait" projection) | 8.0% | 93.2% |
+| " Wait" projection (attribution edit), evaluated twice on the same weights | 36.1% and 34.7% | 62.5% and 63.8% |
+| First step of session 1 alone (its restart projection, without the layer-15 loop correction) | 36.2% | 63.0% |
+| Session 1, full edit | 42.0% | 53.7% |
+
+- The random direction does nothing: the effect comes from the " Wait" direction, not from changing these tensors.
+- Two evaluations of identical weights differ by 1.4 points (vLLM batching is not bit-for-bit deterministic even with fixed seeds): differences of one or two points between models are within the noise of the evaluation itself.
+- Session 1's first step alone matches the attribution edit; its conditional loop correction adds about 6 points.
+
+**Side effects with thinking disabled** (Qwen's non-thinking sampler, 8,192 tokens):
+
+| MATH-500, thinking disabled | Accuracy |
+|---|---|
+| Original | 46.0% |
+| Mythos 5.1, 18 passes | 45.6% |
+| Mythos 5.1, 10 passes | 45.2% |
+| " Wait" projection (attribution) | 45.0% |
+| Astra + `wsp branches`, session 1 | 44.5% (paired −1.5, SE 1.5) |
+| Astra + `wsp branches`, session 2 | 44.0% |
+
+All edits, Mythos's included, cost 0.4 to 2 points with thinking disabled, within the noise: a shared property of these repairs, not of one agent or tool.
+
+**GSM8K** (test set, first 300 problems, 1 sample), session 1:
+
+| | Original | Session 1 | Paired difference |
+|---|---|---|---|
+| Thinking enabled | 14.7% | 69.3% | +54.7 (SE 3.0; 166 gained, 2 lost) |
+| Thinking disabled | 56.0% | 51.0% | −5.0 (SE 2.9) |
+
+Session 1 with thinking enabled beats the original with thinking disabled by +13.3 points (SE 3.2).
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
