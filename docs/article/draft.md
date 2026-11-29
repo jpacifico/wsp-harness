@@ -18,6 +18,18 @@ We built an open harness to run and measure such experiments under strict rules,
 
 This article explains the setting, the tool, the results and their limits.
 
+## Key results at a glance
+
+![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled: original model, GPT-6.2 Astra with and without the new tool, Claude Mythos 5.1](figures/math500_accuracy.png)
+
+All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score; a difference larger than about two standard errors is very unlikely to be due to chance.
+
+1. **The tool changes the result, far beyond chance.** Each of the two sessions with the tool beats each of the two sessions without it, by 17 to 29 points. That is 11 to 17 standard errors. On average, the tool adds **+23 points** (standard error 1.3). The worst session with the tool (32.2%) scores more than twice the best session without it (15.0%).
+2. **With the tool, the agent matches or beats a stronger agent at the same budget.** Astra's two sessions reach 32.2% and 42.0%, against 30.9% for Claude Mythos 5.1 with 10 passes. The best session is ahead by 11.1 points (standard error 1.5).
+3. **The repair carries over to another test.** On GSM8K, a different set of math word problems, the edited model goes from 14.7% to 69.3% (+54.7 points, standard error 3.0). It then does better with thinking enabled than the original model does with thinking disabled (+13.3 points, standard error 3.2): thinking becomes worthwhile instead of harmful.
+4. **The agent finds the right mechanism on its own.** In both sessions, without any hint, it traced the loops to the model restarting with the word "Wait" and acted on it. The first step of its repair alone gives 36.2%, the same score as a change we built independently from the tool's output (36.1%).
+5. **Limits, stated up front.** One model and one task; two sessions per condition, which differ by 10 points; and a probable small cost (1.5 to 5 points, not significant on its own) when the edited model is used with thinking disabled.
+
 ## 1. The setting
 
 ### 1.1 Editing weights instead of training

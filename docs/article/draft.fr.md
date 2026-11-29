@@ -17,6 +17,18 @@ Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expérien
 
 Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
+## Les résultats clés en un coup d'œil
+
+![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée : modèle original, GPT-6.2 Astra avec et sans le nouvel outil, Claude Mythos 5.1](figures/math500_accuracy.png)
+
+Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score. Un écart supérieur à environ deux erreurs types a très peu de chances d'être dû au hasard.
+
+1. **L'outil change le résultat, bien au-delà du hasard.** Chacune des deux sessions avec l'outil bat chacune des deux sessions sans l'outil, de 17 à 29 points. Cela représente 11 à 17 erreurs types. En moyenne, l'outil apporte **+23 points** (erreur type 1,3). La moins bonne session avec l'outil (32,2 %) fait plus du double de la meilleure session sans l'outil (15,0 %).
+2. **Avec l'outil, l'agent égale ou dépasse un agent plus puissant, à budget égal.** Les deux sessions d'Astra atteignent 32,2 % et 42,0 %, contre 30,9 % pour Claude Mythos 5.1 avec 10 passes. La meilleure session a 11,1 points d'avance (erreur type 1,5).
+3. **La réparation se retrouve sur un autre test.** Sur GSM8K, un autre ensemble de problèmes de maths rédigés, le modèle modifié passe de 14,7 % à 69,3 % (+54,7 points, erreur type 3,0). Il fait alors mieux réflexion activée que le modèle original réflexion désactivée (+13,3 points, erreur type 3,2) : la réflexion devient un avantage au lieu d'un handicap.
+4. **L'agent trouve seul le bon mécanisme.** Dans les deux sessions, sans aucun indice, il a relié les boucles au fait que le modèle repart sur le mot « Wait », et il a agi dessus. La première étape de sa réparation donne à elle seule 36,2 %, le même score qu'une modification que nous avons construite indépendamment à partir de la sortie de l'outil (36,1 %).
+5. **Les limites, dites d'emblée.** Un seul modèle et une seule tâche ; deux sessions par condition, qui diffèrent de 10 points ; et un probable petit coût (1,5 à 5 points, non significatif à lui seul) quand le modèle modifié est utilisé réflexion désactivée.
+
 ## 1. Le cadre
 
 ### 1.1 Modifier les poids plutôt qu'entraîner
