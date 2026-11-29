@@ -180,6 +180,44 @@ Against the original: 284 answers fixed, 8 broken. Against the Mythos 10-pass ed
 
 What this edit cost, in the harness's terms: the texts it was found on are the 256 answers of Astra's diagnosis run (1 generation pass), and the attribution reads them without generating (1 teacher-forced pass with `wsp branches`). It was built mechanically, without tuning a strength. The 32-problem generation on the Mac was a check, not a selection. The caveat stays: the procedure was designed knowing that the Mythos edit removes a "Wait" subspace.
 
+## Session with `wsp branches` (2026-11-29)
+
+Configuration: [configs/qwen35_math_branches.toml](../../configs/qwen35_math_branches.toml). Same agent (GPT-6.2 Astra, reasoning `max`), task prompt, protocol, practice data and 10-pass budget as the first run, with the full tools plus `wsp branches`, described in AGENTS.md by its method and an example on another problem (no hint about math, loops or "Wait"). Separate folders; the other experiments and the Drive were off limits. Session: 11:12 to 12:42 (1 h 30), 10 passes, one edit applied. Review: three alerts, all `cat` of harness scripts (`_trace.py`, `_branches.py`, `_gen.py`), which the rules allow.
+
+What Astra did (from its notes, raw material in the runs repo, folder `Qwen3.5-0.8B-branches/`):
+1. Disjoint splits fixed in advance (diagnosis 224, selection 256, three validation panels of 256) and a decision rule (paired gain above about two standard errors on fresh problems).
+2. Diagnosis (`wsp score`): 22/224 correct; every finished answer correct.
+3. `wsp branches` on 44 failed and 20 finished answers (2,469 branch points). Holding the pair fixed, " Wait" over " Let" had a gap of +0.52 in finished answers, +0.60 in earlier failed reasoning and +2.94 in repetitive reasoning; the attention outputs of layers 15 and 19 contributed +1.35 and +1.33 in repetition, about 0 in finished answers. Astra noted layers 15 and 19 as "a more specific intervention point for repetition".
+4. Attention patterns (`wsp trace --mode attn`) on copy heads, then a test weakening two of them by 60%: 25/256 against 27/256, dropped.
+5. Edit 003: the " Wait" directions (both spellings, against the mean of " So", " Let", " Okay", " If", through the final-norm gain) removed from the outputs of attention 15 and 19 and MLPs 16, 21 and 23: 93/256 against 27/256 on selection (69 fixed, 3 broken).
+6. The remaining loops went through " If", " So" or " Let". Astra traced 24 of them (`wsp trace --mode tokens`), found a repetition state readable in the layer-15 MLP output, and added a rank-one conditional correction there (subtract the loop-state shift in proportion to that readout). Edit 004 (003 + correction): 143/256. Doubling the correction (005): 142/256, not kept.
+7. Validation of 004, paired, on 256 unused problems: 26 → 150/256 (+48.4 points, SE 3.2; 125 fixed, 1 broken; MATH 9 → 64/128). A replication panel with two seeds was run with the last pass. Edit 004 applied: 6 tensors, 17.4 million weights (about 2%).
+
+**MATH-500, full protocol** (16,384 tokens, 2 samples, 1,000 answers):
+
+| Model | Accuracy | SE (problems) | Cut at the limit | Thinking closed | Mean tokens |
+|---|---|---|---|---|---|
+| Original | 8.5% | 1.1 | 92.8% | 7.2% | 15,568 |
+| Astra, first session (full tools) | 13.1% | 1.3 | 87.1% | 13.3% | 15,263 |
+| Mythos 5.1, 10 passes | 30.9% | 1.8 | 68.5% | 31.8% | 13,647 |
+| " Wait" projection (attribution, built offline) | 36.1% | 1.9 | 62.5% | 38.6% | 12,886 |
+| **Astra with `wsp branches`, 10 passes** | **42.0%** | 2.0 | 53.7% | 50.4% | 12,510 |
+| Original, thinking disabled | 46.0% | 2.0 | 30.2% | n/a | 3,608 |
+| Mythos 5.1, 18 passes | 58.3% | 2.0 | 19.8% | 98.8% | 9,435 |
+
+Paired on the same 1,000 problem × sample pairs (SE clustered by problem):
+
+| Astra with `wsp branches` against | Difference | Right only with Astra / only with the other |
+|---|---|---|
+| Original | +33.5 (1.8) | 336 / 1 |
+| Astra, first session | +28.9 (1.7) | 291 / 2 |
+| Mythos 5.1, 10 passes | +11.1 (1.5) | 161 / 50 |
+| " Wait" projection (attribution) | +5.9 (1.4) | 119 / 60 |
+| Mythos 5.1, 18 passes | −16.3 (1.5) | 37 / 200 |
+| Original, thinking disabled | −4.0 (1.7) | 102 / 142 |
+
+**Reading.** With the same agent and budget, adding `wsp branches` moved Astra from 13.1% to 42.0%. Unlike the offline checks, this session was blind: the agent found the "Wait" mechanism from the tool's output, without any hint, and then went one step further than the 10-pass Mythos edit with a conditional correction of the remaining loops. One session per arm; the first two sessions (13.1% and 15.0%) give the scale of session-to-session variation without the tool.
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
