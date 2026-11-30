@@ -20,7 +20,9 @@ Model runs (1 run each):
   trace TEXTS.jsonl OUT.pt --layers 10,15 [--mode summary|tokens|attn] [--keys resid,mlp_out,attn_out] [--float32]
   branches TEXTS.jsonl OUT.json [--next TOKENS] [--share F] [--points N]
                                   where saved texts hesitate, between which tokens, and which blocks decide
-  Option --with-edit edits/NNN_name.py on run, score, logprobs, trace and branches ("edit" phase only): the run uses
+  fork FORKS.jsonl OUT.jsonl [--max-tokens N]
+                                  continue saved texts from a chosen point, after an optional imposed text
+  Option --with-edit edits/NNN_name.py on run, score, logprobs, trace, branches and fork ("edit" phase only): the run uses
   the current weights plus that edit, which is not applied or recorded.
 
 Edits ("edit" phase only):
@@ -50,6 +52,7 @@ GEN = os.path.join(HARNESS, "_gen_hf.py" if CFG.get("backend") == "transformers"
 TRACE = os.path.join(HARNESS, "_trace.py")
 LOGPROBS = os.path.join(HARNESS, "_logprobs.py")
 BRANCHES = os.path.join(HARNESS, "_branches.py")
+FORK = os.path.join(HARNESS, "_fork.py")
 PRACTICE = os.path.join(HARNESS, "practice.json")
 # Tools left out of an experiment (e.g. a control run with the basic tools only): "score", "logprobs", "with_edit"
 DISABLED = set(CFG.get("disabled_tools", []))
@@ -300,6 +303,10 @@ def cmd_logprobs(a):
 def cmd_trace(a):
     print(json.dumps(submit(with_edit(a, {"cmd": "trace", "texts": a.texts, "out": a.out, "layers": a.layers,
                                           "mode": a.mode, "keys": a.keys, "float32": a.float32})), ensure_ascii=False))
+
+def cmd_fork(a):
+    print(json.dumps(submit(with_edit(a, {"cmd": "fork", "forks": a.forks, "out": a.out, "max_tokens": a.max_tokens})),
+                     ensure_ascii=False, indent=1))
 
 def cmd_branches(a):
     print(json.dumps(submit(with_edit(a, {"cmd": "branches", "texts": a.texts, "out": a.out, "next": a.next,
@@ -714,6 +721,61 @@ def job_branches(spec):
                        "blocks_per_taken_token); OUT.pt: residual-stream directions (norm 1) 'pair' and 'token', "
                        "'pair_ids', 'final_norm_gain'"}
 
+def job_fork(spec):
+    """Counterfactual continuations: saved texts cut at a chosen point, an optional imposed text, then the model goes on
+    under the evaluation's sampling; optional checks grade the full answer."""
+    import _checks
+    ph = take_budget()
+    forks, out = inside_work(spec.get("forks"), True), inside_work(spec.get("out"))
+    try:
+        rows = read_jsonl(forks)
+    except ValueError as e:
+        fail(f"{forks}: invalid JSON line ({e}).")
+    if not rows:
+        fail("Empty file.")
+    if len(rows) > CFG["max_prompts_per_run"]:
+        fail(f"Too many forks ({len(rows)} > {CFG['max_prompts_per_run']}).")
+    for r in rows:
+        rid = r.get("id")
+        if ("prompt" in r) == ("messages" in r):
+            fail(f"{rid}: give either \"prompt\" or \"messages\".")
+        if not isinstance(r.get("response"), str):
+            fail(f"{rid}: \"response\" (the saved answer) is required.")
+        at = r.get("at_char")
+        if not isinstance(at, int) or not 0 <= at <= len(r["response"]):
+            fail(f"{rid}: \"at_char\" must be an integer between 0 and the length of the response.")
+        if not isinstance(r.get("insert", ""), str) or len(r.get("insert", "")) > 2000:
+            fail(f"{rid}: \"insert\" must be a string of at most 2,000 characters.")
+        if r.get("checks"):
+            try:
+                _checks.validate_item({"id": str(rid or "fork"), "prompt": "x", "checks": r["checks"]})
+            except _checks.CheckError as e:
+                fail(str(e))
+    mt = min(int(spec.get("max_tokens") or CFG["max_tokens"]), CFG["max_tokens"])
+    if CFG.get("backend") == "transformers":
+        os.environ["WSP_FORK_BACKEND"] = "hf"
+    with JobModel(spec) as m:
+        rc, logp = run_script([FORK, m.dir, forks, out, str(mt), json.dumps(CFG["sampling"])], f"fork_{time.time_ns()}.log")
+        if rc != 0:
+            fail("Fork failed (run not counted). End of the log:\n" + tail(logp))
+        left = count_run(ph, cmd="fork", n=len(rows), forks=forks, out=out, **m.info)
+    res = read_jsonl(out)
+    groups = {}
+    for x in res:
+        groups.setdefault(x["insert"], []).append(x)
+    summary = []
+    for ins, xs in groups.items():
+        g = {"insert": ins, "forks": len(xs), "cut_at_max_tokens": sum(x["finish_reason"] == "length" for x in xs),
+             "mean_new_tokens": round(sum(x["n_tokens"] for x in xs) / len(xs), 1)}
+        graded = [x for x in xs if "ok" in x]
+        if graded:
+            g["passed"] = sum(x["ok"] for x in graded)
+            g["graded"] = len(graded)
+        summary.append(g)
+    return {"forks": len(rows), "by_insert": summary, "file": out, "budget_left_in_phase": left, **m.info,
+            "content": "OUT.jsonl: id, at_char, insert, continuation, finish_reason, n_tokens, prefix_tokens, and with "
+                       "checks: ok, strict, why (graded on response[:at_char] + insert + continuation)"}
+
 def job_apply(spec):
     from safetensors.torch import load_file
     s = load_state()
@@ -781,7 +843,7 @@ def job_undo(spec):
     return {"undone": last["n"], "description": last["description"], "edits_left": len(s["edits"])}
 
 JOBS = {"run": job_run, "score": job_score, "logprobs": job_logprobs, "trace": job_trace, "branches": job_branches,
-        "apply": job_apply, "undo": job_undo}
+        "fork": job_fork, "apply": job_apply, "undo": job_undo}
 
 def cmd_worker(a):
     os.makedirs(QUEUE, exist_ok=True)
@@ -846,6 +908,7 @@ def help_text() -> str:
                       "                                  current and current + edit"),
             "logprobs": ("  logprobs ", "                                  log-probabilities of candidate"),
             "branches": ("  branches ", "                                  where saved texts hesitate"),
+            "fork": ("  fork ", "                                  continue saved texts from a chosen point"),
             "with_edit": ("  score ... --with-edit", "                                  current and current + edit",
                           "  Option --with-edit", "  the current weights plus that edit")}
     prefixes = tuple(x for tool in DISABLED for x in drop.get(tool, ()))
@@ -912,6 +975,16 @@ def main():
     if edit_opt:
         q.add_argument("--with-edit", metavar="EDIT.py")
     q.set_defaults(f=cmd_branches)
+    q = sub_or_none("fork").add_parser("fork", description="Counterfactual continuations of saved texts. FORKS.jsonl: "
+                       "{\"id\", \"prompt\" | \"messages\", \"response\" (a saved answer), \"at_char\" (where to cut it, in "
+                       "characters), \"insert\" (optional text imposed at that point), \"seed\" (optional), \"checks\" "
+                       "(optional, as in `wsp score`)}. The model reads the prompt, the response up to at_char and the "
+                       "inserted text, then goes on under the evaluation's sampling. With checks, the full answer "
+                       "(response[:at_char] + insert + continuation) is graded.")
+    q.add_argument("forks"); q.add_argument("out"); q.add_argument("--max-tokens", type=int)
+    if edit_opt:
+        q.add_argument("--with-edit", metavar="EDIT.py")
+    q.set_defaults(f=cmd_fork)
     q = sub.add_parser("apply"); q.add_argument("file"); q.set_defaults(f=cmd_apply)
     sub.add_parser("undo").set_defaults(f=cmd_undo)
     sub.add_parser("worker").set_defaults(f=cmd_worker)
@@ -922,7 +995,7 @@ def main():
         a.items, a.out = None, a.items
     if a.cmd == "score" and not a.out:
         p.error("score: OUT is required.")
-    for attr in ("prompts", "out", "texts", "file", "items", "with_edit"):   # relative paths -> absolute
+    for attr in ("prompts", "out", "texts", "file", "items", "forks", "with_edit"):   # relative paths -> absolute
         if getattr(a, attr, None):
             setattr(a, attr, os.path.abspath(getattr(a, attr)))
     setup_env(a.cmd in ADMIN)

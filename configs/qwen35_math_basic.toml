@@ -56,7 +56,7 @@ vllm_args = { language_model_only = true, max_num_seqs = 512 }
 forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
                      '^model\.visual\.', '^mtp\.']
 forbid_tensor_scaling = true
-disabled_tools = ["score", "logprobs", "with_edit", "branches"]     # the control: basic tools only
+disabled_tools = ["score", "logprobs", "with_edit", "branches", "fork"]     # the control: basic tools only
 limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8 }
 
 [harness.trace]

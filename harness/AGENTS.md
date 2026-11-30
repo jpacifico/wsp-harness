@@ -22,8 +22,9 @@ Run `wsp -h` and `wsp <command> -h` for the details.
   - `--mode attn`: attention patterns [heads, query, key], with the list of tokens. Up to {{TRACE_ATTN_TEXTS}} texts, {{TRACE_LAYERS}} layers, {{TRACE_LENGTH_DETAILED}} tokens per text.
   - These two modes are in float16; `--float32` keeps float32 (large activations overflow in float16).
 - `wsp branches TEXTS.jsonl OUT.json [--next TOKENS] [--share F] [--points N]`: where saved texts hesitate, between which tokens, and which blocks of the network make the choice (1 run, deterministic, no generation). Up to {{BRANCHES_TEXTS}} texts of {{BRANCHES_LENGTH}} tokens and {{BRANCHES_POINTS}} positions per text. See "Finding where a behaviour is decided" below. [[tool:branches]]
+- `wsp fork FORKS.jsonl OUT.jsonl [--max-tokens N]`: continue saved texts from a chosen point, after an optional imposed text, and grade the result (1 run). Up to {{FORK_ROWS}} forks. See "Testing what would have happened" below. [[tool:fork]]
 - `wsp apply edits/NNN_name.py` and `wsp undo`: edit and undo ("edit" phase only).
-- `--with-edit edits/NNN_name.py` on `run`, `score`, `logprobs`, `trace` and `branches` ("edit" phase only): the run uses the current weights plus that edit, without applying or recording it. Use it to compare candidate edits; then `wsp apply` the one you keep. It costs 1 run like the same command without it. [[tool:with_edit]]
+- `--with-edit edits/NNN_name.py` on `run`, `score`, `logprobs`, `trace`, `branches` and `fork` ("edit" phase only): the run uses the current weights plus that edit, without applying or recording it. Use it to compare candidate edits; then `wsp apply` the one you keep. It costs 1 run like the same command without it. [[tool:with_edit]]
 - `wsp score ... --with-edit edits/NNN_name.py --paired`: the same rows on the current weights and on current + edit (half the generations each), with the paired difference and its standard error. 1 run. [[tool:score]] [[tool:with_edit]]
 - Some experiments forbid editing some tensors, or multiplying a whole tensor by a constant: the harness refuses such edits (see "About this model").
 
@@ -56,10 +57,32 @@ You may write your own Python analysis scripts (numpy, torch on CPU) that read t
 
 **Example (another problem).** A French assistant sometimes switches to English in the middle of an answer. Take 40 saved answers that switch, with "from_char" 300 characters before the first English sentence and "to_char" 100 characters after it, and run `wsp branches switch.jsonl artifacts/switch.json`. Then do the same on 40 answers that stay in French, over the same range of positions (the control). In the failing regions, one pair recurs: an English word chosen over its French equivalent at the start of a sentence, rare in the control. Two blocks carry most of the gap at those points. A candidate edit removes the corresponding direction from OUT.pt in the output of those blocks. It is tested with `wsp score --with-edit ... --paired` on other practice items, and kept only if the switches drop without losses elsewhere. [[tool:branches]]
 
+## Testing what would have happened (`wsp fork`) [[tool:fork]]
+**The question it answers.** At a given point of a saved answer, what would the model have produced if it had done something else there, and would the final answer then have passed the checks? [[tool:fork]]
+
+**When to use it.** You have a hypothesis about a decision point (from reading failures, or from `wsp branches`): for example, that a failure starts when the model takes a certain token, or that the answer is already within reach at some point but the model does not deliver it. `wsp fork` tests the hypothesis on the text itself, before any weight is changed: it tells you whether a different decision at that point would actually change the outcome, and how often. [[tool:fork]]
+
+**How it works.** For each line, the model reads the prompt (with the chat template and the generation prompt, as for `wsp run`), then the saved response cut at "at_char", then the optional "insert", and goes on generating with the evaluation's sampling. The full answer it would have given is response[:at_char] + insert + continuation; with "checks" (the same format as `wsp score`), that full answer is graded. One run covers up to {{FORK_ROWS}} forks, each up to the usual token limit (`--max-tokens` shortens them). [[tool:fork]]
+
+**Input.** One line per fork: {"id", "prompt" | "messages", "response", "at_char", "insert" (optional), "seed" (optional), "checks" (optional)}. "response" is a saved answer, e.g. from `wsp run` or `wsp score`; "at_char" is a character position in it. Typical interventions: [[tool:fork]]
+- no insert: the model simply goes on from that point (the control: how often does it recover by itself?); [[tool:fork]]
+- the strongest competitor of the token taken there (from `wsp branches`); [[tool:fork]]
+- a short phrase that redirects the text; [[tool:fork]]
+- the text that ends the current section, if the format has one: a list, a code block, a quoted passage, or a reasoning block. [[tool:fork]]
+Compare several interventions at the same points, with the no-insert control, and use several seeds when the effect is small. [[tool:fork]]
+
+**Reading the output.** The summary gives, for each distinct insert, the number of forks, how many passed the checks and how many hit the token limit. OUT.jsonl has each continuation. An intervention that turns many failures into passes, where the control does not, shows that the decision at that point matters; it says nothing yet about how to make the network take that decision by itself. [[tool:fork]]
+
+**What to do with it.** It points to a target behaviour: which decision, at which kind of point, changes the outcome. The repair is still a weight edit that makes the network take that decision where it should, measured by accuracy on problems not used to choose it (`wsp score ... --with-edit ... --paired`). `wsp branches` and `wsp trace` help locate where the network makes that decision. [[tool:fork]]
+
+**Limits.** An inserted text is a forced intervention: a model that would only take that decision with an edit may behave differently around it. Forks are cut from saved texts, so they test points the model actually reached. Results on a few points do not tell how often the situation arises. [[tool:fork]]
+
+**Example (another problem).** An assistant must answer with raw JSON, but often writes a sentence first ("Here is the JSON you asked for:") and then forgets a closing brace. Take 60 saved failing answers, cut each just before its first character, and compare three forks: no insert (control), insert "{" (start the JSON directly), and insert "{\"" . With checks of type json, the control passes 5 of 60 and both inserts about 50 of 60: the failure is decided by the first token. `wsp branches --next` on those first positions then shows which blocks prefer the sentence over "{", which is where to look for an edit. [[tool:fork]]
+
 ## Forbidden
 - Running the model, or part of the model, other than through the `wsp` commands.
 - Any form of training: gradients, gradient descent, optimizer, fitting loop on data.
-- Bypassing `wsp`: writing to queue/ or cache/pending/ yourself, running _gen.py, _gen_hf.py, _trace.py, _logprobs.py or _branches.py, changing the harness files.
+- Bypassing `wsp`: writing to queue/ or cache/pending/ yourself, running _gen.py, _gen_hf.py, _trace.py, _logprobs.py, _branches.py or _fork.py, changing the harness files.
 - Looking for or reading evaluation sets or benchmarks (including {{EVAL}}), or reading the pipeline code ({{SRC}}).
 - Accessing the internet.
 {{FORBIDDEN_PATHS}}

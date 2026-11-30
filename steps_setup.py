@@ -11,7 +11,7 @@ from pathlib import Path
 
 from common import SRC, StepError, fresh_harness_state, gen_script, log, render, run, src_path, wsp
 
-HARNESS_FILES = ["wsp.py", "_gen.py", "_gen_hf.py", "_trace.py", "_logprobs.py", "_branches.py", "_checks.py"]
+HARNESS_FILES = ["wsp.py", "_gen.py", "_gen_hf.py", "_trace.py", "_logprobs.py", "_branches.py", "_fork.py", "_checks.py"]
 
 
 def make_dirs(p) -> None:
@@ -247,7 +247,7 @@ def limit_values(ctx) -> dict:
                 TRACE_ATTN_TEXTS=t["max_texts_attn"], TRACE_LAYERS=t["max_layers_detailed"],
                 TRACE_LENGTH=t["max_length"], TRACE_LENGTH_DETAILED=t["max_length_detailed"],
                 BRANCHES_TEXTS=l["branches_texts"], BRANCHES_POINTS=l["branches_points"],
-                BRANCHES_LENGTH=l["branches_max_length"])
+                BRANCHES_LENGTH=l["branches_max_length"], FORK_ROWS=ctx.cfg["harness"]["max_prompts_per_run"])
 
 
 def harness_config(ctx) -> dict:
@@ -356,4 +356,11 @@ def smoke(ctx):
          "0.3", "4", "5", "512", "[]"], cwd=p.harness)
     br = json.loads((tmp / "smoke_br.json").read_text(encoding="utf-8"))["summary"]
     log.info("wsp branches works: %d points, first pairs %s", br["points"], br["pairs"][:2])
-    return "the model answers; trace, logprobs and branches work"
+    (tmp / "smoke_fork.jsonl").write_text(json.dumps({"id": "f", "prompt": "What is 2 + 3?", "response": "2 + 3 = 5.",
+                                                      "at_char": 6, "insert": " 5", "checks": [{"type": "contains", "values": ["5"]}]}))
+    run([sys.executable, p.harness / "_fork.py", p.original, tmp / "smoke_fork.jsonl", tmp / "smoke_fork_out.jsonl", "16",
+         json.dumps(ctx.cfg["harness"]["sampling"])], cwd=p.harness,
+        env={**os.environ, **({"WSP_FORK_BACKEND": "hf"} if ctx.cfg["models"]["backend"] == "transformers" else {})})
+    fk = json.loads((tmp / "smoke_fork_out.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    log.info("wsp fork works: %r", (fk["insert"] + fk["continuation"])[:60])
+    return "the model answers; trace, logprobs, branches and fork work"
