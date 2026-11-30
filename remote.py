@@ -2,7 +2,7 @@
 """Remote control of the pipeline through the private reports repo. Runs on the Colab server.
 
 Started in the background by section 7 of the Colab launcher. Every minute it:
-- updates the code (git pull) when no command is running, and restarts itself if remote.py changed;
+- updates the code (git pull) when no command is running, and restarts itself if remote.py or pipeline.py changed;
 - runs the commands queued in the reports repo (control/queue/*.json), one at a time, with pipeline.py;
 - sends back the reports of the model concerned, the pipeline status and its own log.
 
@@ -176,10 +176,12 @@ class Remote:
     def update_code(self) -> None:
         if not self.code_key:
             return
-        before = hashlib.sha256((SRC / "remote.py").read_bytes()).hexdigest()
+        # pipeline.py holds the list of steps this process accepts: a new step needs a restart too
+        sha = lambda: [hashlib.sha256((SRC / f).read_bytes()).hexdigest() for f in ("remote.py", "pipeline.py")]
+        before = sha()
         self.git(self.code_key, ["-C", str(SRC), "pull", "-q", "--ff-only"])
-        if hashlib.sha256((SRC / "remote.py").read_bytes()).hexdigest() != before:
-            self.log("remote.py changed: restarting")
+        if sha() != before:
+            self.log("remote.py or pipeline.py changed: restarting")
             r, w = os.pipe()                           # hand the keys over to the new process through stdin
             os.write(w, (json.dumps({"code": self.code_key, "runs": self.runs_key}) + "\n").encode())
             os.close(w)
