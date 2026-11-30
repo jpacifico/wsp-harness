@@ -19,6 +19,7 @@ Steps, in order:
   eval-tasks     held-out test of small agentic-pipeline tasks (if configured), original vs edited
   eval-math      held-out math sets (if configured): original, edited, no-thinking control and reference models
   eval-refs      the same for the original and the reference models only (no exported model needed)
+  rewind         put a restored edit session back to an earlier point ([astra] rewind), to continue it from there
   eval-lm        LM Evaluation Harness, original vs edited
   results        report/results.md
   publish        model card; upload to Hugging Face only with --yes
@@ -63,7 +64,7 @@ STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download
          Step("export", steps_eval.export), Step("eval-language", steps_eval.eval_language),
          Step("eval-tasks", steps_eval.eval_tasks), Step("eval-math", steps_eval.eval_math),
          Step("eval-refs", steps_eval.eval_refs),
-         Step("fork-check", steps_eval.fork_check),
+         Step("fork-check", steps_eval.fork_check), Step("rewind", steps_agent.rewind),
          Step("eval-lm", steps_eval.eval_lm), Step("results", steps_eval.results), Step("publish", steps_eval.publish),
          Step("archive", steps_agent.archive)]
 BY_NAME = {s.name: s for s in STEPS}
@@ -231,7 +232,7 @@ def cmd_log(ctx) -> None:
 def cmd_restore(ctx) -> None:
     p, cfg = ctx.paths, ctx.cfg
     src = None
-    d = cfg["paths"].get("backup_dir")
+    d = cfg["paths"].get("restore_from") or cfg["paths"].get("backup_dir")   # restore_from: another experiment's backup
     if d and (Path(d) / "wsp_backup.tgz").exists():
         src = Path(d) / "wsp_backup.tgz"
     elif cfg["paths"].get("backup_hf_repo"):

@@ -34,6 +34,7 @@ Astra reaches the model only through `wsp`. Reading the weights is free; every m
 | `wsp fork` | on saved texts, what the model would have produced if it had done something else at a chosen point (an imposed text, or nothing as a control), graded with the same checks as `wsp score` | 1 run |
 | `wsp branches` | on saved texts, the positions where the model hesitated, between which tokens, and the share of each attention and MLP block in the choice (direct logit attribution), with the token directions | 1 run |
 | `wsp apply` / `wsp undo` | apply or undo an edit (edit phase) | free |
+| answer reuse | `wsp run` and `wsp score` keep the answers of the current weights for each prompt and seed and do not generate them again; in a paired comparison, all generations go to the candidates. `wsp score` accepts several `--with-edit` in one run | free |
 | `--with-edit FILE` | on `run`, `score`, `logprobs`, `trace`, `branches` and `fork`: the run uses the current weights plus a candidate edit, without applying or recording it (edit phase) | 1 run |
 
 The candidate edits tried this way are kept in `wsp_harness/tries/` and checked by `review`.

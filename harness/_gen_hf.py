@@ -6,7 +6,7 @@ model_dir, inp, out, max_tokens, sampling = sys.argv[1], sys.argv[2], sys.argv[3
 batch_size = int(os.environ.get("WSP_GEN_BATCH", "48"))
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-device = "cuda" if torch.cuda.is_available() else "cpu"
+device = os.environ.get("WSP_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
 tok = AutoTokenizer.from_pretrained(model_dir)
 tok.padding_side = "left"
 if tok.pad_token is None:

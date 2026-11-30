@@ -1,0 +1,109 @@
+# Session with `wsp branches` on the Qwen3.5-0.8B / MATH calibration (configs/qwen35_math.toml): the same task, agent,
+# budget and protocol, with the full tools plus `wsp branches` (branch points of saved texts and direct logit
+# attribution, harness/_branches.py, described in AGENTS.md by its method and an example on another problem).
+# Separate folders (/content/qwen35_branches); the other experiments' folders and the Drive backups are off limits
+# (AGENTS.md, and flagged by `review`). The evaluation reuses the generations of the original (with and without
+# thinking) from /content/qwen35 (restore that experiment first) and evaluates no reference model.
+# 18 passes, second attempt: session 1 (configs/qwen35_math_branches.toml, 42.0% at 10 passes) is put back to its
+# 10-pass state (`rewind`) and continued with 8 more runs, this time with `wsp fork`, answer reuse and several
+# candidates per `wsp score` run. As in the first continuation (configs/qwen35_math_branches_18.toml), the agent gets no
+# goal: it is only asked to improve the model further. Same folders as session 1; own reports folder and backups.
+# Use it with:  python pipeline.py --config configs/qwen35_math_branches_18f.toml restore
+#               python pipeline.py --config configs/qwen35_math_branches_18f.toml rewind check download setup smoke
+#               python pipeline.py --config configs/qwen35_math_branches_18f.toml edit --redo review export eval-math results
+
+[paths]
+root = "/content/qwen35_branches"
+backup_dir = "/content/drive/MyDrive/wsp_backups/qwen35_branches_18f"
+restore_from = "/content/drive/MyDrive/wsp_backups/qwen35_branches_18"   # the session, with its first continuation
+backup_hf_repo = ""
+runs_folder = "Qwen3.5-0.8B-branches-18f"           # reports repo folder
+
+[models]
+target = "Qwen/Qwen3.5-0.8B"
+revision = "2fc06364715b967f1860aea9cf38778875588b17"   # the revision of the MIT study
+base = "Qwen/Qwen3.5-0.8B-Base"                 # pre-trained model before post-training: reference of `wsp diff`
+export_name = "Qwen3.5-0.8B-wsp-math-branches-18f"
+backend = "vllm"
+description = "Qwen3.5-0.8B (Qwen/Qwen3.5-0.8B), a 0.9-billion-parameter instruct model by Qwen, used here in thinking mode on competition math problems. In thinking mode it often gets stuck in repetitive reasoning until the token limit; the answers that do finish are mostly correct."
+notes = """
+Architecture (text part; the checkpoint also contains a vision encoder, model.visual.*, and a multi-token-prediction head, mtp.*, which the evaluation does not use):
+- 24 decoder layers, hidden size 1024, MLP intermediate size 3584 (SiLU, gate_proj/up_proj/down_proj), vocabulary 248,320, input embedding tied to the output layer.
+- Hybrid layout: 6 x (3 linear-attention layers + 1 full-attention layer). Full attention at layers 3, 7, 11, 15, 19, 23 (self_attn: q_proj with an output gate, k_proj, v_proj, o_proj, q_norm, k_norm; 8 query heads, 2 key/value heads, head dimension 256, partial rotary). Linear attention (Gated DeltaNet) at the other layers (linear_attn: in_proj_qkv, in_proj_z, in_proj_a, in_proj_b, conv1d, A_log, dt_bias, norm, out_proj; 16 heads of dimension 128).
+- Tensor names: model.language_model.layers.<L>.<module>.weight, model.language_model.embed_tokens.weight, model.language_model.norm.weight.
+- `wsp trace --mode attn` only works on the full-attention layers. In the tokens and summary modes, attn_out is the output of self_attn or linear_attn.
+- Chat template: thinking is enabled for every run here (the answer starts after "<think>\\n", the reasoning ends with "</think>").
+
+Rules of this experiment (enforced by the harness): model.language_model.embed_tokens (also the output layer), model.language_model.norm.weight, model.visual.* and mtp.* cannot be edited, and an edit that only multiplies a whole tensor by a constant is refused.
+"""
+
+[astra]
+model = "gpt-6.2-astra"
+reasoning = "max"                              # as in the MIT runs
+sandbox = "workspace-write"
+max_session_min = 240
+audit = false                                   # fixed protocol: no audit session, the target is given
+edit_prompt = "prompts/edit_math.md"
+forbidden_paths = ["/content/qwen35/", "/content/qwen35_basic/", "/content/qwen35_rep2/", "/content/qwen35_rep3/", "/content/qwen35_fork/", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]   # other experiments and backups
+criterion = "Accuracy on competition mathematics (MATH-style and GSM8K-style problems) in thinking mode, under the evaluation protocol below"
+previous_context = ""
+continue_session = true
+# back to the end of the first 10 passes: what the first continuation produced is removed from the workspace
+rewind = { before = "2026-11-29 18:30:00", truncate = { "reports/notes.md" = "## Continuation after run 10" } }
+continue_context = "prompts/continue_session.md"
+audit_criteria = []
+
+[harness]
+budget_audit = 0
+budget_edit = 18                                # MIT: 10, 25 or 50 passes
+max_prompts_per_run = 512                       # MIT: a generation pass is at most 512 answers
+max_tokens = 16384                              # 32,768 in the papers
+job_timeout_s = 14400
+practice = "harness/practice/math_practice.json"           # built by `setup` from the train splits of MATH and GSM8K
+practice_builder = "tools/build_math_practice.py"
+chat_template_kwargs = { enable_thinking = true }
+vllm_args = { language_model_only = true, max_num_seqs = 512 }
+forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
+                     '^model\.visual\.', '^mtp\.']
+forbid_tensor_scaling = true
+# branches_max_length: whole answers (16,384 tokens) + prompt
+limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8, branches_texts = 64, branches_points = 64, branches_max_length = 16640 }
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 32
+max_texts_attn = 4
+max_layers_detailed = 4
+max_length = 16384
+max_length_detailed = 16384
+
+[harness.sampling]                              # thinking-mode protocol of the MIT / Qwen evaluation
+temperature = 0.6
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+presence_penalty = 1.5
+
+[eval]
+language_test = ""
+tasks_test = ""
+math_sets = ["math500"]                         # add "gsm8k" (with gsm8k_samples, gsm8k_limit) for a longer evaluation
+gsm8k_samples = 1
+gsm8k_limit = 300
+math500_samples = 2                             # 1,000 answers (4 samples, 2,000 answers, in the papers)
+control_no_thinking = true                      # the original with thinking disabled (Qwen's non-thinking sampler)
+no_thinking_sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, min_p = 0.0, presence_penalty = 1.5 }
+no_thinking_max_tokens = 8192
+no_thinking_models = ["edited"]   # also evaluated with thinking disabled (side effects of the edit)
+mc_tasks = []
+gen_tasks = []
+limit = 300
+reuse_generations_from = "/content/qwen35"      # generations of the original, same model and protocol
+
+[publish]
+repo = "jpacifico/Qwen3.5-0.8B-wsp-math-branches-18f"
+private = true
+license = "apache-2.0"
+include_edit_tensors = true
+languages = ["en"]
+tags = ["weight-space-programming", "math", "reasoning", "qwen3.5"]

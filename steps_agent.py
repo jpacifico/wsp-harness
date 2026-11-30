@@ -195,6 +195,60 @@ def edit(ctx):
     return f"{len(st['edits'])} edit(s) kept ({pct}% of the weights); {st['runs_used'].get('edit', 0)} runs used"
 
 
+# ---------- rewind ----------
+RUN_CMDS = {"run", "score", "logprobs", "trace", "branches", "fork"}
+
+
+def rewind(ctx):
+    """Puts a restored edit session back to an earlier point, to continue it again from there under other conditions
+    (for example with other tools). [astra] rewind = {before = "YYYY-MM-DD HH:MM:SS", truncate = {"reports/notes.md" =
+    "## Heading that starts the later part"}}. Everything the later session produced is removed from the workspace
+    and the harness (it stays in that session's own backup and reports); the weights must not have changed since."""
+    import calendar
+    p, r = ctx.paths, ctx.cfg["astra"].get("rewind")
+    if not r:
+        return "skipped (no [astra] rewind in the configuration)"
+    require_harness(p)
+    stop_worker(p)
+    before = r["before"]
+    t0 = calendar.timegm(time.strptime(before, "%Y-%m-%d %H:%M:%S"))
+    st = harness_state(p)
+    later = [l for l in st["log"] if l.get("time", "") > before]
+    if any(l.get("cmd") in ("apply", "undo") for l in later):
+        raise StepError(f"The weights changed after {before} (apply or undo): rewind only goes back over runs.")
+    st["log"] = [l for l in st["log"] if l.get("time", "") <= before]
+    st["runs_used"]["edit"] = sum(1 for l in st["log"] if l.get("cmd") in RUN_CMDS and l.get("phase", "edit") == "edit")
+    st["phase"] = "closed"
+    with open(p.harness_state, "w") as f:
+        json.dump(st, f, indent=2, ensure_ascii=False)
+    kept = set()
+    for rel, marker in (r.get("truncate") or {}).items():      # files the later session appended to
+        f = p.work / rel
+        text = f.read_text(encoding="utf-8")
+        if marker not in text:
+            raise StepError(f"{rel}: marker not found: {marker!r}")
+        f.write_text(text[:text.index(marker)].rstrip() + "\n", encoding="utf-8")
+        kept.add(f)
+    removed = 0
+    for f in sorted(p.work.rglob("*")):
+        rel = f.relative_to(p.work).parts
+        if rel[0] in (".git", "cache", "queue") or f in kept or f.name == "AGENTS.md" or not f.is_file():
+            continue
+        if f.stat().st_mtime > t0:
+            f.unlink(); removed += 1
+    for d in (p.harness / "tries", p.harness / "logs", p.harness / "gen_cache"):
+        for f in (sorted(d.iterdir()) if d.is_dir() else []):
+            if f.is_file() and f.stat().st_mtime > t0:
+                f.unlink(); removed += 1
+    reports = p.work / "reports"                               # the report of the earlier point becomes current again
+    earlier = sorted(reports.glob("edit_report_after_*_runs.json"))
+    if earlier and not (reports / "edit_report.json").exists():
+        shutil.move(str(earlier[-1]), str(reports / "edit_report.json"))
+    log.info("Rewound to %s: %d runs used, %d edit(s) applied, %d later file(s) removed.", before,
+             st["runs_used"]["edit"], len(st["edits"]), removed)
+    return f"back to {before}: {st['runs_used']['edit']} runs used, {len(st['edits'])} edit(s)"
+
+
 # ---------- archive ----------
 KEEP_IN_WORK = {"AGENTS.md", "prompts", "reports", "queue", "cache", ".git", ".gitignore"}
 RESET_AFTER_ARCHIVE = ["edit", "review", "export", "eval-language", "eval-tasks", "eval-math", "eval-lm", "results", "publish"]

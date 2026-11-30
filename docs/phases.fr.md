@@ -34,6 +34,7 @@ Astra n'accède au modèle que par `wsp`. Lire les poids est gratuit ; chaque pa
 | `wsp fork` | sur des textes déjà produits, ce que le modèle aurait produit s'il avait fait autre chose à un point choisi (un texte imposé, ou rien comme contrôle), noté avec les mêmes vérifications que `wsp score` | 1 passage |
 | `wsp branches` | sur des textes déjà produits, les positions où le modèle a hésité, entre quels tokens, et la part de chaque bloc d'attention et de MLP dans le choix (attribution directe aux logits), avec les directions des tokens | 1 passage |
 | `wsp apply` / `wsp undo` | appliquer ou annuler une modification (phase de modification) | gratuit |
+| réutilisation des réponses | `wsp run` et `wsp score` gardent les réponses des poids actuels pour chaque prompt et chaque tirage et ne les régénèrent pas ; dans une comparaison appariée, toutes les générations vont aux candidats. `wsp score` accepte plusieurs `--with-edit` dans un même passage | gratuit |
 | `--with-edit FICHIER` | sur `run`, `score`, `logprobs`, `trace`, `branches` et `fork` : le passage utilise les poids actuels plus une modification candidate, sans l'appliquer ni l'enregistrer (phase de modification) | 1 passage |
 
 Les modifications candidates essayées ainsi sont gardées dans `wsp_harness/tries/` et relues par `review`.
