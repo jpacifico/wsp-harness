@@ -199,11 +199,11 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 ### 6.2 Ce qu'a fait l'agent
 
 **Session 1.**
-1. Après un premier diagnostic, Astra a utilisé `wsp branches` dès sa deuxième passe, sur une liste de mots de reprise qu'elle avait choisis. Elle a comparé, pour une même paire de mots, les réponses justes, le raisonnement avant une boucle et le raisonnement dans une boucle. « Wait » était préféré à « Let » de +0,5 dans les réponses justes, et de +2,9 dans les boucles. Les blocs d'attention des couches 15 et 19 apportaient l'essentiel de cette différence. Astra a noté que ces couches étaient « un point d'intervention plus spécifique à la répétition ».
-2. Elle a consacré une passe aux composants de copie, n'a vu aucun effet, et les a abandonnés.
-3. Elle a retiré la direction de « Wait », mesurée face à ses concurrents habituels, de cinq blocs (attention des couches 15 et 19, MLP des couches 16, 21 et 23).
-4. Elle a ensuite examiné les boucles restantes. Elles repartaient sur « If », « So » ou « Let ». Elle a ajouté une seconde correction, conditionnelle, dans le MLP de la couche 15, qui n'agit que lorsque le réseau est dans un état de répétition.
-5. Elle a validé sur des problèmes qu'elle n'avait jamais utilisés, et a gardé la combinaison.
+1. Après un premier diagnostic, Astra a utilisé `wsp branches` dès sa deuxième passe, sur une liste de mots de reprise qu'il avait choisis. Il a comparé, pour une même paire de mots, les réponses justes, le raisonnement avant une boucle et le raisonnement dans une boucle. « Wait » était préféré à « Let » de +0,5 dans les réponses justes, et de +2,9 dans les boucles. Les blocs d'attention des couches 15 et 19 apportaient l'essentiel de cette différence. Astra a noté que ces couches étaient « un point d'intervention plus spécifique à la répétition ».
+2. Il a consacré une passe aux composants de copie, n'a vu aucun effet, et les a abandonnés.
+3. Il a retiré la direction de « Wait », mesurée face à ses concurrents habituels, de cinq blocs (attention des couches 15 et 19, MLP des couches 16, 21 et 23).
+4. Il a ensuite examiné les boucles restantes. Elles repartaient sur « If », « So » ou « Let ». Il a ajouté une seconde correction, conditionnelle, dans le MLP de la couche 15, qui n'agit que lorsque le réseau est dans un état de répétition.
+5. Il a validé sur des problèmes qu'il n'avait jamais utilisés, et a gardé la combinaison.
 
 **La session 2** a pris un autre chemin vers le même mécanisme. Au lieu de retirer la direction de « Wait » des blocs qui le poussent, elle a renforcé le MLP de la couche 22, qui pousse déjà contre « Wait » pendant les boucles. C'est une seule petite modification d'une seule matrice (0,37 % des poids).
 
@@ -212,12 +212,12 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 ### 6.3 Ce que ça montre
 
 - **L'outil change le résultat.** Sans lui, le même agent a obtenu 13 % et 15 % en deux sessions. Avec lui, 32 % et 42 % en deux sessions. L'agent, le budget et la tâche sont les mêmes.
-- **L'agent trouve le bon mécanisme sans qu'on le lui dise.** Dans les deux sessions, Astra a établi que les boucles viennent de ce que le modèle repart sur « Wait », et elle a agi dessus.
+- **L'agent trouve le bon mécanisme sans qu'on le lui dise.** Dans les deux sessions, Astra a établi que les boucles viennent de ce que le modèle repart sur « Wait », et il a agi dessus.
 - **Il peut aller plus loin.** Dans la session 1, Astra a ajouté une seconde étape que Mythos n'avait pas à 10 passes.
 - **Les sessions varient beaucoup.** Les deux sessions avec l'outil diffèrent de 10 points. Une seule session par condition ne suffit pas pour classer précisément des agents. Le rapport Mythos présente une session par budget.
 - **Une remarque d'équité.** Claude Mythos 5.1 est généralement considéré comme un modèle plus puissant que GPT-6.2 Astra. Mythos n'avait pas `wsp branches`, et nous ne savons pas ce qu'il en ferait. Notre résultat est qu'avec cet outil, l'agent le moins puissant égale ou dépasse le résultat à 10 passes de l'agent le plus puissant.
 - **L'outil transmet aussi une méthode.** Quand nous avons prolongé la session 1 de 8 passes (section 8), l'agent n'a pas rappelé `wsp branches`. Face à un nouveau problème, il a appliqué seul la méthode de l'outil : il a réparti le choix du modèle entre les blocs du réseau, en refaisant la même attribution à partir des activations enregistrées, avec ses propres scripts. Il est aussi revenu à la sortie enregistrée de son premier appel à `wsp branches` pour préparer l'étape suivante, et il avait lu le code source de l'outil avant de refaire l'attribution. C'est une seule session, donc une seule observation. Elle suggère qu'un outil bien décrit donne à l'agent une façon de travailler, et pas seulement une réponse.
-- **Ce que l'outil a fait, et n'a pas fait.** Dans les deux sessions, Astra avait déjà remarqué le mot « Wait » en lisant des réponses ratées, et elle a interrogé l'outil à son sujet. L'outil n'a pas révélé le mot. Il a apporté la preuve que « Wait » est favorisé précisément dans les boucles, les blocs responsables et la direction à retirer.
+- **Ce que l'outil a fait, et n'a pas fait.** Dans les deux sessions, Astra avait déjà remarqué le mot « Wait » en lisant des réponses ratées, et il a interrogé l'outil à son sujet. L'outil n'a pas révélé le mot. Il a apporté la preuve que « Wait » est favorisé précisément dans les boucles, les blocs responsables et la direction à retirer.
 
 ## 7. Effets de bord et contrôles
 
@@ -260,7 +260,7 @@ Le rapport Mythos passe de 10 à 18 passes en donnant 8 passes de plus à l'agen
 
 Les deux résultats à 18 passes ne mesurent donc pas la même chose. Celui de Mythos mesure ce qu'un agent obtient quand un humain lui indique la bonne réparation. Le nôtre mesure ce que l'agent trouve seul.
 
-**Ce qu'a fait Astra avec 8 passes de plus.** Elle a trouvé un nouveau motif dans les échecs restants : le raisonnement s'enfonce dans des listes à puces de plus en plus imbriquées, en réexaminant des sous-cas de sous-cas. En réécrivant le même raisonnement avec seulement l'indentation changée, elle a montré que l'imbrication elle-même pousse le modèle à imbriquer davantage, et a localisé l'endroit du réseau qui le fait. Sa correction a fait disparaître entièrement l'imbrication profonde, mais la réussite a légèrement baissé. Elle a ensuite essayé trois autres modifications (commencer le calcul plus tôt, affiner sa correction des boucles, rendre au modèle une partie de sa capacité à se revérifier). Aucune n'améliorait la réussite sur des problèmes qu'elle n'avait pas utilisés, elle n'en a donc gardé aucune.
+**Ce qu'a fait Astra avec 8 passes de plus.** Il a trouvé un nouveau motif dans les échecs restants : le raisonnement s'enfonce dans des listes à puces de plus en plus imbriquées, en réexaminant des sous-cas de sous-cas. En réécrivant le même raisonnement avec seulement l'indentation changée, il a montré que l'imbrication elle-même pousse le modèle à imbriquer davantage, et a localisé l'endroit du réseau qui le fait. Sa correction a fait disparaître entièrement l'imbrication profonde, mais la réussite a légèrement baissé. Il a ensuite essayé trois autres modifications (commencer le calcul plus tôt, affiner sa correction des boucles, rendre au modèle une partie de sa capacité à se revérifier). Aucune n'améliorait la réussite sur des problèmes qu'il n'avait pas utilisés, il n'en a donc gardé aucune.
 
 **Résultat :** le modèle soumis après 18 passes est le modèle à 10 passes, inchangé : **42,0 %** sur MATH-500, contre 58,3 % pour Mythos à 18 passes avec l'objectif fixé par son expérimentateur. Laissé seul, l'agent n'a pas trouvé l'étape suivante en 8 passes de plus. Il a aussi refusé toute modification qui n'améliorait pas le résultat, ce que le harnais est conçu pour imposer.
 
