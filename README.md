@@ -67,7 +67,6 @@ Each configuration sets `root`, the folder where its work goes (`/content/...` o
 | [configs/qwen35_math_fork.toml](configs/qwen35_math_fork.toml) | Session with `wsp branches` and `wsp fork` |
 | [configs/qwen35_math_branches_18.toml](configs/qwen35_math_branches_18.toml), `_18f` | Continuations of session 1 to 18 passes (without and with `wsp fork`) |
 | [configs/qwen35_math_s1s3.toml](configs/qwen35_math_s1s3.toml) | Continuation of session 1 with session 3's edit imported (three sessions, 28 passes in all) |
-| [config.toml](config.toml), [configs/aramis.toml](configs/aramis.toml) | Our own models, Chocolatine-2-4B and Aramis-2B-BitNet: audit then edit (see below) |
 
 A session can start from another one: `continue_session` adds passes to a finished session, `rewind` cuts a session back to an earlier point, `import_edits` applies the kept edits of another session, and `restore_from` starts from another experiment's backup.
 
@@ -85,7 +84,7 @@ A session can start from another one: `continue_session` adds passes to a finish
 | `edit` | Agent session: edits the weights toward the target, within the budget |
 | `review` | Re-reads the agent's commands and scripts, looking for rule breaches |
 | `export` | Rebuilds the edited model, copies it with its edits, compares it with the original |
-| `eval-language`, `eval-tasks` | Held-out language and agentic-task tests (our own models) |
+| `eval-language`, `eval-tasks` | Held-out language and agentic-task tests, for a target that is not math |
 | `eval-math` | Held-out math (MATH-500, GSM8K) in thinking mode, edited model and reference models |
 | `eval-refs` | The same, for the original and the reference models only |
 | `fork-check` | Offline check of `wsp fork` on saved answers |
@@ -148,14 +147,12 @@ Backups (everything except the full weights and very large traces) go to `backup
 | `config.toml`, `configs/` | Settings, one file per experiment |
 | `harness/` | `wsp.py` (the agent's tool and the worker), `_gen.py` / `_gen_hf.py` (generation with vLLM / transformers), `_trace.py`, `_logprobs.py`, `_branches.py`, `_fork.py`, `_checks.py` (graders shared with the evaluation), `practice/`, `AGENTS.md` (the agent's rules) |
 | `prompts/` | The agent's task prompts: audit, edit, continuation, summary of an earlier session |
-| `eval/` | Held-out tests of our own models; saved forks for `fork-check` |
+| `eval/` | Held-out language and agentic-task tests; saved forks for `fork-check` |
 | `tools/` | Practice-set builder; offline analyses and reference-model builders (`tools/analysis/`) |
 | `docs/` | Overview, steps, results, session review, design notes, article draft |
 | `colab_launcher.ipynb` | Launcher for Colab |
 | `remote.py`, `remote.sh`, `sync_runs.sh` | Remote control and report sync |
 
-## Our own models: Chocolatine and Aramis
+## License
 
-The project started on our own models: [Chocolatine-2-4B-Instruct-DPO-v2.1](https://huggingface.co/jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1) ([config.toml](config.toml)) and [Aramis-2B-BitNet-bf16](https://huggingface.co/jpacifico/Aramis-2B-BitNet-bf16) ([configs/aramis.toml](configs/aramis.toml)). There, an `audit` session first looks for a defect worth editing, then an `edit` session targets it, evaluated on held-out language and agentic-task tests ([eval/](eval/)) and LM Evaluation Harness. Neither gave a clear gain on held-out data (Chocolatine: language consistency, a defect that turned out to be too rare to measure; Aramis: structured outputs, a safe edit with a marginal gain), which led to the calibration on Qwen3.5-0.8B, a case with published results. [docs/design/audit.md](docs/design/audit.md) proposes a more systematic audit. [targeted_editing.md](targeted_editing.md) explains how an edit works.
-
-For a new model, copy a configuration and set, in `[models]`, `target` and `base` (the reference of the diffs), `backend` (`vllm`, or `transformers` for an architecture vLLM does not run), and `description` and `notes`, shown to the agent. Aramis is a BitNet b1.58 model: generation goes through transformers, and since its linear weights are quantized to ternary values at every forward pass, `notes` points the agent to the continuous levers (RMSNorm weights, embeddings).
+[MIT](LICENSE).
