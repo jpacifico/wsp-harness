@@ -20,7 +20,7 @@ This article explains the setting, the tool, the results and their limits.
 
 ## Key results at a glance
 
-![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT, published figure) 12.3%; Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6.2 Astra with WSP-Harness 42.0% (best of two sessions; the other reached 32.2%)](figures/math500_accuracy.png)
+![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools only 15.0% (another session 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6.2 Astra with WSP-Harness 42.0% (best of two sessions; the other reached 32.2%)](figures/math500_accuracy.png)
 
 All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score; a difference larger than about two standard errors is very unlikely to be due to chance.
 

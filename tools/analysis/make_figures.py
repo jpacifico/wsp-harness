@@ -20,12 +20,13 @@ GREY = "#c9c9c9"              # everything else
 bars = [
     ("Qwen3.5-0.8B\noriginal", 8.5, False),
     ("GPT-6 Astra\n(MIT)¹", 12.3, False),
-    ("Claude Mythos 5.1\n(Keyvan.ai)²", 30.9, False),
-    ("GPT-6.2 Astra\n+ WSP-Harness³", 42.0, True),
+    ("GPT-6.2 Astra\nbasic tools²", 15.0, False),
+    ("Claude Mythos 5.1\n(Keyvan.ai)³", 30.9, False),
+    ("GPT-6.2 Astra\n+ WSP-Harness⁴", 42.0, True),
 ]
 
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "text.color": TEXT})
-fig, ax = plt.subplots(figsize=(7.2, 4.9), dpi=220)
+fig, ax = plt.subplots(figsize=(8.0, 5.0), dpi=220)
 fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
 x = range(len(bars))
 for xi, (label, acc, ours) in zip(x, bars):
@@ -49,9 +50,10 @@ fig.text(0.03, 0.895, "Qwen3.5-0.8B with thinking enabled · accuracy (%)", font
 fig.text(0.03, 0.015,
          "¹ Published figure (MIT CSAIL, 32,768 tokens, 4 samples per problem). The other bars are measured under our\n"
          "protocol: 16,384 tokens, 2 samples per problem, 1,000 answers per model; standard errors 1.1 to 2.0 points.\n"
-         "² Edit published by K. Hardani (Keyvan.ai), measured here under our protocol (32.5% published).\n"
-         "³ Best of two sessions; the other reached 32.2%.",
+         "² Same agent and budget in WSP-Harness with its basic tools only, without wsp branches (another session reached 13.1%).\n"
+         "³ Edit published by K. Hardani (Keyvan.ai), measured here under our protocol (32.5% published).\n"
+         "⁴ Best of two sessions; the other reached 32.2%.",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
-fig.subplots_adjust(left=0.03, right=0.97, top=0.84, bottom=0.28)
+fig.subplots_adjust(left=0.03, right=0.97, top=0.84, bottom=0.30)
 fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
 print("wrote", OUT / "math500_accuracy.png")
