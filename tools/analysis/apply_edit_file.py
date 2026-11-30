@@ -1,7 +1,8 @@
-"""Build a model from the original weights and one of Astra's edit files (edits/NNN_name.py, a function edit(W)),
-for evaluation as a reference model (e.g. one step of a combined edit, as a control).
+"""Build a model from the original weights and one or several of Astra's edit files (edits/NNN_name.py, a function
+edit(W)), applied in the order given, for evaluation as a reference model (e.g. one step of a combined edit, or the
+edits of two sessions together).
 
-Usage: python apply_edit_file.py build OUT_DIR EDIT_FILE.py      (env: WSP_ORIG, the original model folder)
+Usage: python apply_edit_file.py build OUT_DIR EDIT_FILE.py [EDIT_FILE2.py ...]   (env: WSP_ORIG, the original model)
 Writes OUT_DIR/edit.safetensors with the changed tensors (original dtype) and OUT_DIR/summary.json.
 W[name] returns a float32 copy of the original tensor; W[name] = tensor records the change, as in the harness.
 """
@@ -47,16 +48,19 @@ class Weights:
         return list(WM)
 
 
-def build(out, edit_file):
-    spec = importlib.util.spec_from_file_location("edit_mod", edit_file)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+def build(out, edit_files):
     W = Weights()
-    mod.edit(W)
+    descriptions = []
+    for i, edit_file in enumerate(edit_files):          # later edits read the tensors changed by earlier ones
+        spec = importlib.util.spec_from_file_location(f"edit_mod_{i}", edit_file)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.edit(W)
+        descriptions.append(str(getattr(mod, "DESCRIPTION", "")))
     if not W.changed:
         sys.exit("The edit changed no tensor.")
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
-    tensors, summary = {}, {"edit_file": str(edit_file), "description": str(getattr(mod, "DESCRIPTION", "")), "tensors": {}}
+    tensors, summary = {}, {"edit_files": [str(f) for f in edit_files], "descriptions": descriptions, "tensors": {}}
     for k, v in W.changed.items():
         old = get(k)
         if tuple(v.shape) != tuple(old.shape) or not torch.isfinite(v).all():
@@ -69,6 +73,6 @@ def build(out, edit_file):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] != "build":
+    if len(sys.argv) < 4 or sys.argv[1] != "build":
         sys.exit(__doc__)
-    build(sys.argv[2], sys.argv[3])
+    build(sys.argv[2], sys.argv[3:])
