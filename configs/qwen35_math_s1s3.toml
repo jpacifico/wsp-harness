@@ -10,7 +10,7 @@
 # candidates per `wsp score` run. No goal is given. Agent work behind the result: 10 + 10 + 8 = 28 passes over three
 # sessions. Same folders as session 1; own reports folder and backups.
 # Use it with:  python pipeline.py --config configs/qwen35_math_s1s3.toml restore
-#               python pipeline.py --config configs/qwen35_math_s1s3.toml rewind check download setup import-edits smoke
+#               python pipeline.py --config configs/qwen35_math_s1s3.toml check download setup rewind import-edits smoke
 #               python pipeline.py --config configs/qwen35_math_s1s3.toml edit --redo review export eval-math results
 
 [paths]
