@@ -92,22 +92,51 @@ Un fichier de configuration par expérience ([configs/](../configs/)) : le modè
 
 ## 6. Les outils de l'agent
 
-L'agent n'accède au modèle que par `wsp`. La référence complète est dans [phases.fr.md](phases.fr.md#les-outils-dastra) et dans les règles de l'agent.
+L'agent ne touche jamais directement au modèle. Tout passe par une seule commande, `wsp`, un peu comme un établi de laboratoire avec ses instruments : certains ne font que *regarder* les poids et sont gratuits ; d'autres *font tourner* le modèle et coûtent une passe (section 2). La référence complète est dans [phases.fr.md](phases.fr.md#les-outils-dastra) et dans les règles de l'agent.
+
+### Regarder les poids (gratuit)
+
+- **`wsp list`, `wsp stats`** : la liste des matrices de poids du modèle avec leurs tailles, et des statistiques simples sur l'une d'elles (moyenne, dispersion, plus grandes valeurs).
+- **`wsp diff`, `wsp diff-summary`** : ce qui diffère du modèle de départ (pour un modèle affiné, son modèle de base). On voit ainsi où l'affinage a changé le réseau, un endroit naturel où chercher un défaut qu'il aurait introduit.
+
+### Faire tourner le modèle (1 passe chacun)
+
+- **`wsp run`** : l'agent donne des prompts et récupère les réponses du modèle. *Exemple : 384 problèmes d'entraînement, pour lire comment le modèle échoue.*
+- **`wsp score`** : la même chose, plus la correction avec le même correcteur que l'évaluation finale. L'agent obtient le taux de réussite et, pour chaque échec, sa raison (pas de réponse, mauvaise réponse, coupée à la limite de longueur). Avec `--paired` et une modification candidate, les mêmes problèmes passent sur le modèle actuel et sur le modèle modifié, avec les mêmes tirages au hasard, et l'outil indique combien de réponses la modification a corrigées, combien elle en a cassé, et la marge d'erreur. *Exemple : la validation d'Astra, de 26 à 150 bonnes réponses sur 256, sur des problèmes qu'il n'avait jamais utilisés.*
+- **`wsp fork`** : « que se serait-il passé si… ? ». L'agent prend des réponses déjà produites, coupe chacune à un point choisi, y impose éventuellement un texte (un autre mot, une phrase, la fin d'une section), et laisse le modèle continuer. Chaque nouvelle fin est corrigée. *Exemple : quand le modèle répète la même ligne pour la troisième fois, le laisser continuer résout 2 problèmes sur 64 ; lui faire fermer sa réflexion et répondre en résout 23.*
+
+### Regarder à l'intérieur du modèle (1 passe chacun, rien n'est généré)
+
+Ces outils font lire au modèle des textes existants et enregistrent ce qui se passe en lui.
+
+- **`wsp logprobs`** : la probabilité que le modèle donne à des suites précises, et, couche par couche, ce qu'il prédit déjà à cette profondeur. *Exemple de question : à cet endroit, quelle est la probabilité de « Wait » comparée à « So » ?*
+- **`wsp trace`** : l'activité interne du réseau, token par token : ce qu'écrit chaque couche, ou quels mots précédents regarde chaque tête d'attention. C'est la matière première pour trouver la direction derrière un comportement. *Exemple : deux têtes d'attention qui regardent ce qui suivait une occurrence antérieure de la phrase en cours.*
+- **`wsp branches`** : « où le modèle a-t-il hésité, et qui a tranché ? ». Dans des textes déjà produits, il repère les points où le modèle aurait pu écrire un mot ou un autre, relève le mot choisi et son principal concurrent, et répartit exactement la décision entre les blocs du réseau. *Exemple : dans les boucles, le modèle hésite entre « Wait » et « If », et ce sont les blocs d'attention des couches 15 et 19 qui font pencher vers « Wait ».*
+
+### Modifier les poids (gratuit)
+
+- **Une modification** est un court fichier Python qui change quelques matrices de poids, par exemple en retirant une direction de la sortie d'une couche.
+- **`--with-edit FICHIER`**, sur toute commande qui fait tourner le modèle, essaie la modification pour ce seul passage, sans l'appliquer. C'est ainsi qu'on compare des modifications candidates.
+- **`wsp apply`** garde une modification et **`wsp undo`** retire la dernière. Le harnais refuse les modifications des parties interdites du modèle et enregistre tout.
+
+### Une session type
+
+1. Diagnostiquer : `wsp score` sur des problèmes d'entraînement, puis lire les réponses ratées.
+2. Localiser : `wsp branches`, `wsp trace` ou `wsp logprobs` sur ces réponses, pour trouver où et comment l'échec se décide.
+3. Vérifier l'idée : `wsp fork` montre si une autre décision à ces endroits changerait l'issue.
+4. Écrire une modification candidate et la comparer au modèle actuel sur les mêmes problèmes : `wsp score --with-edit … --paired`.
+5. La garder (`wsp apply`) seulement si le gain dépasse nettement sa marge d'erreur, sur des problèmes qui n'ont pas servi à la choisir.
 
 | Outil | À quelle question il répond | Coût |
 |---|---|---|
-| `wsp list`, `stats`, `diff`, `diff-summary` | Quels tenseurs existent, leurs statistiques, ce qui a changé | gratuit |
+| `wsp list`, `stats`, `diff`, `diff-summary` | Quels sont les poids, et qu'est-ce qui a changé ? | gratuit |
 | `wsp run` | Que répond le modèle ? | 1 passe |
-| `wsp score` (`--practice`, `--paired`) | À quelle fréquence a-t-il juste, avec le correcteur de l'évaluation ? Une modification candidate fait-elle mieux sur les mêmes problèmes ? | 1 passe |
-| `wsp logprobs` (`--lens-layers`) | Quelle est la probabilité de suites données, et que prédit déjà chaque couche ? | 1 passe |
-| `wsp trace` (`summary`, `tokens`, `attn`) | Quelles sont les activations, token par token, ou les motifs d'attention ? | 1 passe |
-| `wsp branches` | Dans des textes déjà produits, où le modèle a-t-il hésité, entre quels tokens, et quels blocs ont fait le choix ? | 1 passe |
-| `--with-edit FICHIER` | N'importe laquelle des commandes ci-dessus avec une modification candidate, sans l'appliquer | comme la commande |
-| `wsp apply`, `wsp undo` | Garder ou retirer une modification | gratuit |
-
-Une session type : diagnostiquer les échecs (`score`), lire des textes qui échouent, localiser un mécanisme (`trace`, `branches`, `logprobs`), écrire une modification candidate, la comparer aux poids actuels sur les mêmes problèmes (`score --with-edit --paired`), et ne la garder (`apply`) que si le gain dépasse nettement son erreur type.
-
-**À propos de `wsp branches`.** À partir de réponses déjà produites, il repère les positions où le modèle avait un vrai choix, et relève le token retenu, son principal concurrent et leurs probabilités. Il décompose ensuite l'écart de logits entre les deux en un terme exact par bloc d'attention et de MLP (attribution directe aux logits). Il fournit aussi les directions des tokens, prêtes pour une modification. Sa description dans les règles de l'agent explique la méthode et donne un exemple sur un autre problème (un changement de langue), sans aucun indice sur la tâche en cours.
+| `wsp score` (`--paired`) | À quelle fréquence a-t-il juste ? Une modification fait-elle mieux sur les mêmes problèmes ? | 1 passe |
+| `wsp fork` | Que se serait-il passé si le modèle avait fait autre chose ici ? | 1 passe |
+| `wsp logprobs` | Quelle est la probabilité de suites données, couche par couche ? | 1 passe |
+| `wsp trace` | Que se passe-t-il dans le réseau, token par token ? | 1 passe |
+| `wsp branches` | Où le modèle a-t-il hésité, entre quoi, et quels blocs ont tranché ? | 1 passe |
+| `--with-edit`, `wsp apply`, `wsp undo` | Essayer, garder ou retirer une modification | comme la commande / gratuit |
 
 ## 7. Résultats à ce jour
 

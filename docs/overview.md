@@ -92,22 +92,51 @@ One configuration file per experiment ([configs/](../configs/)): the model, the 
 
 ## 6. The agent's tools
 
-The agent reaches the model only through `wsp`. The full reference is in [phases.md](phases.md#astras-tools) and in the agent's rules.
+The agent never touches the model directly. Everything goes through one command, `wsp`, a bit like a lab bench with its instruments: some only *look* at the weights and are free; others *run* the model and cost a pass (section 2). The full reference is in [phases.md](phases.md#astras-tools) and in the agent's rules.
 
-| Tool | What it answers | Cost |
+### Looking at the weights (free)
+
+- **`wsp list`, `wsp stats`**: the list of the model's weight matrices with their sizes, and simple statistics on one of them (mean, spread, largest values).
+- **`wsp diff`, `wsp diff-summary`**: what differs from the model it started from (for a fine-tuned model, its base model). This shows where fine-tuning changed the network, a natural place to look for a defect it introduced.
+
+### Running the model (1 pass each)
+
+- **`wsp run`**: the agent gives prompts and gets back the model's answers. *Example: 384 practice problems, to read how the model fails.*
+- **`wsp score`**: the same, plus grading with the same grader as the final evaluation. The agent gets the success rate and, for each failure, why it failed (no answer, wrong answer, cut at the length limit). With `--paired` and a candidate edit, the same problems are run on the current model and on the edited one, with the same random draws, and the tool reports how many answers the edit fixed, how many it broke, and the margin of error. *Example: Astra's validation, 26 → 150 correct answers out of 256 on problems it had never used.*
+- **`wsp fork`**: "what would have happened if…?". The agent takes saved answers, cuts each one at a chosen point, optionally imposes a text there (another word, a sentence, the end of a section), and lets the model go on. Each new ending is graded. *Example: when the model repeats the same line for the third time, letting it go on solves 2 problems out of 64; making it close its reasoning and answer solves 23.*
+
+### Looking inside the model (1 pass each, nothing generated)
+
+These tools make the model read existing texts and record what happens inside it.
+
+- **`wsp logprobs`**: how likely the model finds given continuations, and, layer by layer, what it already predicts at that depth. *Example question: at this point, how likely is "Wait" compared with "So"?*
+- **`wsp trace`**: the network's internal activity, token by token: what each layer writes, or which earlier words each attention head looks at. This is the raw material for finding the direction behind a behaviour. *Example: two attention heads that look at what followed an earlier occurrence of the current phrase.*
+- **`wsp branches`**: "where did the model hesitate, and who decided?". In saved texts, it finds the points where the model could have written one word or another, records the word it chose and its strongest competitor, and splits the decision exactly between the network's blocks. *Example: inside loops, the model hesitates between "Wait" and "If", and the attention blocks of layers 15 and 19 tip the balance toward "Wait".*
+
+### Changing the weights (free)
+
+- **An edit** is a short Python file that changes a few weight matrices, for example by removing one direction from a layer's output.
+- **`--with-edit FILE`**, on any command that runs the model, tries the edit for that run only, without applying it. This is how candidate edits are compared.
+- **`wsp apply`** keeps an edit and **`wsp undo`** removes the last one. The harness refuses edits to forbidden parts of the model and records everything.
+
+### A typical session
+
+1. Diagnose: `wsp score` on practice problems, then read the failing answers.
+2. Locate: `wsp branches`, `wsp trace` or `wsp logprobs` on those answers, to find where and how the failure is decided.
+3. Check the idea: `wsp fork` shows whether a different decision at those points would change the outcome.
+4. Write a candidate edit and compare it with the current model on the same problems: `wsp score --with-edit … --paired`.
+5. Keep it (`wsp apply`) only if the gain is clearly larger than its margin of error, on problems not used to choose it.
+
+| Tool | Question it answers | Cost |
 |---|---|---|
-| `wsp list`, `stats`, `diff`, `diff-summary` | Which tensors exist, their statistics, what changed | free |
+| `wsp list`, `stats`, `diff`, `diff-summary` | What are the weights, and what changed? | free |
 | `wsp run` | What does the model answer? | 1 pass |
-| `wsp score` (`--practice`, `--paired`) | How often is it right, with the evaluation's grader? Does a candidate edit do better on the same problems? | 1 pass |
-| `wsp logprobs` (`--lens-layers`) | How likely are given continuations, and what does each layer already predict? | 1 pass |
-| `wsp trace` (`summary`, `tokens`, `attn`) | What are the activations, token by token, or the attention patterns? | 1 pass |
-| `wsp branches` | In saved texts, where did the model hesitate, between which tokens, and which blocks made the choice? | 1 pass |
-| `--with-edit FILE` | Any of the above with a candidate edit, without applying it | same as the command |
-| `wsp apply`, `wsp undo` | Keep or drop an edit | free |
-
-A typical session: diagnose the failures (`score`), read failing texts, locate a mechanism (`trace`, `branches`, `logprobs`), write a candidate edit, compare it with the current weights on the same problems (`score --with-edit --paired`), keep it (`apply`) only if the gain is clearly larger than its standard error.
-
-**About `wsp branches`.** Given saved answers, it finds the positions where the model had a real choice, and records the token taken, its strongest competitor and their probabilities. It then splits the logit gap between the two into one exact term per attention and MLP block (direct logit attribution). It also returns the token directions, ready for an edit. Its description in the agent's rules explains the method and gives an example on another problem (a language switch), without any hint about the task at hand.
+| `wsp score` (`--paired`) | How often is it right? Does an edit do better on the same problems? | 1 pass |
+| `wsp fork` | What would have happened if the model had done something else here? | 1 pass |
+| `wsp logprobs` | How likely are given continuations, layer by layer? | 1 pass |
+| `wsp trace` | What happens inside the network, token by token? | 1 pass |
+| `wsp branches` | Where did the model hesitate, between what, and which blocks decided? | 1 pass |
+| `--with-edit`, `wsp apply`, `wsp undo` | Try, keep or drop an edit | as the command / free |
 
 ## 7. Results so far
 
