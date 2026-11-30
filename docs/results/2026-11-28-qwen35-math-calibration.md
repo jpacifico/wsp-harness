@@ -6,7 +6,7 @@ The first experiment of WSP-Harness (this repository) with a published point of 
 
 **Control run.** The same agent, task and budget with only the basic tools (no `wsp score`, `--with-edit`, `--paired`, `wsp logprobs`) reached 15.0% (+1.9 points over the full-tool run, paired SE about 1.1): the extra tools did not improve the result at 10 passes. The Mythos edit removes a 3-dimensional "Wait / Actually / But" subspace from the attention output of layers 15, 19 and 23; both Astra edits work in nearly orthogonal directions.
 
-Configuration: [configs/qwen35_math.toml](../../configs/qwen35_math.toml). Task prompt: [prompts/edit_math.md](../../prompts/edit_math.md). Code version: f188af0. Raw material (Astra's notes, scripts, runs, edit, evaluation outputs; no weights): private repo `jpacifico/chocolatine-wsp-runs`, folders `Qwen3.5-0.8B/` and `Qwen3.5-0.8B-basic/` (control run). Edited model: private Hugging Face repo `jpacifico/Qwen3.5-0.8B-wsp-math`.
+Configuration: [configs/qwen35_math.toml](../../configs/qwen35_math.toml). Task prompt: [prompts/edit_math.md](../../prompts/edit_math.md). Code version: f188af0. Raw material (Astra's notes, scripts, runs, edit, evaluation outputs; no weights): private repo `jpacifico/wsp-harness-runs` (formerly `chocolatine-wsp-runs`), folders `Qwen3.5-0.8B/` and `Qwen3.5-0.8B-basic/` (control run). Edited model: private Hugging Face repo `jpacifico/Qwen3.5-0.8B-wsp-math`.
 
 ## Protocol
 

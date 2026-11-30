@@ -255,7 +255,7 @@ def supervise(keys_line: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--runs-repo", default="git@github.com:jpacifico/chocolatine-wsp-runs.git")
+    ap.add_argument("--runs-repo", default="git@github.com:jpacifico/wsp-harness-runs.git")
     ap.add_argument("--runs-dir", default="/content/wsp_runs_remote")
     ap.add_argument("--branch", default="main")
     ap.add_argument("--poll", type=int, default=60)

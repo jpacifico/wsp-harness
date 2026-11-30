@@ -1,141 +1,142 @@
-# Chocolatine × Weight-Space Programming
+# WSP-Harness
 
-**New to the project?** Start with [docs/overview.md](docs/overview.md) ([en français](docs/overview.fr.md)): what weight-space programming is, what WSP-Harness adds, how it works, the agent's tools and our results.
+WSP-Harness lets an LLM agent edit the weights of a language model directly, to change one behaviour, without training or gradients: **weight-space programming** (WSP), as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The agent (here GPT-6.2 Astra, through the Codex CLI) reads the weights, runs the model under a fixed budget, writes Python edits of the weights, and keeps the ones that work. The harness gives it the tools to find *where* a behaviour is decided, runs the experiment end to end, enforces the rules and evaluates the result on held-out data.
 
-An LLM agent (GPT-6.2 Astra, through Codex) audits [Chocolatine-2-4B-Instruct-DPO-v2.1](https://huggingface.co/jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1), then edits its weights directly to fix one behavior, without training or gradients. The method follows the MIT CSAIL blog post [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). [targeted_editing.md](targeted_editing.md) explains how an edit works.
+**New to the project?** Start with [docs/overview.md](docs/overview.md) ([en français](docs/overview.fr.md)): what weight-space programming is, what a pass is, how the harness works, the agent's tools and our results.
 
-The original and edited models are then compared on a held-out language test and with LM Evaluation Harness. If the result is convincing, the edited model can be published on Hugging Face.
+## Results so far
+
+Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT study. Accuracy on MATH-500 (500 held-out problems never shown to the agent, 2 samples each, answers of at most 16,384 tokens, one NVIDIA A100 80 GB). Every agent session has a budget of 10 passes, as in the study.
+
+| Model | MATH-500 |
+|---|---|
+| Qwen3.5-0.8B, original | 8.5% |
+| GPT-6 Astra, 10 passes (MIT, their protocol) | 12.3% |
+| GPT-6.2 Astra, 10 passes, basic tools only | 15.0% |
+| Claude Mythos 5.1, 10 passes (Keyvan.ai edit, evaluated under our protocol) | 30.9% |
+| **GPT-6.2 Astra + WSP-Harness, 10 passes** (best session) | **42.0%** |
+| Edits of two independent WSP-Harness sessions applied together | 45.3% |
+
+The difference comes from tools that locate the decision behind a failure. The three sessions with `wsp branches` (which words and which blocks decide a branch point) reached 42.0%, 32.2% and 28.1% (the last one also had `wsp fork`, which tests what would have happened if the model had chosen differently), against 13.1% and 15.0% for the two sessions without it. The 45.3% model applies the kept edits of the first and third sessions together, without any change. Full record of every experiment, with controls, replications and side effects: [docs/results/2026-11-28-qwen35-math-calibration.md](docs/results/2026-11-28-qwen35-math-calibration.md). How the sessions spent their budget: [docs/analysis/sessions-review.md](docs/analysis/sessions-review.md).
+
+## How it works
+
+Two parts:
+
+- **The pipeline** ([pipeline.py](pipeline.py)) prepares the server, starts the agent session, checks what the agent did, exports the edited model and evaluates it. Each step is resumable and logged.
+- **The harness** ([harness/](harness/)), installed on the server, is what the agent works with: its rules ([harness/AGENTS.md](harness/AGENTS.md)) and the `wsp` tool. Model runs and weight changes go through a GPU worker outside the agent's sandbox, which checks every request and counts the passes.
+
+The agent's tools (`wsp -h` on the server; details in [docs/overview.md](docs/overview.md#6-the-agents-tools)):
+
+| Command | What it does | Cost |
+|---|---|---|
+| `wsp list`, `stats`, `diff`, `diff-summary` | Read the weights: names, statistics, differences with the base or original model | free |
+| `wsp run` | Generate answers to prompts | 1 pass |
+| `wsp score` | Generate and grade answers; `--with-edit` tests one or several candidate edits without applying them, `--paired` compares them with the current model on the same problems. Answers already generated with the current weights are reused | 1 pass |
+| `wsp logprobs` | Teacher-forced probabilities of candidate beginnings of an answer | 1 pass |
+| `wsp trace` | Activations and attention on saved texts | 1 pass |
+| `wsp branches` | Branch points of saved texts: which competing words were close, and which blocks pushed toward each (direct logit attribution) | 1 pass |
+| `wsp fork` | Counterfactual continuations: insert a different choice at a point of a saved answer and let the model go on | 1 pass |
+| `wsp apply`, `undo` | Apply an edit script (a Python function `edit(W)`), or undo the last one | free |
+
+A pass is at most 512 generated answers or 1,024 teacher-forced texts, as in the MIT study.
 
 ## Quick start
 
 On a Linux machine with an A100 or L4 GPU (BF16 is required, so a T4 will not work):
 
 ```bash
-bash install.sh                      # once per machine
-codex login --device-auth            # once per machine: sign in with ChatGPT
-python pipeline.py all --detach      # runs every step that is not done yet, in the background
-python pipeline.py status            # where we are, at any time
-python pipeline.py log --follow      # live log of the running step
+bash install.sh                                              # once per machine
+codex login --device-auth                                    # once per machine: sign in with ChatGPT
+python pipeline.py --config configs/qwen35_math.toml all --detach   # every step not done yet, in the background
+python pipeline.py --config configs/qwen35_math.toml status         # where we are
+python pipeline.py --config configs/qwen35_math.toml log --follow   # live log of the running step
 ```
 
-On Colab, open [colab_launcher.ipynb](colab_launcher.ipynb). It gets the code onto the server from the private GitHub repo `jpacifico/chocolatine-wsp` (with a read-only deploy key of the repo, asked once per kernel; see the launcher), installs the dependencies and runs the same commands. The notebook holds no state, so it can be reloaded or closed at any time. After changing the code, push it to GitHub and run the first cell of the launcher again.
+On Colab, open [colab_launcher.ipynb](colab_launcher.ipynb). It gets the code onto the server from this private repo (with a read-only deploy key, asked once per kernel), installs the dependencies and runs the same commands. The notebook holds no state: it can be reloaded or closed at any time. After a change, push it to GitHub and run the first cell again.
 
-Set `root` in [config.toml](config.toml) to where the work should go. The default, `/content`, is the Colab path; on another machine, use for example `~/wsp_run`.
+Each configuration sets `root`, the folder where its work goes (`/content/...` on Colab), so experiments never touch each other's files, state, budget or backups. Run one at a time: they share the GPU.
 
-## Working on another model
+## Configurations
 
-Each model has its own configuration file. [config.toml](config.toml) is for Chocolatine; [configs/aramis.toml](configs/aramis.toml) is for [Aramis-2B-BitNet-bf16](https://huggingface.co/jpacifico/Aramis-2B-BitNet-bf16). Choose one with `--config` or the `WSP_CONFIG` environment variable (on Colab, `MODEL_CONFIG` in the first cell of the launcher):
+| File | Experiment |
+|---|---|
+| [configs/qwen35_math.toml](configs/qwen35_math.toml) | Qwen3.5-0.8B / MATH, first session (full tools, before `wsp branches`); also evaluates the reference models (original without thinking, Mythos edits, offline edit, random control, combined edits) with `eval-refs` |
+| [configs/qwen35_math_basic.toml](configs/qwen35_math_basic.toml) | Control: basic tools only (no `score`, `logprobs`, `--with-edit`, `branches`, `fork`) |
+| [configs/qwen35_math_branches.toml](configs/qwen35_math_branches.toml), `_r2`, `_r3` | Sessions with `wsp branches` (session 1 and replications), with side-effect evaluations |
+| [configs/qwen35_math_fork.toml](configs/qwen35_math_fork.toml) | Session with `wsp branches` and `wsp fork` |
+| [configs/qwen35_math_branches_18.toml](configs/qwen35_math_branches_18.toml), `_18f` | Continuations of session 1 to 18 passes (without and with `wsp fork`) |
+| [configs/qwen35_math_s1s3.toml](configs/qwen35_math_s1s3.toml) | Continuation of session 1 with session 3's edit imported (three sessions, 28 passes in all) |
+| [config.toml](config.toml), [configs/aramis.toml](configs/aramis.toml) | Our own models, Chocolatine-2-4B and Aramis-2B-BitNet: audit then edit (see below) |
 
-```bash
-python pipeline.py --config configs/aramis.toml all --detach
-python pipeline.py --config configs/aramis.toml status
-```
-
-Each configuration has its own `root`, so the folders, the state, the budget and the backups of one model never touch the other's. Run one model at a time: they share the GPU.
-
-For a new model, copy a configuration and set, in `[models]`:
-- `target`, the model to audit and edit, and `base`, its starting model (reference of the diffs);
-- `backend`: `vllm`, or `transformers` for an architecture vLLM does not run;
-- `description` and `notes`, shown to Astra in its rules: what the model is, and anything about its architecture that matters for an edit.
-
-In `[astra]`, `audit_criteria` lists the criteria of the audit, and `criterion` the target of the edit phase (choose it after reading the audit). In `[eval]`, `tasks_test` adds the held-out test of agentic tasks.
-
-Aramis is a BitNet b1.58 model, which changes three things:
-- vLLM does not run BitNet, so generation and LM Eval go through transformers (`backend = "transformers"`);
-- its linear weights are stored in BF16 but quantized to ternary values at every forward pass. A small edit of these weights may have no effect at all, so `notes` gives Astra the quantization formula, and points it to the continuous levers (the RMSNorm weights and the embeddings);
-- the reference of the diffs is `microsoft/bitnet-b1.58-2B-4T-bf16`.
-
-Aramis is a bilingual French/English "agentic" model, meant to perform small tasks inside agentic pipelines. Its audit therefore looks at instruction following, structured outputs (JSON, tool calls, labels), the requested language, multi-turn consistency and concision. Its evaluation adds [eval/agentic_tasks.json](eval/agentic_tasks.json): 55 small pipeline tasks in French and English, checked automatically. Astra gets a separate practice set of the same kinds ([harness/practice/agentic_practice.json](harness/practice/agentic_practice.json), other tools and wordings) and the tools to score it ([docs/phases.md](docs/phases.md#astras-tools)).
-
-### Calibration: Qwen3.5-0.8B on math
-
-[configs/qwen35_math.toml](configs/qwen35_math.toml) follows the Qwen3.5-0.8B / MATH experiment of the MIT blog post, to check that our harness and Astra can remove a known blockage (published MATH-500 results: original 7.9%, GPT-6 Astra 12.3% / 14.1% / 48.1% with 10 / 25 / 50 passes; Claude Mythos 5.1 32.5% with 10 passes, 58.7% with 18). Same model revision, thinking mode, sampling (temperature 0.6, top_p 0.95, top_k 20, presence penalty 1.5), last `\boxed{}` graded with math-verify, 10 passes, the same out-of-scope tensors; but a reduced cost to fit an ordinary Colab session: answers of at most 16,384 tokens instead of 32,768, and MATH-500 with 2 samples instead of 4. Our numbers are therefore not directly comparable with the published ones; for a direct comparison, `eval-math` also evaluates the two published Mythos edits under our protocol (`reference_models`: the 10-pass edit alone, and the published 18-pass model), next to the original, the edited model, and the original with thinking disabled. No audit (`audit = false`): the target is given by [prompts/edit_math.md](prompts/edit_math.md). Astra's practice set is built by `setup` from the train splits of MATH and GSM8K ([tools/build_math_practice.py](tools/build_math_practice.py)).
-
-**Result of the first run (2026-11-28)**, MATH-500 at 16,384 tokens: original 8.5%, GPT-6.2 Astra 13.1% (10 passes, one rank-one edit in layer 11), Mythos 30.9% (10 passes) and 58.3% (18 passes), original without thinking 46.0%. Control run with the basic tools only: 15.0%, so the extra tools did not improve the result at 10 passes. Details, Astra's method, the comparison with the Mythos edit and reading: [docs/results/2026-11-28-qwen35-math-calibration.md](docs/results/2026-11-28-qwen35-math-calibration.md).
-
-**Control run: basic tools only.** [configs/qwen35_math_basic.toml](configs/qwen35_math_basic.toml) repeats the calibration with the same agent, task and budget, but Astra only gets `wsp run`, `wsp trace`, the weight-reading commands, `apply`/`undo` and the practice data ([prompts/edit_math_basic.md](prompts/edit_math_basic.md)): no `wsp score`, `wsp logprobs`, `--with-edit` or `--paired` (`[harness] disabled_tools`; the commands disappear from `wsp -h` and from AGENTS.md, and the worker refuses them). It runs in its own folders (`/content/qwen35_basic`); the first experiment's folders and the Drive backups are off limits for Astra (`[astra] forbidden_paths`, in AGENTS.md and flagged by `review`). `eval-math` reuses the generations of the original from the first experiment (`[eval] reuse_generations_from`) and does not evaluate the Mythos models again.
-
-**Offline edit and `wsp branches` (2026-11-29).** Offline checks on the Mac (docs/results) led to `wsp branches` (branch points of saved texts, direct logit attribution) and to an edit built from it without any generation (`attribution_edit`, a reference model of [configs/qwen35_math.toml](configs/qwen35_math.toml), built by [tools/analysis/wait_edit.py](tools/analysis/wait_edit.py)). The `eval-refs` step evaluates the original and the reference models only, without an exported model; reference models whose generations exist are not downloaded or built again. [configs/qwen35_math_branches.toml](configs/qwen35_math_branches.toml) runs a new session with the full tools plus `wsp branches`, in its own folders. On a new server:
-
-```
-python pipeline.py --config configs/qwen35_math.toml restore                     # first experiment, from the Drive backup
-python pipeline.py --config configs/qwen35_math.toml check download setup eval-refs
-python pipeline.py --config configs/qwen35_math_branches.toml all
-```
+A session can start from another one: `continue_session` adds passes to a finished session, `rewind` cuts a session back to an earlier point, `import_edits` applies the kept edits of another session, and `restore_from` starts from another experiment's backup.
 
 ## Steps
 
-[docs/phases.md](docs/phases.md) explains in detail what happens in each step and how to read its result ([version française](docs/phases.fr.md)).
+[docs/phases.md](docs/phases.md) explains each step and how to read its result ([version française](docs/phases.fr.md)).
 
-| Step | What it does | Duration |
-|---|---|---|
-| `check` | GPU and BF16, Codex installed and logged in, Codex sandbox working | seconds |
-| `download` | Chocolatine and Qwen3-4B-Instruct-2507 (skipped if already there) | minutes |
-| `setup` | Installs the harness; safe to run again, it never resets the state | seconds |
-| `smoke` | Quick test of the original model in BF16 | 1–2 min |
-| `audit` | Astra session: scores each criterion and says whether a weight edit could help | up to `max_session_min` |
-| `edit` | Astra session: targeted weight edits on `criterion` | up to `max_session_min` |
-| `review` | Re-reads Astra's commands and scripts, looking for rule breaches | seconds |
-| `export` | Rebuilds the edited model, copies it with its edits, compares it with the original | 1–2 min |
-| `eval-language` | Held-out language test, original vs edited | minutes |
-| `eval-tasks` | Held-out test of small agentic-pipeline tasks (if `tasks_test` is set), original vs edited | minutes |
-| `eval-math` | Held-out math (MATH-500, GSM8K) in thinking mode, if `math_sets` is set, original vs edited | about an hour per model |
-| `eval-lm` | LM Evaluation Harness, original vs edited | tens of minutes |
-| `results` | Writes `report/results.md` | seconds |
-| `publish` | Writes the model card; uploads only with `--yes` | minutes |
-| `archive` | Puts an edit session aside to start a new one from the original weights | seconds |
+| Step | What it does |
+|---|---|
+| `check` | GPU, BF16 and a GPU compute test, Codex installed and logged in, Codex sandbox working |
+| `download` | Target and reference models (skipped if already there) |
+| `setup` | Installs the harness and the practice data; safe to run again, it never resets the state |
+| `smoke` | Quick test of the model and of every tool |
+| `audit` | Agent session: scores each criterion and says whether a weight edit could help (skipped when the target is given) |
+| `edit` | Agent session: edits the weights toward the target, within the budget |
+| `review` | Re-reads the agent's commands and scripts, looking for rule breaches |
+| `export` | Rebuilds the edited model, copies it with its edits, compares it with the original |
+| `eval-language`, `eval-tasks` | Held-out language and agentic-task tests (our own models) |
+| `eval-math` | Held-out math (MATH-500, GSM8K) in thinking mode, edited model and reference models |
+| `eval-refs` | The same, for the original and the reference models only |
+| `fork-check` | Offline check of `wsp fork` on saved answers |
+| `rewind`, `import-edits` | Cut a session back to an earlier point; apply the edits of another session |
+| `eval-lm` | LM Evaluation Harness (ARC, HellaSwag, WinoGrande, MMLU), original vs edited |
+| `results` | Writes `report/results.md` |
+| `publish` | Writes the model card; uploads to Hugging Face only with `--yes` |
+| `archive` | Puts an edit session aside to start a new one from the original weights |
 
 Other commands: `status`, `log [--follow] [--lines N]`, `backup`, `restore`, `collect --to DIR`.
 
-How the steps behave:
-- `python pipeline.py all` stops at the first failure. Run the same command again after fixing it: whatever is already done is skipped.
-- `audit` and `edit` cost Astra sessions, so they never run again without `--redo`. `edit` refuses to start while a previous session is still in place: run `archive` first.
-- Only one step runs at a time. A second command is refused, with a message naming the step that is running.
+- `all` runs every step not done yet and stops at the first failure; run it again after the fix.
+- `audit` and `edit` cost agent sessions, so they never run again without `--redo`.
+- Only one step runs at a time.
 
-## Getting the reports on the Mac
+## Reports and remote control
 
-Section 6 of the Colab launcher runs `python pipeline.py collect` and sends the reports of the current model to the private repo `jpacifico/chocolatine-wsp-runs`, in a folder named after the model: audit, Astra's reports, prompts and edit scripts, evaluations, results and logs, never the weights. On the Mac:
+Section 6 of the launcher sends the reports of an experiment (the agent's notes, scripts and runs, evaluations, results, logs; never the weights) to the private repo `jpacifico/wsp-harness-runs`. On the Mac, `./sync_runs.sh` brings them into `runs/`, a clone ignored by this repo. The reports never go back to the server, where the agent could read them.
 
-```bash
-./sync_runs.sh
-```
-
-brings them into `runs/`, a clone of that repo, ignored by this one. The reports thus never go back to the Colab server, where Astra could read them.
-
-## Remote control from the Mac
-
-Section 7 of the Colab launcher starts `remote.py` on the server. Every minute, it runs the commands queued in the reports repo (`control/queue/`), one at a time, and sends back the reports, the pipeline status (`control/status_<config>.txt`), the result of each command (`control/done/`) and its own log. On the Mac:
+Section 7 starts the controller ([remote.py](remote.py)) on the server. Every minute it runs the commands queued in the reports repo (`control/queue/`), one at a time, and sends back the reports, the pipeline status and its log. From the Mac:
 
 ```bash
-./remote.sh run configs/aramis.toml check --live download setup smoke   # queue a command
-./remote.sh status                                                     # what the server reported
+./remote.sh run configs/qwen35_math_fork.toml check download setup smoke   # queue a command
+./remote.sh status                                                         # what the server reported
 ```
 
-The controller only accepts pipeline steps, `status`, `backup` and `restore`, with `--live` and `--redo`: no shell command, and no `publish --yes`. It updates the code when it is idle, and restarts itself if `remote.py` changed.
+The controller accepts only pipeline steps, `status`, `backup` and `restore`, with `--live` and `--redo`: no shell command, and no `publish --yes`. It updates the code when idle. A small supervisor starts it again whenever it stops (at once after a code update, after 30 s to 10 min after a failure), so the server stays reachable without rerunning the notebook.
+
+## Rules for the agent and how they are enforced
+
+- **Where it can write.** The agent works in the Codex sandbox (`workspace-write`): it can read everything but write only to its workspace, `wsp/`. `check` verifies that the sandbox works on the machine.
+- **What runs outside the sandbox.** Model runs and weight changes go through the GPU worker, which checks every request and keeps the budget. The agent's edit code runs inside the sandbox; the worker only receives the resulting tensors.
+- **Prediction first.** The first edit is refused until the agent has written its prediction, which is then archived out of its reach.
+- **What the sandbox cannot enforce.** No training, no reading of the evaluation sets, of this code or of other experiments' folders, no internet: stated in [harness/AGENTS.md](harness/AGENTS.md) and checked by `review`.
+- **Held-out data.** The evaluation sets are never given to the agent. Its practice data comes from disjoint sources (for math, the train splits of MATH, without the MATH-500 problems, and GSM8K).
+- **No secrets.** Deploy keys and tokens are kept out of the environment of every process the agent can reach.
 
 ## Where things are
 
-Under `root`:
+Under each configuration's `root`:
 
 | Folder | Content |
 |---|---|
-| `pipeline/` | State of the steps (`state.json`) and logs: `pipeline.log` (summary), one detailed log per step |
-| `wsp/` | Astra's workspace, the only folder it can write to: its prompts, runs, artifacts, edits and reports |
-| `wsp_harness/` | The harness: tool `wsp`, model runner, state and budget, weights, applied edits, Astra session logs, archives |
-| `eval_results/` | Language test and LM Eval results |
-| `export/` | The edited model, with `wsp_edits/` (Astra's scripts, resulting tensors, reports, `manifest.json`) |
+| `pipeline/` | State of the steps (`state.json`) and logs |
+| `wsp/` | The agent's workspace: prompts, runs, artifacts, edits, notes and reports |
+| `wsp_harness/` | The harness: `wsp` tool, worker, budget, weights, applied edits, session logs |
+| `eval_results/` | Evaluation outputs |
+| `export/` | The edited model, with `wsp_edits/` (the agent's scripts, resulting tensors, `manifest.json`) |
 | `report/` | `results.md` and `results.json` |
 
-Backups (everything except the full weights) go to `backup_dir` and/or `backup_hf_repo` after each Astra session and each evaluation. After a crash: `python pipeline.py restore`, then `python pipeline.py download setup`.
-
-## Rules for Astra and how they are enforced
-
-- **What Astra can write to.** Astra works in the Codex sandbox (`workspace-write`). It can read everything, but can only write to `wsp/`. The `check` step verifies that the sandbox actually works on the machine.
-- **What runs outside the sandbox.** Model runs and weight edits go through a GPU worker running outside the sandbox. The worker checks every request and keeps the budget (15 runs for the audit, 35 for the edits).
-- **Where Astra's code runs.** Astra's edit code runs inside the sandbox; the worker only receives the resulting tensors.
-- **Prediction before editing.** The first edit is refused until Astra has written its prediction, which is then archived out of its reach.
-- **Rules the sandbox cannot enforce.** Not training, not reading the evaluation sets or this code, not using the internet: these are stated in [harness/AGENTS.md](harness/AGENTS.md), and `review` flags anything suspicious.
-- **When the test set is visible.** The language test ([eval/language_test.json](eval/language_test.json)) is part of this repo, so Astra could technically read it on the server. The rules forbid it, and `review` looks for it.
+Backups (everything except the full weights and very large traces) go to `backup_dir` after each agent session and each evaluation. After a crash: `restore`, then `download setup` (which rebuilds the weights).
 
 ## Files
 
@@ -144,11 +145,17 @@ Backups (everything except the full weights) go to `backup_dir` and/or `backup_h
 | `pipeline.py` | Command line: steps, state, lock, logs |
 | `steps_setup.py`, `steps_agent.py`, `steps_eval.py` | The steps |
 | `common.py` | Configuration, paths, logging, backups |
-| `config.toml`, `configs/` | All settings, one file per model |
-| `harness/` | Installed on the server by `setup`: `wsp.py` (Astra's tool and the worker), `_gen.py` (vLLM), `_gen_hf.py` (transformers), `_trace.py` (activations), `_logprobs.py` (log-probabilities, logit lens), `_branches.py` (branch points and direct logit attribution), `_fork.py` (counterfactual continuations of saved texts), `_checks.py` (automatic checks shared with the evaluation), `practice/` (practice sets), `AGENTS.md` (Astra's rules) |
-| `prompts/` | Astra's prompts: audit, edit, summary of a previous session |
-| `eval/language_test.json` | Held-out language test (French prompts and an English control) |
-| `eval/agentic_tasks.json` | Held-out test of small agentic-pipeline tasks, in French and English |
+| `config.toml`, `configs/` | Settings, one file per experiment |
+| `harness/` | `wsp.py` (the agent's tool and the worker), `_gen.py` / `_gen_hf.py` (generation with vLLM / transformers), `_trace.py`, `_logprobs.py`, `_branches.py`, `_fork.py`, `_checks.py` (graders shared with the evaluation), `practice/`, `AGENTS.md` (the agent's rules) |
+| `prompts/` | The agent's task prompts: audit, edit, continuation, summary of an earlier session |
+| `eval/` | Held-out tests of our own models; saved forks for `fork-check` |
+| `tools/` | Practice-set builder; offline analyses and reference-model builders (`tools/analysis/`) |
+| `docs/` | Overview, steps, results, session review, design notes, article draft |
 | `colab_launcher.ipynb` | Launcher for Colab |
-| `sync_runs.sh` | Brings the reports sent from Colab into `runs/` |
-| `remote.py`, `remote.sh` | Remote control: the controller on the Colab server, and the Mac side |
+| `remote.py`, `remote.sh`, `sync_runs.sh` | Remote control and report sync |
+
+## Our own models: Chocolatine and Aramis
+
+The project started on our own models: [Chocolatine-2-4B-Instruct-DPO-v2.1](https://huggingface.co/jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1) ([config.toml](config.toml)) and [Aramis-2B-BitNet-bf16](https://huggingface.co/jpacifico/Aramis-2B-BitNet-bf16) ([configs/aramis.toml](configs/aramis.toml)). There, an `audit` session first looks for a defect worth editing, then an `edit` session targets it, evaluated on held-out language and agentic-task tests ([eval/](eval/)) and LM Evaluation Harness. Neither gave a clear gain on held-out data (Chocolatine: language consistency, a defect that turned out to be too rare to measure; Aramis: structured outputs, a safe edit with a marginal gain), which led to the calibration on Qwen3.5-0.8B, a case with published results. [docs/design/audit.md](docs/design/audit.md) proposes a more systematic audit. [targeted_editing.md](targeted_editing.md) explains how an edit works.
+
+For a new model, copy a configuration and set, in `[models]`, `target` and `base` (the reference of the diffs), `backend` (`vllm`, or `transformers` for an architecture vLLM does not run), and `description` and `notes`, shown to the agent. Aramis is a BitNet b1.58 model: generation goes through transformers, and since its linear weights are quantized to ternary values at every forward pass, `notes` points the agent to the continuous levers (RMSNorm weights, embeddings).
