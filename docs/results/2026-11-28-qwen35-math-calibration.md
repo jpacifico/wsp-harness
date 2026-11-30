@@ -326,6 +326,17 @@ Twelve of the 30 problems are solved from at least one of the two points. Most o
 
 **Reading.** In about four cases out of ten, the model already has the answer when it starts looping; it fails only because it does not stop. A tool that answers "what happens if the model does something else here (closes its thinking, takes another token)?" on saved texts would put this in front of an agent without suggesting a repair. Not yet checked: the same question on the edited 42% model, which loops less.
 
+### The same check on session 1's model (2026-11-30)
+
+Step `fork-check` (configs/qwen35_math_branches_18.toml, A100, vLLM): 44 looping failures of session 1's kept model, from its own continuation diagnosis (practice problems), each cut 1,024 tokens before the loop onset and 256 tokens after it, with the thinking closed ("stop") or not ("continue"), up to 4,096 new tokens ([eval/fork_check_session1.jsonl.gz](../../eval/fork_check_session1.jsonl.gz)).
+
+| Fork point | Stop | Continue (control) |
+|---|---|---|
+| Before the loop | 7/44 (16%) | 5/44 (11%) |
+| Inside the loop | 6/44 (14%) | 1/44 (2%) |
+
+Against 37 to 40% for the original model. After the thinking is closed, the edited model usually keeps reasoning inside its final answer and loops there (33 of 44 forks reach the limit even after closing). Session 1's edit has already recovered most of the failures where the answer was within reach; the remaining loops are cases where the model has not found the answer. Closing the thinking helps little there.
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
