@@ -27,7 +27,8 @@ Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses
 2. **Avec l'outil, l'agent égale ou dépasse un agent plus puissant, à budget égal.** Les deux sessions d'Astra atteignent 32,2 % et 42,0 %, contre 30,9 % pour Claude Mythos 5.1 avec 10 passes. La meilleure session a 11,1 points d'avance (erreur type 1,5).
 3. **La réparation se retrouve sur un autre test.** Sur GSM8K, un autre ensemble de problèmes de maths rédigés, le modèle modifié passe de 14,7 % à 69,3 % (+54,7 points, erreur type 3,0). Il fait alors mieux réflexion activée que le modèle original réflexion désactivée (+13,3 points, erreur type 3,2) : la réflexion devient un avantage au lieu d'un handicap.
 4. **L'agent trouve seul le bon mécanisme.** Dans les deux sessions, sans aucun indice, il a relié les boucles au fait que le modèle repart sur le mot « Wait », et il a agi dessus. La première étape de sa réparation donne à elle seule 36,2 %, le même score qu'une modification que nous avons construite indépendamment à partir de la sortie de l'outil (36,1 %).
-5. **Les limites, dites d'emblée.** Un seul modèle et une seule tâche ; deux sessions par condition, qui diffèrent de 10 points ; et un probable petit coût (1,5 à 5 points, non significatif à lui seul) quand le modèle modifié est utilisé réflexion désactivée.
+5. **Les contrôles confirment le mécanisme.** Retirer une direction aléatoire de même taille des trois mêmes couches ne fait rien (8,0 %, contre 8,5 % pour l'original) : l'effet vient bien de la direction de « Wait ». Les benchmarks de connaissances et de raisonnement généraux (ARC-Challenge, HellaSwag, WinoGrande, MMLU) sont inchangés.
+6. **Les limites, dites d'emblée.** Un seul modèle et une seule tâche ; deux sessions par condition, qui diffèrent de 10 points ; et un probable petit coût (1,5 à 5 points, non significatif à lui seul) quand le modèle modifié est utilisé réflexion désactivée.
 
 ## 1. Le cadre
 
@@ -166,9 +167,12 @@ Pour vérifier que cette information suffit à construire une bonne réparation,
 |---|---|
 | Modèle original | 8,5 % |
 | Mythos, 10 passes | 30,9 % |
-| Modification construite à partir de la sortie de l'outil | 36,1 % |
+| Modification construite à partir de la sortie de l'outil | 36,1 % (34,7 % en la réévaluant) |
+| Contrôle : une direction aléatoire de même taille, retirée des trois mêmes couches | 8,0 % |
 
 Face à la modification de Mythos à 10 passes, sur les mêmes réponses : +5,2 points (erreur type 1,4). En budget, elle a coûté environ 2 passes : une pour générer les textes, une pour les analyser.
+
+Le contrôle de la dernière ligne modifie les mêmes matrices dans la même proportion (environ 3 % chacune), selon une direction aléatoire. Il ne fait rien : l'effet vient de la direction de « Wait », et non du fait de modifier ces couches. La même modification, évaluée deux fois, a donné 36,1 % et 34,7 % : notre évaluation elle-même varie d'un ou deux points d'une fois à l'autre, ce qui ne compte que pour des écarts de cette taille.
 
 Ce test a une faiblesse évidente : nous avons conçu la démarche en sachant ce que Mythos avait trouvé. Il montre que l'outil *peut* mener à une bonne réparation, pas qu'un agent *l'utiliserait* ainsi. Seul un agent qui ne connaît pas la réponse peut le tester.
 
@@ -212,7 +216,7 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 - **Il peut aller plus loin.** Dans la session 1, Astra a ajouté une seconde étape que Mythos n'avait pas à 10 passes.
 - **Les sessions varient beaucoup.** Les deux sessions avec l'outil diffèrent de 10 points. Une seule session par condition ne suffit pas pour classer précisément des agents. Le rapport Mythos présente une session par budget.
 - **Une remarque d'équité.** Claude Mythos 5.1 est généralement considéré comme un modèle plus puissant que GPT-6.2 Astra. Mythos n'avait pas `wsp branches`, et nous ne savons pas ce qu'il en ferait. Notre résultat est qu'avec cet outil, l'agent le moins puissant égale ou dépasse le résultat à 10 passes de l'agent le plus puissant.
-- **L'outil transmet aussi une méthode.** Quand nous avons prolongé la session 1 de 8 passes (section 8), l'agent n'a pas rappelé `wsp branches`. Face à un nouveau problème, il a appliqué seul la méthode de l'outil : il a réparti le choix du modèle entre les blocs du réseau, en refaisant la même attribution à partir des activations enregistrées, avec ses propres scripts. Il est aussi revenu à la sortie enregistrée de son premier appel à `wsp branches` pour préparer l'étape suivante. C'est une seule session, donc une seule observation. Elle suggère qu'un outil bien décrit donne à l'agent une façon de travailler, et pas seulement une réponse.
+- **L'outil transmet aussi une méthode.** Quand nous avons prolongé la session 1 de 8 passes (section 8), l'agent n'a pas rappelé `wsp branches`. Face à un nouveau problème, il a appliqué seul la méthode de l'outil : il a réparti le choix du modèle entre les blocs du réseau, en refaisant la même attribution à partir des activations enregistrées, avec ses propres scripts. Il est aussi revenu à la sortie enregistrée de son premier appel à `wsp branches` pour préparer l'étape suivante, et il avait lu le code source de l'outil avant de refaire l'attribution. C'est une seule session, donc une seule observation. Elle suggère qu'un outil bien décrit donne à l'agent une façon de travailler, et pas seulement une réponse.
 - **Ce que l'outil a fait, et n'a pas fait.** Dans les deux sessions, Astra avait déjà remarqué le mot « Wait » en lisant des réponses ratées, et elle a interrogé l'outil à son sujet. L'outil n'a pas révélé le mot. Il a apporté la preuve que « Wait » est favorisé précisément dans les boucles, les blocs responsables et la direction à retirer.
 
 ## 7. Effets de bord et contrôles
@@ -232,8 +236,20 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 
 **Contrôles.**
 - **Chaque étape de la modification.** La première étape seule donne 36,2 %, la modification complète 42,0 % (section 6.2).
-- **Une direction aléatoire.** [À FAIRE : une direction aléatoire de même taille, retirée des trois mêmes couches. Si elle ne fait rien, l'effet vient de la direction de « Wait » elle-même, et non du simple fait de modifier ces couches.]
-- [À FAIRE : la modification construite à partir de la sortie de l'outil, et les deux modifications de Mythos, réflexion désactivée.]
+- **Une direction aléatoire.** Retirer une direction aléatoire de même taille des trois mêmes couches donne 8,0 % (section 5.3) : l'effet vient de la direction de « Wait ».
+
+**Le petit coût réflexion désactivée est partagé par toutes les réparations, y compris celles de Mythos.**
+
+| MATH-500, réflexion désactivée | Réussite |
+|---|---|
+| Modèle original | 46,0 % |
+| Mythos, 18 passes | 45,6 % |
+| Mythos, 10 passes | 45,2 % |
+| Modification construite à partir de la sortie de l'outil | 45,0 % |
+| Astra avec `wsp branches`, session 1 | 44,5 % |
+| Astra avec `wsp branches`, session 2 | 44,0 % |
+
+Toutes les réparations coûtent 0,4 à 2 points dans un mode qu'elles ne visaient pas, dans le bruit de mesure. C'est une propriété de ce type de réparation (le modèle perd une partie de sa tendance à se revérifier), et non d'un agent ou d'un outil.
 
 ## 8. Aller jusqu'à 18 passes
 
@@ -248,7 +264,24 @@ Les deux résultats à 18 passes ne mesurent donc pas la même chose. Celui de M
 
 **Résultat :** le modèle soumis après 18 passes est le modèle à 10 passes, inchangé : **42,0 %** sur MATH-500, contre 58,3 % pour Mythos à 18 passes avec l'objectif fixé par son expérimentateur. Laissé seul, l'agent n'a pas trouvé l'étape suivante en 8 passes de plus. Il a aussi refusé toute modification qui n'améliorait pas le résultat, ce que le harnais est conçu pour imposer.
 
-## 9. Limites
+## 9. Prochaine étape : demander « que se serait-il passé ? »
+
+La session à 18 passes a montré ce que l'agent n'a pas su trouver seul. Il a étudié *comment* le modèle raisonne dans ses échecs restants, mais ne s'est jamais demandé ce qui se serait passé si le modèle avait fait autre chose à un moment donné, par exemple arrêter de réfléchir et rédiger sa réponse.
+
+Nous avons testé cette question sur un ordinateur portable, sur 30 réponses du modèle original qui finissaient en boucle. Nous avons coupé chaque réponse à un point, fermé la réflexion à cet endroit, puis laissé le modèle rédiger sa réponse :
+
+| Point où la réflexion est fermée | Bonnes réponses |
+|---|---|
+| Juste avant que la boucle commence | 11 sur 30 (37 %) |
+| Dans la boucle | 12 sur 30 (40 %) |
+
+Les 30 réponses avaient toutes échoué quand le modèle continuait de réfléchir. Dans environ quatre cas sur dix, le modèle avait déjà la réponse quand il est parti en boucle, et n'a échoué que faute de s'arrêter. Ces taux sont des minimums : les autres essais ont été coupés par la limite de longueur de ce test pendant qu'ils rédigeaient encore leur solution.
+
+Cela a mené à un second outil, `wsp fork` : sur des textes déjà produits, il relance le modèle depuis un point choisi, après un texte imposé facultatif, et note le résultat. Sa description cite des interventions génériques (prendre un autre mot, insérer une phrase, terminer la section en cours : une liste, un bloc de code, une citation ou un bloc de raisonnement) et donne un exemple sur un autre problème. Elle ne dit ni quelle intervention essayer, ni où, ni comment faire faire au réseau.
+
+[À FAIRE : le même test sur le modèle de la session 1 (42 %), et une nouvelle session de 10 passes avec `wsp branches` et `wsp fork`.]
+
+## 10. Limites
 
 - **Un modèle et une tâche.** Qwen3.5-0.8B réflexion activée, sur des maths. Le défaut est ici déclenché par un seul mot, très fréquent, ce qui convient bien à un outil qui examine les choix de mots. [À FAIRE : un deuxième cas, prévu : un modèle qui change de langue en cours de réponse (Chocolatine-2-4B, notre propre modèle), sur lequel deux sessions précédentes sans l'outil avaient échoué.]
 - **Deux sessions par condition.** L'écart entre sessions est important (environ 10 points).
@@ -257,12 +290,12 @@ Les deux résultats à 18 passes ne mesurent donc pas la même chose. Celui de M
 - **Un biais rétrospectif dans les vérifications sur ordinateur portable des sections 4 et 5.3.** Elles ont été conçues en connaissant la modification de Mythos. Ce n'est pas le cas des sessions d'agent de la section 6.
 - **Infrastructure.** L'un de nos GPU dans le cloud calculait des résultats faux dans une catégorie de programmes GPU (les noyaux Triton), sans aucun message d'erreur. Le harnais teste désormais les calculs du GPU avant tout passage.
 
-## 10. Reproduire
+## 11. Reproduire
 
 [DÉCISION : dépôt public ou non ; dépôts Hugging Face des modèles modifiés.]
 
-- Harnais et pipeline : `python pipeline.py --config configs/qwen35_math_branches.toml all`. Sans le nouvel outil : `configs/qwen35_math.toml` et `configs/qwen35_math_basic.toml`. Réplication : `configs/qwen35_math_branches_r2.toml`.
-- Vérifications sur ordinateur portable : `tools/analysis/` (`offline_checks.py`, `restart_checks.py`, `wait_edit.py`, `mac_generate.py`).
+- Harnais et pipeline : `python pipeline.py --config configs/qwen35_math_branches.toml all`. Sans le nouvel outil : `configs/qwen35_math.toml` et `configs/qwen35_math_basic.toml`. Réplication : `configs/qwen35_math_branches_r2.toml`. Suite à 18 passes : `configs/qwen35_math_branches_18.toml`. Session avec `wsp fork` : `configs/qwen35_math_fork.toml`.
+- Vérifications sur ordinateur portable : `tools/analysis/` (`offline_checks.py`, `restart_checks.py`, `wait_edit.py`, `mac_generate.py`, `fork_checks.py`).
 - La modification construite à partir de la sortie de l'outil : `tools/analysis/wait_edit.py build OUT 15,19,23 ĠWait`, évaluée avec `python pipeline.py --config configs/qwen35_math.toml eval-refs`.
 
 ## Références

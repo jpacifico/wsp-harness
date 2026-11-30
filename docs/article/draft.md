@@ -28,7 +28,8 @@ All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and 
 2. **With the tool, the agent matches or beats a stronger agent at the same budget.** Astra's two sessions reach 32.2% and 42.0%, against 30.9% for Claude Mythos 5.1 with 10 passes. The best session is ahead by 11.1 points (standard error 1.5).
 3. **The repair carries over to another test.** On GSM8K, a different set of math word problems, the edited model goes from 14.7% to 69.3% (+54.7 points, standard error 3.0). It then does better with thinking enabled than the original model does with thinking disabled (+13.3 points, standard error 3.2): thinking becomes worthwhile instead of harmful.
 4. **The agent finds the right mechanism on its own.** In both sessions, without any hint, it traced the loops to the model restarting with the word "Wait" and acted on it. The first step of its repair alone gives 36.2%, the same score as a change we built independently from the tool's output (36.1%).
-5. **Limits, stated up front.** One model and one task; two sessions per condition, which differ by 10 points; and a probable small cost (1.5 to 5 points, not significant on its own) when the edited model is used with thinking disabled.
+5. **Controls confirm the mechanism.** Removing a random direction of the same size from the same three layers does nothing (8.0%, against 8.5% for the original), so the effect comes from the "Wait" direction itself. General knowledge and reasoning benchmarks (ARC-Challenge, HellaSwag, WinoGrande, MMLU) are unchanged.
+6. **Limits, stated up front.** One model and one task; two sessions per condition, which differ by 10 points; and a probable small cost (1.5 to 5 points, not significant on its own) when the edited model is used with thinking disabled.
 
 ## 1. The setting
 
@@ -167,9 +168,12 @@ To check that this information is enough to build a good repair, we built the ch
 |---|---|
 | Original model | 8.5% |
 | Mythos, 10 passes | 30.9% |
-| Change built from the tool's output | 36.1% |
+| Change built from the tool's output | 36.1% (34.7% when evaluated again) |
+| Control: a random direction of the same size, removed from the same three layers | 8.0% |
 
 Against Mythos's 10-pass change, on the same answers: +5.2 points (standard error 1.4). In budget terms it cost about 2 passes: one to generate the texts, one to analyse them.
+
+The control in the last row changes the same matrices by the same amount (about 3% each), in a random direction. It does nothing: the effect comes from the direction of "Wait", not from changing these layers. The same change, evaluated twice, gave 36.1% and 34.7%: our evaluation itself varies by one or two points between runs, which matters only for differences of that size.
 
 This test has an obvious weakness. We designed the procedure knowing what Mythos had found. It shows that the tool *can* lead to a good repair, not that an agent *would* use it that way. Only an agent who does not know the answer can test that.
 
@@ -213,7 +217,7 @@ Comparisons on the same answers (standard error in brackets):
 - **It can go further.** In session 1, Astra added a second step that Mythos did not have at 10 passes.
 - **Sessions vary a lot.** The two sessions with the tool differ by 10 points. A single session per condition is not enough to rank agents precisely. The Mythos report presents one session per budget.
 - **A fairness note.** Claude Mythos 5.1 is generally considered a stronger model than GPT-6.2 Astra. Mythos did not have `wsp branches`, and we do not know what it would do with it. Our result is that, with this tool, the weaker agent matches or exceeds the stronger agent's 10-pass result.
-- **The tool also passes on a method.** When we let session 1 continue for 8 more passes (section 8), the agent did not call `wsp branches` again. Faced with a new problem, it applied the tool's method by itself: it split the model's choice between the network's blocks, computing the same attribution from recorded activations with its own scripts. It also went back to the saved output of its first `wsp branches` run to plan its next step. This is a single session, so a single observation. It suggests that a well-described tool gives the agent a way of working, not only an answer.
+- **The tool also passes on a method.** When we let session 1 continue for 8 more passes (section 8), the agent did not call `wsp branches` again. Faced with a new problem, it applied the tool's method by itself: it split the model's choice between the network's blocks, computing the same attribution from recorded activations with its own scripts. It also went back to the saved output of its first `wsp branches` run to plan its next step, and it had read the tool's source code before redoing the attribution. This is a single session, so a single observation. It suggests that a well-described tool gives the agent a way of working, not only an answer.
 - **What the tool did and did not do.** In both sessions, Astra had already noticed the word "Wait" by reading failing answers, and asked the tool about it. The tool did not reveal the word. What it gave was evidence that "Wait" is favoured specifically inside loops, the blocks responsible, and the direction to remove.
 
 ## 7. Side effects and controls
@@ -231,10 +235,22 @@ Comparisons on the same answers (standard error in brackets):
 
 **General benchmarks are unchanged.** On ARC-Challenge, HellaSwag, WinoGrande and MMLU (LM Evaluation Harness, 300 questions per task), the edited model scores within one standard error of the original: 37.7% against 36.0%, 51.3% against 51.0%, 58.0% against 58.7%, and 49.5% for both. The change does not damage the model's general knowledge or reasoning.
 
+**The small cost with thinking disabled is shared by every repair, Mythos's included.**
+
+| MATH-500, thinking disabled | Accuracy |
+|---|---|
+| Original model | 46.0% |
+| Mythos, 18 passes | 45.6% |
+| Mythos, 10 passes | 45.2% |
+| Change built from the tool's output | 45.0% |
+| Astra with `wsp branches`, session 1 | 44.5% |
+| Astra with `wsp branches`, session 2 | 44.0% |
+
+All repairs cost 0.4 to 2 points in a mode they did not target, within the noise. It is a property of this kind of repair (the model loses part of its tendency to re-check itself), not of one agent or tool.
+
 **Controls.**
 - **Each step of the change.** The first step alone gives 36.2%, and the full change 42.0% (section 6.2).
-- **A random direction.** [TODO: a random direction of the same size, removed from the same three layers. If it does nothing, the effect comes from the "Wait" direction itself, not from changing these layers.]
-- [TODO: the change built from the tool's output, and both Mythos changes, with thinking disabled.]
+- **A random direction.** Removing a random direction of the same size from the same three layers gives 8.0% (section 5.3): the effect comes from the "Wait" direction.
 
 ## 8. Going to 18 passes
 
@@ -249,7 +265,24 @@ The two 18-pass results therefore do not measure the same thing. Mythos's measur
 
 **Result:** the model submitted after 18 passes is the 10-pass model, unchanged: **42.0%** on MATH-500, against 58.3% for Mythos at 18 passes with its experimenter-set goal. Left on its own, the agent did not find the next step in 8 more passes. It also refused every change that did not improve the result, which is what the harness is designed to enforce.
 
-## 9. Limits
+## 9. Next: asking "what would have happened?"
+
+The 18-pass session showed what the agent could not find on its own. It studied *how* the model reasons in its remaining failures, but never asked what would have happened if the model had done something else at a given point, for example stopped thinking and written its answer.
+
+We checked that question on a laptop, on 30 answers of the original model that ended in a loop. We cut each answer at a point and closed the thinking there, then let the model write its answer:
+
+| Point where the thinking is closed | Correct answers |
+|---|---|
+| Just before the loop starts | 11 of 30 (37%) |
+| Inside the loop | 12 of 30 (40%) |
+
+All 30 answers had failed when the model went on thinking. In about four cases out of ten, the model already had the answer when it started looping, and failed only because it did not stop. These rates are lower bounds: the other attempts were cut by the length limit of this check while still writing their solution.
+
+This led to a second tool, `wsp fork`: on saved texts, it continues the model from a chosen point after an optional imposed text, and grades the result. Its description lists generic interventions (take another word, insert a phrase, end the current section: a list, a code block, a quotation or a reasoning block) and gives an example on another problem. It does not say which intervention to try, where, or how to make the network do it.
+
+[TODO: the same check on session 1's model (42%), and a new 10-pass session with `wsp branches` and `wsp fork`.]
+
+## 10. Limits
 
 - **One model and one task.** Qwen3.5-0.8B with thinking enabled, on math. The flaw here is triggered by a single, very frequent word, which suits a tool that looks at word choices. [TODO: a second case, planned: a model that switches language mid-answer (Chocolatine-2-4B, our own model), where two earlier sessions without the tool failed.]
 - **Two sessions per condition.** The spread between sessions is large (about 10 points).
@@ -258,12 +291,12 @@ The two 18-pass results therefore do not measure the same thing. Mythos's measur
 - **Hindsight in the laptop checks of sections 4 and 5.3.** They were designed knowing Mythos's change. The agent sessions of section 6 were not.
 - **Infrastructure.** One of our cloud GPUs computed wrong results in a class of GPU programs (Triton kernels) without any error message. The harness now tests GPU computations before any run.
 
-## 10. Reproduce
+## 11. Reproduce
 
 [DECISION: public repository or not; Hugging Face repositories for the edited models.]
 
-- Harness and pipeline: `python pipeline.py --config configs/qwen35_math_branches.toml all`. Without the new tool: `configs/qwen35_math.toml` and `configs/qwen35_math_basic.toml`. Replication: `configs/qwen35_math_branches_r2.toml`.
-- Laptop checks: `tools/analysis/` (`offline_checks.py`, `restart_checks.py`, `wait_edit.py`, `mac_generate.py`).
+- Harness and pipeline: `python pipeline.py --config configs/qwen35_math_branches.toml all`. Without the new tool: `configs/qwen35_math.toml` and `configs/qwen35_math_basic.toml`. Replication: `configs/qwen35_math_branches_r2.toml`. Continuation to 18 passes: `configs/qwen35_math_branches_18.toml`. Session with `wsp fork`: `configs/qwen35_math_fork.toml`.
+- Laptop checks: `tools/analysis/` (`offline_checks.py`, `restart_checks.py`, `wait_edit.py`, `mac_generate.py`, `fork_checks.py`).
 - The change built from the tool's output: `tools/analysis/wait_edit.py build OUT 15,19,23 ĠWait`, evaluated with `python pipeline.py --config configs/qwen35_math.toml eval-refs`.
 
 ## References
