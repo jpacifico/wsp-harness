@@ -358,6 +358,23 @@ Paired: against the original +19.6 (SE 1.5; 204 fixed, 8 broken); against Mythos
 
 **Reading.** `wsp fork` did what it was built for: the agent found by itself that the model often has the answer when it starts repeating, and built an edit that makes it conclude. But from the original model and within 10 passes this gave less than removing the restart word: the model now closes its thinking in 73% of answers and still reaches the limit in 71%, because the loops move into the final answer. The practice gain came mostly from GSM8K. Three sessions with `wsp branches` now give 42.0%, 32.2% and 28.1% (13.1% and 15.0% without): the tool's effect holds, the spread between sessions is large, and `wsp fork` did not add to it in a fresh 10-pass session.
 
+### Combining the edits of two sessions (2026-11-30)
+
+Reference model `session1_plus_session3` ([configs/qwen35_math.toml](../../configs/qwen35_math.toml), step `eval-refs`): the original weights, then session 1's kept edit, then session 3's kept edit, each applied from the agent's own edit file and artifacts ([tools/analysis/apply_edit_file.py](../../tools/analysis/apply_edit_file.py)). 7 tensors changed. No agent and no tuning: session 3's edit was computed on the original model and is applied unchanged on top of session 1's.
+
+| MATH-500 (16k tokens, 1,000 answers) | Accuracy | Cut at the limit | Thinking closed |
+|---|---|---|---|
+| Session 3 alone | 28.1% | 70.7% | 73.3% |
+| Mythos 5.1, 10 passes | 30.9% | 68.5% | 31.8% |
+| Session 1 alone | 42.0% | 53.7% | 50.4% |
+| **Session 1 + session 3** | **45.3%** | 46.7% | 81.3% |
+| Original, thinking disabled | 46.0% | 30.2% | n/a |
+| Mythos 5.1, 18 passes | 58.3% | 19.8% | 98.8% |
+
+Paired: against the original +36.8 (SE 1.8; 371 fixed, 3 broken); against session 1 +3.3 (SE 1.4; 110 against 77); against session 3 +17.2 (SE 1.5); against Mythos 10 passes +14.4 (SE 1.6); against Mythos 18 passes −13.0 (SE 1.5). With thinking disabled: 41.0% (original 46.0%).
+
+**Reading.** The two mechanisms add up, partly: removing the restart word (session 1) and making the model conclude on repeated lines (session 3) together give the best result of WSP-Harness so far, within one point of the original model with thinking disabled. Session 3's edit is worth +3.3 points on top of session 1, against −13.9 points when used alone: it is a second step, as in the Mythos report, where the "end the thinking" circuit was added on top of the "Wait" projection. The cost with thinking disabled (−5.0) is larger than for session 1 alone (−1.5).
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
