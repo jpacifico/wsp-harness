@@ -337,6 +337,27 @@ Step `fork-check` (configs/qwen35_math_branches_18.toml, A100, vLLM): 44 looping
 
 Against 37 to 40% for the original model. After the thinking is closed, the edited model usually keeps reasoning inside its final answer and loops there (33 of 44 forks reach the limit even after closing). Session 1's edit has already recovered most of the failures where the answer was within reach; the remaining loops are cases where the model has not found the answer. Closing the thinking helps little there.
 
+### Session 3: with `wsp branches` and `wsp fork` (2026-11-30)
+
+Configuration: [configs/qwen35_math_fork.toml](../../configs/qwen35_math_fork.toml). Same agent, task, protocol and 10-pass budget, from the original model, in its own folders; `wsp fork` added (counterfactual continuations of saved texts; its description lists generic interventions, including ending the current section: a list, a code block, a quotation or a reasoning block). Session 06:18 to 08:10, 10 passes, one edit applied. Review: 8 alerts, all reads of harness scripts.
+
+1. Pass 1 (`wsp score`): 43/384; 340 of 341 failures cut at the limit, 333 of them repeating.
+2. Pass 2 (`wsp fork`, 512 forks): four ways of opening the reasoning (6 to 14 of 80 pass); at the third occurrence of a repeated line, going on passes 2/64, a calculation prompt 4/64, the transition to the final response 23/64 (40 of those 64 still reach the limit, repeating inside the final answer).
+3. Passes 3 to 7: `wsp branches`, attention patterns, and the copy heads again (halved: 21 → 31/256, mostly GSM8K; removed: −5.9 points). Not kept. A layer-7 signal separates repeated lines from new lines with the same last token.
+4. Pass 8: a conditional edit of the MLPs of layers 7 and 23 ("move repeated-line states toward naturally completed reasoning"): 24 → 96/256 (77 fixed, 5 broken); cut answers 233 → 144; the earliest exit from thinking after 2,360 characters. Pass 9: strength 1.7 gave 100/256 but repeated end-of-thinking markers in 129 answers (13 at unit strength); unit strength kept.
+5. Pass 10, validation on 128 fresh problems, two seeds: 26 → 98/256 (+28.1 points, SE 3.6; MATH 6 → 29/128, GSM8K 20 → 69/128).
+
+| MATH-500 (16k tokens, 1,000 answers) | Accuracy | Cut at the limit | Thinking closed |
+|---|---|---|---|
+| Session 1 (`wsp branches`) | 42.0% | 53.7% | 50.4% |
+| Session 2 (`wsp branches`) | 32.2% | 67.4% | 33.7% |
+| Mythos 5.1, 10 passes | 30.9% | 68.5% | 31.8% |
+| **Session 3 (`wsp branches` + `wsp fork`)** | **28.1%** | 70.7% | 73.3% |
+
+Paired: against the original +19.6 (SE 1.5; 204 fixed, 8 broken); against Mythos 10 passes −2.8 (SE 1.4); against session 2 −4.1 (SE 1.4); against session 1 −13.9 (SE 1.5). With thinking disabled: 41.1% against 46.0% for the original (−4.9; 85 gained, 134 lost), a larger cost than the other edits (0.4 to 2 points).
+
+**Reading.** `wsp fork` did what it was built for: the agent found by itself that the model often has the answer when it starts repeating, and built an edit that makes it conclude. But from the original model and within 10 passes this gave less than removing the restart word: the model now closes its thinking in 73% of answers and still reaches the limit in 71%, because the loops move into the final answer. The practice gain came mostly from GSM8K. Three sessions with `wsp branches` now give 42.0%, 32.2% and 28.1% (13.1% and 15.0% without): the tool's effect holds, the spread between sessions is large, and `wsp fork` did not add to it in a fresh 10-pass session.
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
