@@ -9,7 +9,7 @@
 # candidates per `wsp score` run. As in the first continuation (configs/qwen35_math_branches_18.toml), the agent gets no
 # goal: it is only asked to improve the model further. Same folders as session 1; own reports folder and backups.
 # Use it with:  python pipeline.py --config configs/qwen35_math_branches_18f.toml restore
-#               python pipeline.py --config configs/qwen35_math_branches_18f.toml rewind check download setup smoke
+#               python pipeline.py --config configs/qwen35_math_branches_18f.toml check download setup rewind smoke
 #               python pipeline.py --config configs/qwen35_math_branches_18f.toml edit --redo review export eval-math results
 
 [paths]
