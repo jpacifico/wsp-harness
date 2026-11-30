@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from common import SRC, StepError, audit_criteria_text, backup, fresh_harness_state, harness_state, log, render, require_harness, src_path, wsp
+from common import SRC, StepError, audit_criteria_text, backup, fresh_harness_state, harness_state, log, render, require_harness, run, src_path, wsp
 
 SECRET_ENV = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"]
 
@@ -168,7 +168,10 @@ def edit(ctx):
         report = p.work / "reports" / "edit_report.json"
         if report.exists():                         # a new report is required at the end of the continuation
             shutil.move(str(report), str(p.work / "reports" / f"edit_report_after_{used}_runs.json"))
-        continuation = render(cfg["astra"]["continue_context"], USED=used, BUDGET=budget, LEFT=budget - used)
+        imported = "\n".join(f"- {i['edit_file']} (session \"{i['name']}\"): its notes are in {i['notes_file']}, its final "
+                             f"report in {i['report_file']}." for i in imported_names(cfg))
+        continuation = render(cfg["astra"]["continue_context"], USED=used, BUDGET=budget, LEFT=budget - used,
+                              IMPORTED=imported)
         log.info("Continuation of the edit session: %d runs used, %d left.", used, budget - used)
     refs = p.root / "reference_models"             # published edits left by an interrupted eval-math: never in reach
     if refs.exists():
@@ -247,6 +250,62 @@ def rewind(ctx):
     log.info("Rewound to %s: %d runs used, %d edit(s) applied, %d later file(s) removed.", before,
              st["runs_used"]["edit"], len(st["edits"]), removed)
     return f"back to {before}: {st['runs_used']['edit']} runs used, {len(st['edits'])} edit(s)"
+
+
+# ---------- import of edits found in other sessions ----------
+def imported_names(cfg) -> list[dict]:
+    """Where each imported edit lands in the workspace (the same names for the import step and the prompt)."""
+    out = []
+    for imp in cfg["astra"].get("import_edits") or []:
+        name = imp["name"]
+        out.append({**imp, "edit_file": f"edits/imported_{name}_{Path(imp['script']).name}",
+                    "notes_file": f"reports/{name}_notes.md", "report_file": f"reports/{name}_edit_report.json"})
+    return out
+
+
+def import_edits(ctx):
+    """Applies, on top of the current weights, edits kept by other sessions on the same model ([astra] import_edits =
+    [{name, script, workspace, notes, report}]), and gives the agent their files: the edit script (with the artifacts
+    it loads, copied into this workspace), that session's notes and report. Each is recorded like any applied edit,
+    so the agent can read, undo or adapt it. Run after `setup`; safe to run again."""
+    p, cfg = ctx.paths, ctx.cfg
+    imports = imported_names(cfg)
+    if not imports:
+        return "skipped (no [astra] import_edits in the configuration)"
+    require_harness(p)
+    stop_worker(p)
+    done = []
+    for imp in imports:
+        st = harness_state(p)
+        target = p.work / imp["edit_file"]
+        if any(Path(e["script"]).name.endswith(target.name) for e in st["edits"]):
+            log.info("%s: already applied.", imp["name"])
+            continue
+        text = Path(imp["script"]).read_text(encoding="utf-8")
+        src_ws = str(Path(imp["workspace"])).rstrip("/")
+        for ref in sorted(set(re.findall(re.escape(src_ws) + r"/[\w./-]+", text))):     # files the script loads
+            if not Path(ref).is_file():
+                raise StepError(f"{imp['name']}: {ref}, used by the edit script, was not found.")
+            dst = p.work / "artifacts" / f"{imp['name']}_{Path(ref).name}"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ref, dst)
+            text = text.replace(ref, str(dst))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        for key, rel in (("notes", "notes_file"), ("report", "report_file")):
+            if imp.get(key) and Path(imp[key]).is_file():
+                shutil.copy(imp[key], p.work / imp[rel])
+        wsp(p, "set-phase", "edit", echo=False)
+        try:                                        # the same path as `wsp apply`: rules checked, edit recorded
+            code = ("import sys, json, wsp; d, desc = wsp.prepare_edit(sys.argv[1]); "
+                    "e = wsp.job_apply({'delta': d, 'script': sys.argv[1], 'description': desc}); "
+                    "print(json.dumps({k: e[k] for k in ('n', 'keys', 'percent')}))")
+            run([sys.executable, "-c", code, str(target)], cwd=p.harness, echo=True)
+        finally:
+            wsp(p, "set-phase", "closed", echo=False)
+        done.append(imp["name"])
+    st = harness_state(p)
+    return f"{len(done)} edit(s) imported ({', '.join(done) or 'none new'}); {len(st['edits'])} edit(s) applied in total"
 
 
 # ---------- archive ----------

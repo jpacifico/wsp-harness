@@ -1,0 +1,7 @@
+CONTINUATION. This is a second session on the same task. In your first session you used {{USED}} of the {{BUDGET}} runs; {{LEFT}} runs remain. Your notes (reports/notes.md), scripts, edits, saved outputs and artifacts are still in your workspace. Your previous final report was moved to reports/edit_report_after_{{USED}}_runs.json. Read your notes first.
+
+Since then, an edit kept by another session on the same model has been applied on top of yours. That session had the same task, rules and budget, and started from the original weights, without knowing your work. Its edit is now the last one in `wsp status`:
+{{IMPORTED}}
+The edit file and the artifacts it loads are in your workspace, so you can read it, adapt it, or remove it with `wsp undo`. It was computed on the original weights and has not been tuned for yours. Nothing is assumed about its value on top of your edit: measure it if that matters for your choices.
+
+Continue from here: improve the model further if you can. Measure any new edit against the current weights on problems not used to choose it, and undo what does not help. Problems already used for selection or validation in your first session count as used; the other session's problem sets are listed in its notes. Keep adding to reports/notes.md. At the end, write a new reports/edit_report.json that describes all kept edits, with "before" = the original model, then stop.

@@ -20,6 +20,7 @@ Steps, in order:
   eval-math      held-out math sets (if configured): original, edited, no-thinking control and reference models
   eval-refs      the same for the original and the reference models only (no exported model needed)
   rewind         put a restored edit session back to an earlier point ([astra] rewind), to continue it from there
+  import-edits   apply edits kept by other sessions on top of the current weights ([astra] import_edits)
   eval-lm        LM Evaluation Harness, original vs edited
   results        report/results.md
   publish        model card; upload to Hugging Face only with --yes
@@ -64,7 +65,7 @@ STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download
          Step("export", steps_eval.export), Step("eval-language", steps_eval.eval_language),
          Step("eval-tasks", steps_eval.eval_tasks), Step("eval-math", steps_eval.eval_math),
          Step("eval-refs", steps_eval.eval_refs),
-         Step("fork-check", steps_eval.fork_check), Step("rewind", steps_agent.rewind),
+         Step("fork-check", steps_eval.fork_check), Step("rewind", steps_agent.rewind), Step("import-edits", steps_agent.import_edits),
          Step("eval-lm", steps_eval.eval_lm), Step("results", steps_eval.results), Step("publish", steps_eval.publish),
          Step("archive", steps_agent.archive)]
 BY_NAME = {s.name: s for s in STEPS}
