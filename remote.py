@@ -79,7 +79,9 @@ class Remote:
     # ---------- reports repo ----------
     def sync_in(self) -> None:
         if (self.runs / ".git").exists():
-            self.git(self.runs_key, ["-C", str(self.runs), "pull", "-q", "--rebase", "origin", self.branch])
+            # --autostash: the clone may hold lines of controller.log not committed yet (e.g. written just before a
+            # restart); without it the pull is refused and the controller stops
+            self.git(self.runs_key, ["-C", str(self.runs), "pull", "-q", "--rebase", "--autostash", "origin", self.branch])
         else:
             self.git(self.runs_key, ["clone", "-q", "--branch", self.branch, self.repo, str(self.runs)])
 
@@ -90,7 +92,7 @@ class Remote:
         self.git(self.runs_key, ["-C", str(self.runs), "commit", "-q", "-m", message])
         for attempt in range(3):                       # the Mac may have pushed a command meanwhile
             try:
-                self.git(self.runs_key, ["-C", str(self.runs), "pull", "-q", "--rebase", "origin", self.branch])
+                self.git(self.runs_key, ["-C", str(self.runs), "pull", "-q", "--rebase", "--autostash", "origin", self.branch])
                 self.git(self.runs_key, ["-C", str(self.runs), "push", "-q", "origin", f"HEAD:{self.branch}"])
                 return
             except RuntimeError as e:
@@ -189,7 +191,10 @@ class Remote:
             os.execv(sys.executable, [sys.executable, *sys.argv])
 
     def loop(self) -> None:
-        self.sync_in()
+        try:
+            self.sync_in()
+        except RuntimeError as e:                      # reported, and tried again in the loop below
+            print(f"{now()} first sync failed: {e}", flush=True)
         self.log("controller started")
         self.heartbeat("idle")
         self.sync_out("Controller started")
