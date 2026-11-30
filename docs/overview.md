@@ -24,10 +24,25 @@ The idea was shown by MIT CSAIL in [Sparks of Weight-Space Programming](https://
 
 1. **A target.** A model and a behaviour to fix (for example: "reasoning loops until the token limit on math problems").
 2. **An agent in a sandbox.** The agent can read every weight, write analysis scripts, and propose edits. It cannot train, and it cannot see the evaluation data.
-3. **A budget of model runs.** Running the model is what costs. A *pass* is up to 512 generated answers, or up to 1,024 texts read without generation (teacher-forced). Reading weights and analysing saved outputs is free. The reference budget is 10 passes.
+3. **A budget of model runs, counted in passes.** Running the model is what costs; reading weights and analysing saved outputs is free. The reference budget is 10 passes (see below).
 4. **Practice data.** Problems of the same kind as the evaluation, with their solutions and the same grader, for the agent to diagnose and test its edits.
 5. **Rules.** Some tensors are off limits (embeddings, output layer, final norm), and "global knobs" such as multiplying a whole tensor by a constant are refused.
 6. **A held-out evaluation** at the end, on data the agent never saw, against the original model and against other agents' edits.
+
+### What a pass is, concretely
+
+A **generated answer** is one complete answer of the model being repaired (here Qwen3.5-0.8B, not the agent) to one prompt.
+
+1. The agent writes a file of prompts, for example 384 math problems from the practice data.
+2. It asks the harness to have the model solve them (`wsp run`, or `wsp score` to have them graded too).
+3. The GPU runs the model on each problem with the protocol's settings: the model writes its reasoning, then its answer, up to 16,384 tokens. Each of these texts is one generated answer.
+4. The agent gets the texts back (with their grades, for `wsp score`) and can analyse them as much as it likes, for free.
+
+A **pass** is one request to the GPU of up to 512 generated answers at once. A diagnosis on 384 problems costs one pass, about ten minutes on an A100.
+
+The other kind of pass generates nothing: the model **reads** up to 1,024 existing texts, and the harness records what happens inside it (activations, the probability of each word, the contribution of each block). This is what `wsp trace` and `wsp branches` do. For `wsp fork`, each continuation counts as one generated answer.
+
+**Why count passes rather than tokens or time?** This is the MIT study's choice. The budget limits the number of **experiments** the agent can run on the model, not its thinking. With 10 passes, the agent has to plan: each pass should answer a real question. That is what makes comparing agents meaningful, and it is where good tools make a difference: they get more information out of each pass.
 
 ## 3. The goal of this project
 

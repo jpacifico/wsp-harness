@@ -24,10 +24,25 @@ L'idée a été montrée par le MIT CSAIL dans [Sparks of Weight-Space Programmi
 
 1. **Une cible.** Un modèle et un comportement à corriger (par exemple : « le raisonnement boucle jusqu'à la limite de tokens sur les problèmes de maths »).
 2. **Un agent dans un bac à sable.** L'agent peut lire tous les poids, écrire des scripts d'analyse et proposer des modifications. Il ne peut ni entraîner le modèle, ni voir les données d'évaluation.
-3. **Un budget de passages du modèle.** C'est faire tourner le modèle qui coûte. Une *passe*, c'est jusqu'à 512 réponses générées, ou jusqu'à 1 024 textes lus sans génération (en *teacher forcing*). Lire les poids et analyser des sorties déjà produites est gratuit. Le budget de référence est de 10 passes.
+3. **Un budget de passages du modèle, compté en passes.** C'est faire tourner le modèle qui coûte ; lire les poids et analyser des sorties déjà produites est gratuit. Le budget de référence est de 10 passes (voir ci-dessous).
 4. **Des données d'entraînement.** Des problèmes du même type que ceux de l'évaluation, avec leurs solutions et le même correcteur, pour que l'agent puisse diagnostiquer et tester ses modifications.
 5. **Des règles.** Certains tenseurs sont interdits (embeddings, couche de sortie, normalisation finale), et les « boutons globaux », comme multiplier un tenseur entier par une constante, sont refusés.
 6. **Une évaluation finale sur des données réservées**, jamais vues par l'agent, face au modèle original et aux modifications d'autres agents.
+
+### Ce qu'est une passe, concrètement
+
+Une **réponse générée**, c'est une réponse complète du modèle que l'on répare (ici Qwen3.5-0.8B, pas l'agent) à un prompt.
+
+1. L'agent écrit un fichier de prompts, par exemple 384 problèmes de maths tirés des données d'entraînement.
+2. Il demande au harnais de les faire résoudre par le modèle (`wsp run`, ou `wsp score` pour les faire aussi corriger).
+3. Le GPU fait tourner le modèle sur chaque problème avec les réglages du protocole : le modèle écrit sa réflexion, puis sa réponse, jusqu'à 16 384 tokens. Chacun de ces textes est une réponse générée.
+4. L'agent récupère les textes (avec leur correction, pour `wsp score`) et peut les analyser autant qu'il veut, gratuitement.
+
+Une **passe**, c'est un envoi au GPU d'au plus 512 réponses à générer d'un coup. Un diagnostic sur 384 problèmes coûte une passe, environ dix minutes sur une A100.
+
+L'autre forme de passe ne génère rien : le modèle **lit** jusqu'à 1 024 textes existants, et le harnais enregistre ce qui se passe à l'intérieur (activations, probabilité de chaque mot, contribution de chaque bloc). C'est ce que font `wsp trace` et `wsp branches`. Pour `wsp fork`, chaque reprise compte comme une réponse générée.
+
+**Pourquoi compter en passes plutôt qu'en tokens ou en temps ?** C'est le choix de l'étude du MIT. Le budget limite le nombre d'**expériences** que l'agent peut faire sur le modèle, pas sa réflexion. Avec 10 passes, l'agent doit planifier : chaque passe doit répondre à une vraie question. C'est ce qui rend la comparaison entre agents pertinente, et c'est là que de bons outils font la différence : ils tirent plus d'information de chaque passe.
 
 ## 3. L'objectif du projet
 
