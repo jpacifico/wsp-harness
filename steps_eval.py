@@ -501,6 +501,40 @@ def eval_math(ctx, refs_only: bool = False):
     return f"{first}: original {s['original'][first]['acc_pct']}% -> edited {s['edited'][first]['acc_pct']}%"
 
 
+def fork_check(ctx):
+    """Counterfactual continuations (harness/_fork.py) of saved texts, with the current weights of the harness:
+    [eval] fork_check = {forks = "eval/FILE.jsonl.gz", max_tokens = N}. Line ids "item|where|condition" are grouped
+    in the summary. An analysis step for the experimenter: outside Astra's budget, never shown to Astra."""
+    import gzip
+    from steps_agent import stop_worker
+    p, e = ctx.paths, ctx.cfg["eval"]
+    fc = e.get("fork_check")
+    if not fc:
+        return "skipped (no fork_check in the configuration)"
+    stop_worker(p)
+    src = src_path(fc["forks"])
+    d = p.evals / "fork_check"
+    d.mkdir(parents=True, exist_ok=True)
+    inp, out = d / "forks.jsonl", d / f"{src.name.split('.')[0]}_out.jsonl"
+    opener = gzip.open if src.suffix == ".gz" else open
+    with opener(src, "rt", encoding="utf-8") as f:
+        inp.write_text(f.read(), encoding="utf-8")
+    env = {**os.environ, **({"WSP_FORK_BACKEND": "hf"} if ctx.cfg["models"]["backend"] == "transformers" else {})}
+    run([sys.executable, p.harness / "_fork.py", p.current, inp, out, int(fc.get("max_tokens", 2048)),
+         json.dumps(ctx.cfg["harness"]["sampling"])], cwd=p.harness, env=env)
+    groups = {}
+    for x in map(json.loads, out.read_text(encoding="utf-8").splitlines()):
+        key = "|".join(str(x["id"]).split("|")[1:]) or x["insert"]
+        g = groups.setdefault(key, {"forks": 0, "passed": 0, "cut_at_max_tokens": 0})
+        g["forks"] += 1
+        g["passed"] += int(bool(x.get("ok")))
+        g["cut_at_max_tokens"] += int(x["finish_reason"] == "length")
+    (d / f"{src.name.split('.')[0]}_summary.json").write_text(json.dumps(groups, indent=1), encoding="utf-8")
+    log.info("fork-check (%s, current weights): %s", src.name, json.dumps(groups))
+    backup(ctx.cfg, p, "fork-check")
+    return ", ".join(f"{k}: {v['passed']}/{v['forks']}" for k, v in sorted(groups.items()))
+
+
 def eval_refs(ctx):
     """The original and the reference models of the configuration on the math sets, without an exported model
     (e.g. an edit built offline). Generations already made are reused."""

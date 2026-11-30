@@ -93,6 +93,12 @@ gen_tasks = []
 limit = 300
 reuse_generations_from = "/content/qwen35"      # generations of the original, same model and protocol
 
+# Experimenter's analysis (step fork-check): close the thinking, or not, at two points of saved looping answers of the
+# kept model (session 1's edit), built from its continuation diagnosis (tools: harness/_fork.py).
+[eval.fork_check]
+forks = "eval/fork_check_session1.jsonl.gz"
+max_tokens = 4096
+
 [publish]
 repo = "jpacifico/Qwen3.5-0.8B-wsp-math-branches-18"
 private = true
