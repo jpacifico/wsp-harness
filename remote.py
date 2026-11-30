@@ -11,6 +11,11 @@ Only pipeline.py steps and a few commands and options are accepted: no shell, no
 
 The deploy keys are read from stdin at start, kept in memory, written to disk only while git runs,
 and never put in the environment of the processes it starts (so never in Astra's).
+
+Two processes: a small supervisor (what section 7 starts) runs the controller itself (`--worker`) and starts it again
+whenever it stops, so that no failure of the controller (a refused pull, an error at start) leaves the server deaf
+until someone reruns the notebook. A code update makes the controller exit with RESTART_CODE: the supervisor then
+starts the new code at once. The supervisor's own code is the one read when section 7 ran.
 """
 from __future__ import annotations
 
@@ -33,6 +38,7 @@ sys.path.insert(0, str(SRC))
 import pipeline  # noqa: E402  (list of the steps)
 
 ALLOWED = set(pipeline.BY_NAME) | {"all", "status", "backup", "restore"} | {"--live", "--redo"}
+RESTART_CODE = 3                                    # the controller asks for a restart with the new code
 SECRET_ENV = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "WSP_CONFIG"]
 
 
@@ -46,6 +52,7 @@ class Remote:
         self.repo, self.branch, self.poll = a.runs_repo, a.branch, a.poll
         self.code_key, self.runs_key = keys.get("code", ""), keys["runs"]
         self.control = self.runs / "control"
+        self.supervised, self.previous_exit = a.worker, a.previous_exit
 
     # ---------- git with a key that exists on disk only while the command runs ----------
     def git(self, secret: str, args: list[str], cwd: Path | None = None) -> str:
@@ -184,6 +191,8 @@ class Remote:
         self.git(self.code_key, ["-C", str(SRC), "pull", "-q", "--ff-only"])
         if sha() != before:
             self.log("remote.py or pipeline.py changed: restarting")
+            if self.supervised:
+                sys.exit(RESTART_CODE)                 # the supervisor starts the new code
             r, w = os.pipe()                           # hand the keys over to the new process through stdin
             os.write(w, (json.dumps({"code": self.code_key, "runs": self.runs_key}) + "\n").encode())
             os.close(w)
@@ -195,9 +204,14 @@ class Remote:
             self.sync_in()
         except RuntimeError as e:                      # reported, and tried again in the loop below
             print(f"{now()} first sync failed: {e}", flush=True)
-        self.log("controller started")
-        self.heartbeat("idle")
-        self.sync_out("Controller started")
+        prev = self.previous_exit
+        self.log("controller started" + ("" if prev is None else
+                 " (new code)" if prev == RESTART_CODE else f" again by the supervisor (previous exit: {prev})"))
+        try:
+            self.heartbeat("idle")
+            self.sync_out("Controller started")
+        except Exception:                              # tried again in the loop below
+            self.log("error: " + traceback.format_exc()[-1500:])
         last_beat = time.time()
         while True:
             try:
@@ -216,6 +230,29 @@ class Remote:
             time.sleep(self.poll)
 
 
+def supervise(keys_line: str) -> None:
+    """Run the controller (--worker) and start it again whenever it stops. A restart asked for by the controller
+    (new code) is immediate; after a failure the wait grows from 30 s to 10 min, and is reset by a run of 30 min."""
+    worker_args = [a for a in sys.argv[1:] if a != "--worker"]
+    wait, previous = 30, None
+    while True:
+        started = time.time()
+        extra = [] if previous is None else ["--previous-exit", str(previous)]
+        proc = subprocess.Popen([sys.executable, str(SRC / "remote.py"), "--worker", *extra, *worker_args],
+                                stdin=subprocess.PIPE, text=True)
+        proc.stdin.write(keys_line)
+        proc.stdin.close()
+        previous = proc.wait()
+        if previous == RESTART_CODE:
+            print(f"{now()} supervisor: restarting the controller with the new code", flush=True)
+            continue
+        if time.time() - started > 1800:
+            wait = 30
+        print(f"{now()} supervisor: controller stopped (exit {previous}); starting it again in {wait} s", flush=True)
+        time.sleep(wait)
+        wait = min(wait * 2, 600)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs-repo", default="git@github.com:jpacifico/chocolatine-wsp-runs.git")
@@ -223,9 +260,14 @@ def main() -> None:
     ap.add_argument("--branch", default="main")
     ap.add_argument("--poll", type=int, default=60)
     ap.add_argument("--log", default="/content/remote.log")
+    ap.add_argument("--worker", action="store_true", help="run the controller itself (started by the supervisor)")
+    ap.add_argument("--previous-exit", type=int, default=None, help=argparse.SUPPRESS)
     a = ap.parse_args()
-    keys = json.loads(sys.stdin.readline())
-    Remote(a, keys).loop()
+    line = sys.stdin.readline()
+    if not a.worker:
+        supervise(line)
+        return
+    Remote(a, json.loads(line)).loop()
 
 
 if __name__ == "__main__":
