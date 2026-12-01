@@ -66,3 +66,33 @@ fig.text(0.03, 0.015,
 fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.30)
 fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
 print("wrote", OUT / "math500_accuracy.png")
+
+# Thumbnail of the article (cover image on hf.co/blog and in link previews), 1200 x 648 pixels.
+fig = plt.figure(figsize=(6.0, 3.24), dpi=200)
+fig.patch.set_facecolor(SURFACE)
+fig.text(0.06, 0.80, "Fanning the Sparks of\nWeight-Space Programming", fontsize=16.5, fontweight="bold",
+         color=TEXT, ha="left", va="top", linespacing=1.15)
+fig.text(0.06, 0.40, "WSP-Harness: an open harness\nfor weight-editing agents", fontsize=10.5, color=TEXT2,
+         ha="left", va="top", linespacing=1.35)
+fig.text(0.06, 0.12, "Qwen3.5-0.8B · MATH-500 · 10 passes", fontsize=8.5, family=MONO, color=TEXT2, ha="left")
+ax = fig.add_axes([0.66, 0.16, 0.30, 0.62])
+ax.set_facecolor(SURFACE)
+thumb = [("without\nthe new tool", 15.0, False), ("full\nharness", 42.0, True)]
+for xi, (label, acc, ours) in enumerate(thumb):
+    ax.bar(xi, acc, width=0.62, color=ACCENT if ours else GREY, zorder=3)
+    ax.text(xi, acc + 1.2, f"{acc:.0f}%", ha="center", va="bottom", family=MONO, fontsize=12,
+            fontweight="bold" if ours else "normal", color=TEXT if ours else TEXT2)
+ax.set_xticks([0, 1])
+ax.set_xticklabels([t[0] for t in thumb], fontsize=8.5)
+for lbl, (_, _, ours) in zip(ax.get_xticklabels(), thumb):
+    lbl.set_color(TEXT if ours else TEXT2)
+    if ours:
+        lbl.set_fontweight("bold")
+ax.set_ylim(0, 50); ax.set_yticks([]); ax.set_xlim(-0.6, 1.6)
+for s in ("top", "right", "left"):
+    ax.spines[s].set_visible(False)
+ax.spines["bottom"].set_color(AXIS); ax.spines["bottom"].set_linewidth(1.3)
+ax.tick_params(axis="x", length=0, pad=5)
+fig.text(0.81, 0.86, "GPT-6.2 Astra, same budget", fontsize=8, color=TEXT2, ha="center")
+fig.savefig(OUT / "thumbnail.png", facecolor=SURFACE)
+print("wrote", OUT / "thumbnail.png")
