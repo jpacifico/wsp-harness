@@ -14,9 +14,9 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 ## In short
 
-Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. In November 2026, a study from MIT CSAIL showed it was possible. A week later, a report by Keyvan.ai showed that a stronger agent did much better on the same task.
+Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. In November 2026, a study from MIT CSAIL showed it was possible: with OpenAI's GPT-6 Astra as the agent, the repaired model went from about 8% to 12.3% on competition math problems (MATH-500). A week later, a report by Keyvan.ai ran the same task with Anthropic's Claude Mythos 5.1 as the agent, a model generally considered more capable: the repaired model reached 32.5%.
 
-We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave the weaker agent, OpenAI's Astra, a new analysis tool. We used its current version, GPT-6.2. With the harness's starting tools, the model it repairs reaches 13% and 15% (two sessions), as with the version of the MIT CSAIL study. With the full harness, on the same task, the repaired model reaches between 32% and 42% (two sessions): as good as or better than with the stronger agent, at the same budget.
+We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave Astra, whose repair had scored lower, a new analysis tool. We used its current version, GPT-6.2. With the harness's starting tools, the model it repairs reaches 13% and 15% (two sessions), as with GPT-6 Astra in the MIT CSAIL study. With the full harness, on the same task, the repaired model reaches between 32% and 42% (two sessions): as good as or better than with Mythos as the agent, at the same budget.
 
 This article explains the setting, the tool, the results and their limits.
 
@@ -27,7 +27,7 @@ This article explains the setting, the tool, the results and their limits.
 Every score in this article is that of the model being repaired, Qwen3.5-0.8B: original, or edited by an agent (GPT-6 or GPT-6.2 Astra, Claude Mythos 5.1). All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score; a difference larger than about two standard errors is very unlikely to be due to chance.
 
 1. **The full harness changes the result, far beyond chance.** Each of the two sessions with the full harness beats each of the two sessions with the starting tools, by 17 to 29 points. That is 11 to 17 standard errors. On average, the full harness adds **+23 points** (standard error 1.3). The worst session with the full harness (32.2%) scores more than twice the best session with the starting tools (15.0%).
-2. **With the full harness, the agent matches or beats a stronger agent at the same budget.** Edited by Astra's two sessions, the model reaches 32.2% and 42.0%, against 30.9% when edited by Claude Mythos 5.1 with 10 passes. The best session is ahead by 11.1 points (standard error 1.5).
+2. **With the full harness, Astra's repair matches or beats Claude Mythos 5.1's at the same budget.** Edited by Astra's two sessions, the model reaches 32.2% and 42.0%, against 30.9% when edited by Claude Mythos 5.1 with 10 passes. The best session is ahead by 11.1 points (standard error 1.5).
 3. **The repair carries over to another test.** On GSM8K, a different set of math word problems, the edited model goes from 14.7% to 69.3% (+54.7 points, standard error 3.0). It then does better with thinking enabled than the original model does with thinking disabled (+13.3 points, standard error 3.2): thinking becomes worthwhile instead of harmful.
 4. **The agent finds the right mechanism on its own.** In both sessions, without any hint, it traced the loops to the model restarting with the word "Wait" and acted on it. The first step of its repair alone gives 36.2%, the same score as a change we built independently from the tool's output (36.1%).
 5. **Controls confirm the mechanism.** Removing a random direction of the same size from the same three layers does nothing (8.0%, against 8.5% for the original), so the effect comes from the "Wait" direction itself. General knowledge and reasoning benchmarks (ARC-Challenge, HellaSwag, WinoGrande, MMLU) are unchanged.
@@ -63,7 +63,7 @@ In *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang and Khattab, MIT CS
 
 With 10 passes, GPT-6 Astra raised the score from 7.9% to 12.3%.
 
-### 1.3 A stronger agent, a much better repair
+### 1.3 Claude Mythos 5.1: a much better repair
 
 On 7 November 2026, Keyvan Hardani (Keyvan.ai) published a report on Zenodo ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) in which **Claude Mythos 5.1**, a model by Anthropic, did the same task.
 
@@ -72,7 +72,7 @@ On 7 November 2026, Keyvan Hardani (Keyvan.ai) published a report on Zenodo ([do
 
 ### 1.4 The question
 
-Why did one agent find the right repair and the other did not? Is it only a matter of the agent being stronger, or does the environment matter: the tools, the rules, the way results are measured?
+Why did one agent find the right repair and the other did not? Is it only a matter of the model behind the agent being more capable, or does the environment matter: the tools, the rules, the way results are measured?
 
 To answer, we needed a setting where agents and tools can be compared fairly. That is what we built.
 
@@ -232,7 +232,7 @@ Comparisons on the same answers (standard error in brackets):
 - **The agent reaches the right mechanism without being told.** In both sessions, Astra found that the loops are driven by the model restarting with "Wait", and acted on it.
 - **It can go further.** In session 1, Astra added a second step that Mythos did not have at 10 passes.
 - **Sessions vary a lot.** The two sessions with the full harness differ by 10 points. A single session per condition is not enough to rank agents precisely. The Keyvan.ai report presents one session per budget.
-- **A fairness note.** As an agent, Claude Mythos 5.1 is generally considered stronger than GPT-6.2 Astra. Mythos did not have `wsp branches`, and we do not know what it would do with it. Our result is that, with the full harness, the weaker agent matches or exceeds the stronger agent's 10-pass result.
+- **A fairness note.** Claude Mythos 5.1 is generally considered a more capable model than GPT-6.2 Astra. Mythos did not have `wsp branches`, and we do not know what it would do with it. Our result is that, with the full harness, Astra's repair matches or exceeds Mythos's 10-pass repair.
 - **The tool also passes on a method.** When we let session 1 continue for 8 more passes (section 8), the agent did not call `wsp branches` again. Faced with a new problem, it applied the tool's method by itself: it split the model's choice between the network's blocks, computing the same attribution from recorded activations with its own scripts. It also went back to the saved output of its first `wsp branches` run to plan its next step, and it had read the tool's source code before redoing the attribution. This is a single session, so a single observation. It suggests that a well-described tool gives the agent a way of working, not only an answer.
 - **What the tool did and did not do.** In both sessions, Astra had already noticed the word "Wait" by reading failing answers, and asked the tool about it. The tool did not reveal the word. What it gave was evidence that "Wait" is favoured specifically inside loops, the blocks responsible, and the direction to remove.
 

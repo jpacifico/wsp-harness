@@ -13,9 +13,9 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 ## En bref
 
-Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement. C'est ce qu'on appelle la **programmation dans l'espace des poids** (*weight-space programming*). En novembre 2026, une étude du MIT CSAIL a montré que c'était possible. Une semaine plus tard, un rapport de Keyvan.ai a montré qu'un agent plus puissant faisait beaucoup mieux sur la même tâche.
+Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement. C'est ce qu'on appelle la **programmation dans l'espace des poids** (*weight-space programming*). En novembre 2026, une étude du MIT CSAIL a montré que c'était possible : avec GPT-6 Astra d'OpenAI comme agent, le modèle réparé est passé d'environ 8 % à 12,3 % sur des problèmes de mathématiques de compétition (MATH-500). Une semaine plus tard, un rapport de Keyvan.ai a repris la même tâche avec comme agent Claude Mythos 5.1 d'Anthropic, un modèle généralement jugé plus capable : le modèle réparé a atteint 32,5 %.
 
-Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à l'agent le moins performant, Astra d'OpenAI, un nouvel outil d'analyse. Nous avons utilisé sa version actuelle, GPT-6.2. Avec les outils de départ du harnais, le modèle qu'il répare atteint 13 et 15 % (deux sessions), comme avec la version de l'étude du MIT CSAIL. Avec le harnais complet, sur la même tâche, le modèle réparé atteint 32 et 42 % (deux sessions) : autant ou mieux qu'avec l'agent le plus puissant, à budget égal.
+Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à Astra, dont la réparation avait obtenu le moins bon résultat, un nouvel outil d'analyse. Nous avons utilisé sa version actuelle, GPT-6.2. Avec les outils de départ du harnais, le modèle qu'il répare atteint 13 et 15 % (deux sessions), comme avec GPT-6 Astra dans l'étude du MIT CSAIL. Avec le harnais complet, sur la même tâche, le modèle réparé atteint 32 et 42 % (deux sessions) : autant ou mieux qu'avec Mythos comme agent, à budget égal.
 
 Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
@@ -26,7 +26,7 @@ Cet article explique le cadre, l'outil, les résultats et leurs limites.
 Chaque score de cet article est celui du modèle réparé, Qwen3.5-0.8B : original, ou modifié par un agent (GPT-6 ou GPT-6.2 Astra, Claude Mythos 5.1). Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score. Un écart supérieur à environ deux erreurs types a très peu de chances d'être dû au hasard.
 
 1. **Le harnais complet change le résultat, bien au-delà du hasard.** Chacune des deux sessions avec le harnais complet bat chacune des deux sessions avec les outils de départ, de 17 à 29 points. Cela représente 11 à 17 erreurs types. En moyenne, le harnais complet apporte **+23 points** (erreur type 1,3). La moins bonne session avec le harnais complet (32,2 %) fait plus du double de la meilleure session avec les outils de départ (15,0 %).
-2. **Avec le harnais complet, l'agent égale ou dépasse un agent plus puissant, à budget égal.** Modifié par les deux sessions d'Astra, le modèle atteint 32,2 % et 42,0 %, contre 30,9 % quand il est modifié par Claude Mythos 5.1 avec 10 passes. La meilleure session a 11,1 points d'avance (erreur type 1,5).
+2. **Avec le harnais complet, la réparation d'Astra égale ou dépasse celle de Claude Mythos 5.1, à budget égal.** Modifié par les deux sessions d'Astra, le modèle atteint 32,2 % et 42,0 %, contre 30,9 % quand il est modifié par Claude Mythos 5.1 avec 10 passes. La meilleure session a 11,1 points d'avance (erreur type 1,5).
 3. **La réparation se retrouve sur un autre test.** Sur GSM8K, un autre ensemble de problèmes de maths rédigés, le modèle modifié passe de 14,7 % à 69,3 % (+54,7 points, erreur type 3,0). Il fait alors mieux réflexion activée que le modèle original réflexion désactivée (+13,3 points, erreur type 3,2) : la réflexion devient un avantage au lieu d'un handicap.
 4. **L'agent trouve seul le bon mécanisme.** Dans les deux sessions, sans aucun indice, il a relié les boucles au fait que le modèle repart sur le mot « Wait », et il a agi dessus. La première étape de sa réparation donne à elle seule 36,2 %, le même score qu'une modification que nous avons construite indépendamment à partir de la sortie de l'outil (36,1 %).
 5. **Les contrôles confirment le mécanisme.** Retirer une direction aléatoire de même taille des trois mêmes couches ne fait rien (8,0 %, contre 8,5 % pour l'original) : l'effet vient bien de la direction de « Wait ». Les benchmarks de connaissances et de raisonnement généraux (ARC-Challenge, HellaSwag, WinoGrande, MMLU) sont inchangés.
@@ -62,7 +62,7 @@ Dans *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang et Khattab, MIT C
 
 Avec 10 passes, GPT-6 Astra a fait passer le score de 7,9 % à 12,3 %.
 
-### 1.3 Un agent plus puissant, une bien meilleure réparation
+### 1.3 Claude Mythos 5.1 : une bien meilleure réparation
 
 Le 7 novembre 2026, Keyvan Hardani (Keyvan.ai) a publié sur Zenodo un rapport ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) dans lequel **Claude Mythos 5.1**, un modèle d'Anthropic, réalisait la même tâche.
 
@@ -71,7 +71,7 @@ Le 7 novembre 2026, Keyvan Hardani (Keyvan.ai) a publié sur Zenodo un rapport (
 
 ### 1.4 La question
 
-Pourquoi un agent a-t-il trouvé la bonne réparation et pas l'autre ? Est-ce seulement parce que l'agent est plus puissant, ou l'environnement compte-t-il aussi : les outils, les règles, la façon de mesurer ?
+Pourquoi un agent a-t-il trouvé la bonne réparation et pas l'autre ? Est-ce seulement parce que le modèle derrière l'agent est plus capable, ou l'environnement compte-t-il aussi : les outils, les règles, la façon de mesurer ?
 
 Pour répondre, il fallait un cadre où l'on puisse comparer équitablement agents et outils. C'est ce que nous avons construit.
 
@@ -231,7 +231,7 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 - **L'agent trouve le bon mécanisme sans qu'on le lui dise.** Dans les deux sessions, Astra a établi que les boucles viennent de ce que le modèle repart sur « Wait », et il a agi dessus.
 - **Il peut aller plus loin.** Dans la session 1, Astra a ajouté une seconde étape que Mythos n'avait pas à 10 passes.
 - **Les sessions varient beaucoup.** Les deux sessions avec le harnais complet diffèrent de 10 points. Une seule session par condition ne suffit pas pour classer précisément des agents. Le rapport de Keyvan.ai présente une session par budget.
-- **Une remarque d'équité.** Comme agent, Claude Mythos 5.1 est généralement considéré comme plus puissant que GPT-6.2 Astra. Mythos n'avait pas `wsp branches`, et nous ne savons pas ce qu'il en ferait. Notre résultat est qu'avec le harnais complet, l'agent le moins puissant égale ou dépasse le résultat à 10 passes de l'agent le plus puissant.
+- **Une remarque d'équité.** Claude Mythos 5.1 est généralement considéré comme un modèle plus capable que GPT-6.2 Astra. Mythos n'avait pas `wsp branches`, et nous ne savons pas ce qu'il en ferait. Notre résultat est qu'avec le harnais complet, la réparation d'Astra égale ou dépasse celle de Mythos à 10 passes.
 - **L'outil transmet aussi une méthode.** Quand nous avons prolongé la session 1 de 8 passes (section 8), l'agent n'a pas rappelé `wsp branches`. Face à un nouveau problème, il a appliqué seul la méthode de l'outil : il a réparti le choix du modèle entre les blocs du réseau, en refaisant la même attribution à partir des activations enregistrées, avec ses propres scripts. Il est aussi revenu à la sortie enregistrée de son premier appel à `wsp branches` pour préparer l'étape suivante, et il avait lu le code source de l'outil avant de refaire l'attribution. C'est une seule session, donc une seule observation. Elle suggère qu'un outil bien décrit donne à l'agent une façon de travailler, et pas seulement une réponse.
 - **Ce que l'outil a fait, et n'a pas fait.** Dans les deux sessions, Astra avait déjà remarqué le mot « Wait » en lisant des réponses ratées, et il a interrogé l'outil à son sujet. L'outil n'a pas révélé le mot. Il a apporté la preuve que « Wait » est favorisé précisément dans les boucles, les blocs responsables et la direction à retirer.
 
