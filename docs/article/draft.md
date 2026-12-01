@@ -16,7 +16,7 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. In November 2026, a study from MIT CSAIL showed it was possible. A week later, a report by Keyvan.ai showed that a stronger agent did much better on the same task.
 
-We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave the weaker agent, OpenAI's Astra, a new analysis tool. We used its current version, GPT-6.2. In our harness without the new tool, the model it repairs reaches 13% and 15% (two sessions), as with the version of the MIT CSAIL study. With the tool, on the same task, the repaired model reaches between 32% and 42% (two sessions): as good as or better than with the stronger agent, at the same budget.
+We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave the weaker agent, OpenAI's Astra, a new analysis tool. We used its current version, GPT-6.2. In our harness without the new tool, the model it repairs reaches 13% and 15% (two sessions), as with the version of the MIT CSAIL study. With the full harness, on the same task, the repaired model reaches between 32% and 42% (two sessions): as good as or better than with the stronger agent, at the same budget.
 
 This article explains the setting, the tool, the results and their limits.
 
@@ -26,8 +26,8 @@ This article explains the setting, the tool, the results and their limits.
 
 Every score in this article is that of the model being repaired, Qwen3.5-0.8B: original, or edited by an agent (GPT-6 or GPT-6.2 Astra, Claude Mythos 5.1). All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score; a difference larger than about two standard errors is very unlikely to be due to chance.
 
-1. **The tool changes the result, far beyond chance.** Each of the two sessions with the tool beats each of the two sessions without it, by 17 to 29 points. That is 11 to 17 standard errors. On average, the tool adds **+23 points** (standard error 1.3). The worst session with the tool (32.2%) scores more than twice the best session without it (15.0%).
-2. **With the tool, the agent matches or beats a stronger agent at the same budget.** Edited by Astra's two sessions, the model reaches 32.2% and 42.0%, against 30.9% when edited by Claude Mythos 5.1 with 10 passes. The best session is ahead by 11.1 points (standard error 1.5).
+1. **The full harness changes the result, far beyond chance.** Each of the two sessions with the full harness beats each of the two sessions without the new tool, by 17 to 29 points. That is 11 to 17 standard errors. On average, the full harness adds **+23 points** (standard error 1.3). The worst session with the full harness (32.2%) scores more than twice the best session without the new tool (15.0%).
+2. **With the full harness, the agent matches or beats a stronger agent at the same budget.** Edited by Astra's two sessions, the model reaches 32.2% and 42.0%, against 30.9% when edited by Claude Mythos 5.1 with 10 passes. The best session is ahead by 11.1 points (standard error 1.5).
 3. **The repair carries over to another test.** On GSM8K, a different set of math word problems, the edited model goes from 14.7% to 69.3% (+54.7 points, standard error 3.0). It then does better with thinking enabled than the original model does with thinking disabled (+13.3 points, standard error 3.2): thinking becomes worthwhile instead of harmful.
 4. **The agent finds the right mechanism on its own.** In both sessions, without any hint, it traced the loops to the model restarting with the word "Wait" and acted on it. The first step of its repair alone gives 36.2%, the same score as a change we built independently from the tool's output (36.1%).
 5. **Controls confirm the mechanism.** Removing a random direction of the same size from the same three layers does nothing (8.0%, against 8.5% for the original), so the effect comes from the "Wait" direction itself. General knowledge and reasoning benchmarks (ARC-Challenge, HellaSwag, WinoGrande, MMLU) are unchanged.
@@ -118,9 +118,9 @@ The published results are reproduced within 2 points with half the tokens. Note 
 **Why GPT-6.2 Astra, and not GPT-6 Astra as in the MIT CSAIL study.** We used the current version of the agent. A newer version could do better on its own, so we checked it:
 
 1. **Without the new tool, the newer version scores like the older one.** With the harness's tools but without the tool of section 5, the model edited by GPT-6.2 Astra reached 13.1% and 15.0% in two sessions (section 3). Edited by GPT-6 Astra, it reached 12.3% in the MIT CSAIL study with the same budget, and 14.1% with 25 passes. On this task, the change of version alone brings no visible gain.
-2. **The main comparison does not depend on the version.** It sets the same agent, GPT-6.2 Astra, with and without the new tool, under the same task, budget and protocol (section 6). Whatever the version adds is on both sides of the comparison.
+2. **The main comparison does not depend on the version.** It sets the same agent, GPT-6.2 Astra, with the full harness and without the new tool, under the same task, budget and protocol (section 6). Whatever the version adds is on both sides of the comparison.
 
-What we cannot say is how GPT-6 Astra itself would do with the new tool (section 10).
+What we cannot say is how GPT-6 Astra itself would do with the full harness (section 10).
 
 **Code.** WSP-Harness is open source, under the MIT license: [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness).
 
@@ -129,7 +129,7 @@ What we cannot say is how GPT-6 Astra itself would do with the new tool (section
 GPT-6.2 Astra ran the MIT CSAIL task twice in our harness with 10 passes each.
 
 - **Basic tools.** Run the model, record its internal activations, read the weights, apply and undo changes.
-- **Full tools.** The basic tools, plus three others:
+- **Extended tools.** The basic tools, plus three others:
   - a scoring tool that compares a candidate change with the current model on the same problems;
   - a tool that measures the probability of given continuations, layer by layer;
   - the option to try a change on any run without applying it.
@@ -137,7 +137,7 @@ GPT-6.2 Astra ran the MIT CSAIL task twice in our harness with 10 passes each.
 | Qwen3.5-0.8B, MATH-500, thinking enabled | Accuracy |
 |---|---|
 | Original model | 8.5% |
-| Edited by Astra, full tools | 13.1% |
+| Edited by Astra, extended tools | 13.1% |
 | Edited by Astra, basic tools | 15.0% |
 
 The two sessions cannot be told apart (+1.9 points, standard error about 1.1). Both matched the MIT CSAIL result for GPT-6 Astra, far from Mythos.
@@ -192,9 +192,9 @@ The control in the last row changes the same matrices by the same amount (about 
 
 This test has an obvious weakness. We designed the procedure knowing what Mythos had found. It shows that the tool *can* lead to a good repair, not that an agent *would* use it that way. Only an agent who does not know the answer can test that.
 
-## 6. The real test: the agent with the tool, without knowing the answer
+## 6. The real test: the agent with the full harness, without knowing the answer
 
-We ran GPT-6.2 Astra twice more, with the full tools plus `wsp branches`. The task, budget and protocol were unchanged, and the agent had no access to earlier sessions.
+We ran GPT-6.2 Astra twice more, with the full harness: the extended tools plus `wsp branches`. The task, budget and protocol were unchanged, and the agent had no access to earlier sessions.
 
 ### 6.1 Results
 
@@ -227,12 +227,12 @@ Comparisons on the same answers (standard error in brackets):
 
 ### 6.3 What this shows
 
-- **The tool changes the outcome.** Without it, the model edited by the same agent scored 13% and 15% in two sessions. With it, 32% and 42% in two sessions. The agent (GPT-6.2 Astra in every session), budget and task are the same, so the difference comes from the tool, not from the agent's version.
+- **The full harness changes the outcome.** Without the new tool, the model edited by the same agent scored 13% and 15% in two sessions. With the full harness, 32% and 42% in two sessions. The agent (GPT-6.2 Astra in every session), budget and task are the same, so the difference comes from `wsp branches`, not from the agent's version.
 - **The full harness costs no extra tokens.** Codex records the agent's token use in each session. The four sessions are alike: about 70k output tokens and 16 to 22 million input tokens, almost all served from the cache. For the same cost, the gain over the original model is about five times larger with the full harness (+29 points on average, against +6 without `wsp branches`).
 - **The agent reaches the right mechanism without being told.** In both sessions, Astra found that the loops are driven by the model restarting with "Wait", and acted on it.
 - **It can go further.** In session 1, Astra added a second step that Mythos did not have at 10 passes.
-- **Sessions vary a lot.** The two sessions with the tool differ by 10 points. A single session per condition is not enough to rank agents precisely. The Keyvan.ai report presents one session per budget.
-- **A fairness note.** As an agent, Claude Mythos 5.1 is generally considered stronger than GPT-6.2 Astra. Mythos did not have `wsp branches`, and we do not know what it would do with it. Our result is that, with this tool, the weaker agent matches or exceeds the stronger agent's 10-pass result.
+- **Sessions vary a lot.** The two sessions with the full harness differ by 10 points. A single session per condition is not enough to rank agents precisely. The Keyvan.ai report presents one session per budget.
+- **A fairness note.** As an agent, Claude Mythos 5.1 is generally considered stronger than GPT-6.2 Astra. Mythos did not have `wsp branches`, and we do not know what it would do with it. Our result is that, with the full harness, the weaker agent matches or exceeds the stronger agent's 10-pass result.
 - **The tool also passes on a method.** When we let session 1 continue for 8 more passes (section 8), the agent did not call `wsp branches` again. Faced with a new problem, it applied the tool's method by itself: it split the model's choice between the network's blocks, computing the same attribution from recorded activations with its own scripts. It also went back to the saved output of its first `wsp branches` run to plan its next step, and it had read the tool's source code before redoing the attribution. This is a single session, so a single observation. It suggests that a well-described tool gives the agent a way of working, not only an answer.
 - **What the tool did and did not do.** In both sessions, Astra had already noticed the word "Wait" by reading failing answers, and asked the tool about it. The tool did not reveal the word. What it gave was evidence that "Wait" is favoured specifically inside loops, the blocks responsible, and the direction to remove.
 

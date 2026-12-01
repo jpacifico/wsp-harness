@@ -60,7 +60,7 @@ Each configuration sets `root`, the folder where its work goes (`/content/...` o
 
 | File | Experiment |
 |---|---|
-| [configs/qwen35_math.toml](configs/qwen35_math.toml) | Qwen3.5-0.8B / MATH, first session (full tools, before `wsp branches`); also evaluates the reference models (original without thinking, Mythos edits, offline edit, random control, combined edits) with `eval-refs` |
+| [configs/qwen35_math.toml](configs/qwen35_math.toml) | Qwen3.5-0.8B / MATH, first session (extended tools, before `wsp branches`); also evaluates the reference models (original without thinking, Mythos edits, offline edit, random control, combined edits) with `eval-refs` |
 | [configs/qwen35_math_basic.toml](configs/qwen35_math_basic.toml) | Control: basic tools only (no `score`, `logprobs`, `--with-edit`, `branches`, `fork`) |
 | [configs/qwen35_math_branches.toml](configs/qwen35_math_branches.toml), `_r2`, `_r3` | Sessions with `wsp branches` (session 1 and replications), with side-effect evaluations |
 | [configs/qwen35_math_fork.toml](configs/qwen35_math_fork.toml) | Session with `wsp branches` and `wsp fork` |
