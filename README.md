@@ -165,7 +165,7 @@ Backups (everything except the full weights and very large traces) go to `backup
 
 - The task and protocol of *Sparks of Weight-Space Programming* (R. Takehi, J. Teoh, A. Zhang, O. Khattab, [MIT CSAIL](https://rikiyat.github.io/blog/weight-space-programming/), November 2026).
 - The Claude Mythos 5.1 edits and report of K. Hardani ([Keyvan.ai](https://doi.org/10.5281/zenodo.24036187), November 2026), evaluated here as reference models.
-- [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Qwen Team), the model being repaired.
+- [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Qwen Team), the model being edited.
 - MATH (Hendrycks et al., 2021) and its MATH-500 subset (Lightman et al., 2023); GSM8K (Cobbe et al., 2021).
 - [Codex CLI](https://github.com/openai/codex) to run the agent, [vLLM](https://github.com/vllm-project/vllm) and [Transformers](https://github.com/huggingface/transformers) to run the model.
 

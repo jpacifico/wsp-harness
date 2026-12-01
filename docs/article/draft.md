@@ -8,15 +8,15 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 # Fanning the Sparks of Weight-Space Programming
 
-**WSP-Harness, an open harness for weight-editing agents: same agent, same budget, and the repaired Qwen3.5-0.8B goes from 15% to 42% on MATH-500**
+**WSP-Harness, an open harness for weight-editing agents: same agent, same budget, and the edited Qwen3.5-0.8B goes from 15% to 42% on MATH-500**
 
 💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 [Model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)
 
 ## In short
 
-Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. In November 2026, a study from MIT CSAIL showed it was possible: run as an agent through OpenAI's Codex CLI, the GPT-6 Astra model took the repaired model from about 8% to 12.3% on competition math problems (MATH-500). A week later, a report by Keyvan.ai ran the same task with an agent built on Anthropic's Claude Mythos 5.1, a model generally considered more capable: the repaired model reached 32.5%.
+Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. In November 2026, a study from MIT CSAIL showed it was possible: run as an agent through OpenAI's Codex CLI, the GPT-6 Astra model took the edited model from about 8% to 12.3% on competition math problems (MATH-500). A week later, a report by Keyvan.ai ran the same task with an agent built on Anthropic's Claude Mythos 5.1, a model generally considered more capable: the edited model reached 32.5%.
 
-We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave the agent built on Astra, whose repair had scored lower, a new analysis tool. We used the model's current version, GPT-6.2, through the Codex CLI. With the harness's starting tools, the model this agent repairs reaches 13% and 15% (two sessions), as with GPT-6 Astra in the MIT CSAIL study. With the full harness, on the same task, the repaired model reaches between 32% and 42% (two sessions): as good as or better than with the agent built on Mythos, at the same budget.
+We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave the agent built on Astra, whose repair had scored lower, a new analysis tool. We used the model's current version, GPT-6.2, through the Codex CLI. With the harness's starting tools, the model edited by this agent reaches 13% and 15% (two sessions), as with GPT-6 Astra in the MIT CSAIL study. With the full harness, on the same task, the edited model reaches between 32% and 42% (two sessions): as good as or better than with the agent built on Mythos, at the same budget.
 
 This article explains the setting, the tool, the results and their limits.
 
@@ -24,7 +24,7 @@ This article explains the setting, the tool, the results and their limits.
 
 ![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT CSAIL, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools only 15.0% (another session 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6.2 Astra with WSP-Harness 42.0% (best of two sessions; the other reached 32.2%)](figures/math500_accuracy.png)
 
-Every score in this article is that of the model being repaired, Qwen3.5-0.8B: original, or edited by an agent built on one of three language models (GPT-6 Astra, GPT-6.2 Astra or Claude Mythos 5.1). All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score; a difference larger than about two standard errors is very unlikely to be due to chance.
+Every score in this article is that of the model under study, Qwen3.5-0.8B: original, or edited by an agent built on one of three language models (GPT-6 Astra, GPT-6.2 Astra or Claude Mythos 5.1). All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score; a difference larger than about two standard errors is very unlikely to be due to chance.
 
 1. **The full harness changes the result, far beyond chance.** Each of the two sessions with the full harness beats each of the two sessions with the starting tools, by 17 to 29 points. That is 11 to 17 standard errors. On average, the full harness adds **+23 points** (standard error 1.3). The worst session with the full harness (32.2%) scores more than twice the best session with the starting tools (15.0%).
 2. **With the full harness, Astra's repair matches or beats Claude Mythos 5.1's at the same budget.** Edited by Astra's two sessions, the model reaches 32.2% and 42.0%, against 30.9% when edited by Claude Mythos 5.1 with 10 passes. The best session is ahead by 11.1 points (standard error 1.5).
@@ -51,9 +51,9 @@ A common kind of change is removing a *direction*. Inside the network, each word
 
 ### 1.2 The MIT CSAIL study and its test case
 
-In *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang and Khattab, MIT CSAIL, 2 November 2026), the authors gave this job to GPT-6 Astra, a large language model by OpenAI, run as an agent: through OpenAI's Codex CLI, it wrote Python code that the authors ran in a sandbox, turn after turn. Two kinds of AI therefore appear in this article: the **agent**, a language model run in a harness that lets it act, which does the repair; and the **model** being repaired. For brevity, we then call each agent by the name of its model ("Astra", "Mythos"). One of their test cases became a reference point.
+In *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang and Khattab, MIT CSAIL, 2 November 2026), the authors gave this job to GPT-6 Astra, a large language model by OpenAI, run as an agent: through OpenAI's Codex CLI, it wrote Python code that the authors ran in a sandbox, turn after turn. Two kinds of AI therefore appear in this article: the **agent**, a language model run in a harness that lets it act, which does the repair; and the **model** being edited. For brevity, we then call each agent by the name of its model ("Astra", "Mythos"). One of their test cases became a reference point.
 
-- **The model to repair: Qwen3.5-0.8B**, a small open model (0.8 billion parameters) from Alibaba's Qwen team.
+- **The model to edit: Qwen3.5-0.8B**, a small open model (0.8 billion parameters) from Alibaba's Qwen team.
 - **Its two modes.** Like many recent models, it can answer in two modes:
   - *thinking enabled*: the model first writes out its reasoning (between `<think>` and `</think>` tags), then gives its answer;
   - *thinking disabled*: it answers directly.

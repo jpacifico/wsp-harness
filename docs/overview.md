@@ -31,7 +31,7 @@ The idea was shown by MIT CSAIL in [Sparks of Weight-Space Programming](https://
 
 ### What a pass is, concretely
 
-A **generated answer** is one complete answer of the model being repaired (here Qwen3.5-0.8B, not the agent) to one prompt.
+A **generated answer** is one complete answer of the model being edited (here Qwen3.5-0.8B, not the agent) to one prompt.
 
 1. The agent writes a file of prompts, for example 384 math problems from the practice data.
 2. It asks the harness to have the model solve them (`wsp run`, or `wsp score` to have them graded too).
