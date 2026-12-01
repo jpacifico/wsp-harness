@@ -16,7 +16,7 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. In November 2026, a study from MIT CSAIL showed it was possible. A week later, a report by Keyvan.ai showed that a stronger agent did much better on the same task.
 
-We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave the weaker agent, OpenAI's Astra, a new analysis tool. We used its current version, GPT-6.2. Without the new tool, the model it repairs reaches about 14%, as with the version of the MIT CSAIL study. With the tool, on the same task, the repaired model reaches between 32% and 42% (two sessions): as good as or better than with the stronger agent, at the same budget.
+We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave the weaker agent, OpenAI's Astra, a new analysis tool. We used its current version, GPT-6.2. In our harness without the new tool, the model it repairs reaches 13% and 15% (two sessions), as with the version of the MIT CSAIL study. With the tool, on the same task, the repaired model reaches between 32% and 42% (two sessions): as good as or better than with the stronger agent, at the same budget.
 
 This article explains the setting, the tool, the results and their limits.
 
