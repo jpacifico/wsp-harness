@@ -16,7 +16,7 @@ A typical edit, once the agent has found a direction `d` in the network that car
 W' = W − d (dᵀ W)        # the layer can no longer write along d
 ```
 
-The changed weights are often a fraction of a percent of the model. [targeted_editing.md](../targeted_editing.md) walks through an example.
+The changed weights are often a fraction of a percent of the model.
 
 The idea was shown by MIT CSAIL in [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/) (November 2026). One of its test cases: Qwen3.5-0.8B, a small model that fails competition math in "thinking" mode because its reasoning falls into endless loops. An agent (GPT-6 Astra) had to repair it with a fixed budget of model runs. A later report (Zenodo, 10.5281/zenodo.24036187) did the same with Claude Mythos 5.1 and found much larger gains.
 
@@ -46,7 +46,7 @@ The other kind of pass generates nothing: the model **reads** up to 1,024 existi
 
 ## 3. The goal of this project
 
-This repository started as an attempt to improve our own models (Chocolatine, Aramis) by WSP. It became **WSP-Harness**: a reusable harness to run, measure and compare WSP experiments on any model.
+**WSP-Harness** is a reusable harness to run, measure and compare WSP experiments on any model.
 
 - **A measurement frame.** Fixed protocol, budget enforced by the harness, practice data kept apart from held-out data, held-out evaluation, comparison with published edits under the same conditions. Results from different agents, tools or budgets can then be compared.
 - **A working environment.** The tools the agent uses to look inside the model, run it cheaply and test edits before keeping them.
@@ -92,7 +92,7 @@ One configuration file per experiment ([configs/](../configs/)): the model, the 
 
 ## 6. The agent's tools
 
-The agent never touches the model directly. Everything goes through one command, `wsp`, a bit like a lab bench with its instruments: some only *look* at the weights and are free; others *run* the model and cost a pass (section 2). The full reference is in [phases.md](phases.md#astras-tools) and in the agent's rules.
+The agent never touches the model directly. Everything goes through one command, `wsp`, a bit like a lab bench with its instruments: some only *look* at the weights and are free; others *run* the model and cost a pass (section 2). The full reference is in [phases.md](phases.md#the-agents-tools) and in the agent's rules.
 
 ### Looking at the weights (free)
 
@@ -103,7 +103,7 @@ The agent never touches the model directly. Everything goes through one command,
 
 - **`wsp run`**: the agent gives prompts and gets back the model's answers. *Example: 384 practice problems, to read how the model fails.*
 - **`wsp score`**: the same, plus grading with the same grader as the final evaluation. The agent gets the success rate and, for each failure, why it failed (no answer, wrong answer, cut at the length limit). With `--paired` and a candidate edit, the same problems are run on the current model and on the edited one, with the same random draws, and the tool reports how many answers the edit fixed, how many it broke, and the margin of error. *Example: Astra's validation, 26 → 150 correct answers out of 256 on problems it had never used.*
-- **`wsp fork`**: "what would have happened if…?". The agent takes saved answers, cuts each one at a chosen point, optionally imposes a text there (another word, a sentence, the end of a section), and lets the model go on. Each new ending is graded. *Example: when the model repeats the same line for the third time, letting it go on solves 2 problems out of 64; making it close its reasoning and answer solves 23.*
+- **`wsp fork`**: "what would have happened if…?". The agent takes saved answers, cuts each one at a chosen point, optionally imposes a text there (another word, a sentence, the end of a section), and lets the model go on. Each new ending is graded. *Example: cut an answer where the model starts looping, make it close its reasoning there, and see whether it already had the right answer.*
 
 ### Looking inside the model (1 pass each, nothing generated)
 
@@ -140,58 +140,34 @@ These tools make the model read existing texts and record what happens inside it
 
 ## 7. Results so far
 
-### Our own models (November 2026)
-
-- **Chocolatine-2-4B** (language consistency): two edit sessions, no clear gain on held-out data.
-- **Aramis-2B-BitNet** (structured outputs): a safe edit, but a marginal held-out gain. BitNet's ternary weights make small edits ineffective; the trial was closed.
-
-These led to the calibration below: first check the harness and the agent on a case with published results.
-
-### Calibration: Qwen3.5-0.8B on MATH (2026-11-28)
-
-Same protocol as the MIT study, at half the token limit (16,384) and half the samples (MATH-500 × 2, 1,000 answers). Accuracy on MATH-500:
+Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT study, with the same protocol at half the token limit (16,384) and half the samples (MATH-500 × 2, 1,000 answers). Every agent session has a budget of 10 passes. Accuracy on MATH-500:
 
 | Model | Accuracy |
 |---|---|
 | Original | 8.5% |
-| GPT-6.2 Astra, 10 passes, full tools | 13.1% |
-| GPT-6.2 Astra, 10 passes, basic tools only (control) | 15.0% |
+| GPT-6 Astra, 10 passes (MIT, published figure, their protocol) | 12.3% |
+| GPT-6.2 Astra, 10 passes, without `wsp branches` (two sessions) | 13.1% and 15.0% |
 | Claude Mythos 5.1, 10 passes (published edit, our protocol) | 30.9% |
-| Claude Mythos 5.1, 18 passes (published model, our protocol) | 58.3% |
-| " Wait" projection from `wsp branches` attribution (built offline, 2026-11-29) | 36.1% |
+| **GPT-6.2 Astra + WSP-Harness with `wsp branches`, 10 passes** | **up to 42.0%** |
+| Claude Mythos 5.1, 18 passes, with a goal set by the experimenter (published model, our protocol) | 58.3% |
 | Original, thinking disabled | 46.0% |
 
-- **The harness works as a measurement frame.** It reproduces the MIT result for Astra (12.3% published) and Mythos's published scores within 2 points, with half the tokens.
-- **The extra tools did not change the result at 10 passes.** The control run with basic tools did as well (+1.9 points, paired SE about 1.1).
-- **The gap with Mythos comes from what the agent finds.**
-  - Mythos removes a 3-dimensional subspace from the attention output of layers 15, 19 and 23. Read through the vocabulary, that subspace is "Wait / Actually / But / However": the edit stops the model from restarting its reasoning, before a loop starts.
-  - Both Astra runs targeted the loop once under way (layer 11), in directions nearly orthogonal to Mythos's.
+- **The harness works as a measurement frame.** It reproduces the MIT result for Astra and Mythos's published scores within 2 points, with half the tokens.
+- **Without `wsp branches`, the newer agent scores like the older one.** GPT-6.2 Astra reached 13.1% and 15.0%, against 12.3% for GPT-6 Astra in the MIT study. Both sessions chased a false lead and changed the network where it *is* in a loop; Mythos had changed it where it *decides to restart* its reasoning, before a loop begins.
+- **The tool came from offline checks.** Before spending GPU time, candidate tools were checked on a laptop, on saved outputs. Two ideas were rejected; one passed: branch points plus per-block attribution. Without being told what to look for, it points to the word "Wait" and to the attention blocks of layers 15, 19 and 23, Mythos's layers. An edit built mechanically from its output, with no tuning, reaches 36.1% on MATH-500.
+- **With `wsp branches`, the same agent finds the mechanism on its own.** Same agent, task, budget and protocol, no hint: the sessions reach up to 42.0%, above Mythos at 10 passes. The agent traced the loops to the restart on "Wait", removed it, and added a second, conditional correction.
+- **Eight more passes, without a goal, kept the same model.** Continued to 18 passes, the best session found new patterns in the remaining failures but no change that improved accuracy on unused problems, so it kept none: 42.0%, against 58.3% for Mythos at 18 passes with an experimenter-set goal.
 
-### Offline checks and `wsp branches` (2026-11-29)
-
-Candidate tools were first checked on a laptop, on saved outputs, before spending a GPU session.
-
-- **Two ideas were rejected.**
-  - A cheap "does the edit break loops in progress?" test ranks the edits in the reverse order of their real effect.
-  - A blind reading of the loop/normal contrast as tokens shows nothing readable.
-- **One idea passed: branch points plus per-block attribution.**
-  - At the highest-entropy positions inside loops, without being told what to look for, "Wait" is the most frequent choice or competitor.
-  - The blocks that decide are the attention outputs of layers 15, 23 and 19, Mythos's layers.
-  - The " Wait" token direction overlaps Mythos's subspace at 0.90 (0.05 for a random direction).
-- **The edit built mechanically from this matches Mythos on a small test.** It projects the " Wait" direction out of those three layers, with no tuning and no generation. On 32 practice problems at 8,192 tokens, generated on the laptop: original 3/32, this edit 9/32, Mythos (10 passes) 8/32. The two edits cannot be told apart at this sample size.
-- **`wsp branches` is now part of the harness.**
-
-- **On MATH-500 under the full protocol, this edit reaches 36.1%** (original 8.5%, Mythos 10 passes 30.9%): +5.2 points over the Mythos 10-pass edit on the same problems (SE 1.4), 284 answers fixed and 8 broken against the original. In the harness's terms it cost about 2 passes (one generation pass for the texts, one teacher-forced pass for the attribution).
-
-**Not yet shown.**
-- Whether an agent, discovering the problem without knowing the answer, would use `wsp branches` this way. That is the next session ([configs/qwen35_math_branches.toml](../configs/qwen35_math_branches.toml)).
+The full record, with every session, control and side effect: [docs/results/](results/).
 
 ## 8. Limits to keep in mind
 
-- **One session per arm.** Agent sessions vary, so a single run cannot exclude a small effect either way.
-- **Hindsight in the offline checks.** They were designed knowing the Mythos edit. They show that a tool *can* lead to the right edit, not that an agent *would* use it that way.
-- **A reduced protocol** (16,384 tokens, 2 samples) to fit one Colab session. It reproduces the published scores, but it is not the papers' exact protocol.
-- **Server failures exist.** On 2026-11-29 a Colab A100 computed wrong results in Triton kernels. `check` now tests for this.
+- **One model and one task.** Qwen3.5-0.8B with thinking enabled, on math.
+- **Few sessions per condition.** Agent sessions vary a lot (about 10 points between two sessions with the same tool).
+- **One agent version.** All Astra sessions use GPT-6.2. Without the new tool it scores like GPT-6 Astra; we do not know what GPT-6 Astra would do with it.
+- **A reduced protocol** (16,384 tokens, 2 samples) to fit one GPU session. It reproduces the published scores, but it is not the papers' exact protocol.
+- **Hindsight in the offline checks.** They were designed knowing the Mythos edit. The agent sessions were not.
+- **Server failures exist.** A Colab A100 once computed wrong results in Triton kernels without any error. `check` now tests for this.
 
 ## 9. Where to look
 
@@ -199,8 +175,8 @@ Candidate tools were first checked on a laptop, on saved outputs, before spendin
 |---|---|
 | [README.md](../README.md) | installation, commands, configurations |
 | [docs/phases.md](phases.md) | each step in detail, the agent's tools |
-| [targeted_editing.md](../targeted_editing.md) | how an edit works, on an example |
 | [docs/results/](results/) | full write-ups of the experiments |
+| [docs/article/](article/) | the article draft, in English and French |
 | [harness/](../harness/) | the `wsp` tool, the worker, the generation and analysis scripts, the agent's rules |
 | [configs/](../configs/) | one file per experiment |
 | [tools/analysis/](../tools/analysis/) | the offline checks |

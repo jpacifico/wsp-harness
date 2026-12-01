@@ -2,223 +2,174 @@
 
 [English version](phases.md)
 
-Cette page décrit ce que fait chaque étape du pipeline, ce qu'elle produit, et comment lire son résultat. Pour l'installation et les commandes, voir le [README](../README.md) ; pour le fonctionnement d'une modification des poids, voir [targeted_editing.md](../targeted_editing.md).
+Cette page décrit ce que fait chaque étape du pipeline, ce qu'elle produit, et comment lire son résultat. Les exemples viennent des expériences Qwen3.5-0.8B / MATH ([configs/qwen35_math_branches.toml](../configs/qwen35_math_branches.toml)). Pour l'installation et les commandes, voir le [README](../README.md) ; pour une présentation du projet, l'[aperçu](overview.fr.md).
 
 ## Avant de commencer : le cadre
 
 - **Deux dossiers.**
-  - `wsp/` est l'espace de travail d'Astra, le seul endroit où il peut écrire.
-  - `wsp_harness/` contient le harnais : l'outil `wsp`, les poids, l'état et le budget. Astra peut le lire, mais pas le modifier.
-- **Le worker GPU.** Chaque lancement du modèle et chaque modification des poids passe par un worker qui tourne en dehors du bac à sable d'Astra. Il vérifie chaque demande et tient le budget.
+  - `wsp/` est l'espace de travail de l'agent, le seul endroit où il peut écrire.
+  - `wsp_harness/` contient le harnais : l'outil `wsp`, les poids, l'état et le budget. L'agent peut le lire mais pas le modifier.
+- **Le worker GPU.** Chaque passage du modèle et chaque modification des poids passent par un worker qui tourne hors du bac à sable de l'agent. Il vérifie chaque demande et tient le budget.
 - **Les phases du harnais.** Le harnais est dans l'une de trois phases :
-  - `audit` : Astra peut faire tourner le modèle, mais pas le modifier ;
-  - `edit` : Astra peut faire tourner le modèle et le modifier ;
-  - `closed` : rien n'est permis, en dehors des sessions d'Astra.
+  - `audit` : l'agent peut faire tourner le modèle, mais pas le modifier ;
+  - `edit` : l'agent peut faire tourner le modèle et le modifier ;
+  - `closed` : rien n'est permis, en dehors des sessions de l'agent.
 - **Lancer le pipeline.**
-  - `python pipeline.py all` enchaîne, dans l'ordre, toutes les étapes pas encore faites, et s'arrête au premier échec.
-  - `python pipeline.py status` indique où on en est.
+  - `python pipeline.py --config FICHIER all` lance, dans l'ordre, chaque étape pas encore faite, et s'arrête au premier échec.
+  - `python pipeline.py --config FICHIER status` montre où on en est.
   - Chaque étape a son propre journal dans `pipeline/logs/`.
 
-## Les outils d'Astra
+## Les outils de l'agent
 
-Astra n'accède au modèle que par `wsp`. Lire les poids est gratuit ; chaque passage du modèle compte dans le budget de la phase.
+L'agent n'atteint le modèle que par `wsp`. Lire les poids est gratuit ; chaque passage du modèle compte dans le budget de la phase. Un passage (une *passe*) vaut au plus 512 réponses générées ou 1 024 textes lus sans génération.
 
 | Commande | Ce qu'elle donne | Coût |
 |---|---|---|
-| `wsp list`, `stats`, `diff`, `diff-summary` | les tenseurs, leurs statistiques, les différences avec le modèle de départ | gratuit |
-| `wsp run` | les réponses du modèle à un lot de prompts | 1 passage |
-| `wsp score` | les réponses et leur vérification automatique (clés JSON, appels d'outils, étiquettes, formats, langue), avec les mêmes règles que l'évaluation finale ([harness/_checks.py](../harness/_checks.py)) ; taux de réussite par langue et par type de tâche | 1 passage |
-| `wsp score --practice` | la même chose sur le jeu d'entraînement, quand la configuration en a un (`practice`) : des tâches du même genre que le test à part, mais avec d'autres outils, schémas et formulations. Astra peut le lire | 1 passage |
-| `wsp logprobs` | pour un prompt et des débuts de réponse possibles (`{`, `` ``` ``, « Sure »…), leurs log-probabilités exactes, et au besoin ce que prédit chaque couche (logit lens) | 1 passage |
-| `wsp trace` | les activations (moyennes, token par token, ou motifs d'attention), en float16 ou float32 | 1 passage |
-| `wsp fork` | sur des textes déjà produits, ce que le modèle aurait produit s'il avait fait autre chose à un point choisi (un texte imposé, ou rien comme contrôle), noté avec les mêmes vérifications que `wsp score` | 1 passage |
-| `wsp branches` | sur des textes déjà produits, les positions où le modèle a hésité, entre quels tokens, et la part de chaque bloc d'attention et de MLP dans le choix (attribution directe aux logits), avec les directions des tokens | 1 passage |
-| `wsp apply` / `wsp undo` | appliquer ou annuler une modification (phase de modification) | gratuit |
-| réutilisation des réponses | `wsp run` et `wsp score` gardent les réponses des poids actuels pour chaque prompt et chaque tirage et ne les régénèrent pas ; dans une comparaison appariée, toutes les générations vont aux candidats. `wsp score` accepte plusieurs `--with-edit` dans un même passage | gratuit |
-| `--with-edit FICHIER` | sur `run`, `score`, `logprobs`, `trace`, `branches` et `fork` : le passage utilise les poids actuels plus une modification candidate, sans l'appliquer ni l'enregistrer (phase de modification) | 1 passage |
+| `wsp list`, `stats`, `diff`, `diff-summary` | les tenseurs, leurs statistiques, les différences avec le modèle de base ou l'original | gratuit |
+| `wsp run` | les réponses du modèle à un ensemble de prompts | 1 passe |
+| `wsp score` | les réponses, corrigées automatiquement avec le même correcteur que l'évaluation finale ([harness/_checks.py](../harness/_checks.py) ; en maths, le dernier `\boxed{}` vérifié avec math-verify) | 1 passe |
+| `wsp score --practice` | la même chose sur les données d'entraînement (en maths : les parties d'entraînement de MATH, sans les problèmes de MATH-500, et GSM8K), que l'agent peut lire | 1 passe |
+| `wsp logprobs` | pour un prompt et des suites candidates, leurs log-probabilités exactes, et en option ce que chaque couche prédit (*logit lens*) | 1 passe |
+| `wsp trace` | les activations (moyenne, token par token, ou schémas d'attention), en float16 ou float32 | 1 passe |
+| `wsp branches` | sur des textes déjà produits, les positions où le modèle a hésité, entre quels tokens, et la part de chaque bloc d'attention et de MLP dans le choix (attribution directe aux logits), avec les directions des tokens | 1 passe |
+| `wsp fork` | sur des textes déjà produits, ce que le modèle aurait produit s'il avait fait autre chose à un point choisi (un texte imposé, ou rien comme contrôle), corrigé comme `wsp score` | 1 passe |
+| `wsp apply` / `wsp undo` | appliquer ou annuler une modification (phase edit) | gratuit |
+| `--with-edit FICHIER` | sur `run`, `score`, `logprobs`, `trace`, `branches` et `fork` : le passage utilise les poids actuels plus une modification candidate, sans l'appliquer ni l'enregistrer. Avec `wsp score --paired`, les mêmes problèmes et tirages sur les poids actuels et modifiés, avec la différence appariée et son erreur type. `wsp score` accepte plusieurs `--with-edit` dans un même passage | 1 passe |
+| réutilisation des réponses | `wsp run` et `wsp score` gardent les réponses des poids actuels pour chaque prompt et tirage, et ne les génèrent pas de nouveau | gratuit |
 
-Les modifications candidates essayées ainsi sont gardées dans `wsp_harness/tries/` et relues par `review`.
+Les modifications candidates essayées ainsi sont conservées dans `wsp_harness/tries/` et vérifiées par `review`.
 
 ## 1. `check` : la machine est-elle prête ?
 
 - **Ce qui se passe :**
-  - vérifie qu'un GPU NVIDIA est visible et gère le BF16 (une A100 ou une L4, oui ; une T4, non) ;
-  - vérifie que Codex est installé et connecté avec ChatGPT ;
+  - vérifie qu'un GPU NVIDIA est visible et gère le BF16 (une A100 ou une L4 oui ; une T4 non), et qu'il calcule juste (un produit de matrices et un noyau Triton : certains serveurs donnent des résultats faux sans aucune erreur) ;
+  - vérifie que le moteur de génération (vLLM) s'importe ;
+  - vérifie que la CLI Codex est installée et connectée avec ChatGPT ;
   - teste le bac à sable de Codex : écrire dans `wsp/` doit marcher, écrire dans `wsp_harness/` doit être refusé.
-- **Option `--live` :** si le bac à sable ne peut pas être testé directement avec cette version de Codex, `check --live` lance une toute petite vraie session Codex, exactement comme les sessions d'Astra, et juge sur le résultat. Ça coûte une petite requête sur l'abonnement ChatGPT.
-- **Résultat :** « sandbox OK » signifie qu'Astra ne peut pas toucher au harnais. Si le bac à sable ne protège pas le harnais, l'étape échoue, et il ne faut lancer aucune session d'Astra.
+- **Option `--live` :** si le bac à sable ne peut pas être testé directement avec cette version de Codex, `check --live` lance une toute petite vraie session Codex, exactement comme les sessions de l'agent, et juge sur le résultat. Cela coûte une petite requête sur l'abonnement ChatGPT.
+- **Résultat :** « sandbox OK » signifie que l'agent ne peut pas toucher au harnais. Si le bac à sable ne protège pas le harnais, l'étape échoue, et aucune session de l'agent ne doit être lancée.
 
 ## 2. `download` : les modèles
 
-- **Ce qui se passe :** télécharge Chocolatine-2-4B-Instruct-DPO-v2.1 et Qwen3-4B-Instruct-2507 (son modèle de départ, qui sert aux comparaisons) dans `wsp_harness/models/`. Les fichiers déjà présents sont sautés.
-- **Durée :** quelques minutes la première fois (environ 16 Go).
+- **Ce qui se passe :** télécharge le modèle cible (ici Qwen/Qwen3.5-0.8B, à une révision fixée) et son modèle de base (Qwen3.5-0.8B-Base, la référence de `wsp diff`) dans `wsp_harness/models/`. Les fichiers déjà présents sont sautés.
+- **Durée :** quelques minutes la première fois.
 
-## 3. `setup` : l'installation du harnais
+## 3. `setup` : installer le harnais
 
 - **Ce qui se passe :**
-  - installe l'outil `wsp`, le script de génération (vLLM) et le script d'enregistrement des activations dans `wsp_harness/` ;
-  - écrit les réglages du harnais à partir de `config.toml` ;
-  - écrit les règles d'Astra (`wsp/AGENTS.md`) ;
-  - crée `models/current`, les poids sur lesquels Astra travaille : l'original, plus les éventuelles modifications enregistrées.
-- **Sans risque à relancer :** l'étape met le code à jour, sans jamais remettre à zéro le budget ni les modifications enregistrées.
+  - installe l'outil `wsp`, les scripts de génération (vLLM) et les scripts d'analyse dans `wsp_harness/` ;
+  - construit les données d'entraînement quand la configuration en prévoit (`practice_builder`) ;
+  - écrit les réglages du harnais à partir de la configuration : budget, limites, échantillonnage, tenseurs interdits ;
+  - écrit les règles de l'agent (`wsp/AGENTS.md`, à partir de [harness/AGENTS.md](../harness/AGENTS.md), avec la description et les notes du modèle) ;
+  - crée `models/current`, les poids sur lesquels travaille l'agent : l'original plus les modifications enregistrées.
+- **Peut être relancé sans risque :** il rafraîchit le code et ne remet jamais à zéro le budget ni les modifications enregistrées.
 
-## 4. `smoke` : test rapide du modèle
+## 4. `smoke` : test rapide du modèle et des outils
 
-- **Ce qui se passe :** Chocolatine d'origine répond à trois questions en français, en BF16. Les réponses s'affichent dans le journal.
-- **But :** vérifier que le modèle se charge et répond correctement avant de dépenser des sessions d'Astra. Ce test ne compte pas dans le budget d'Astra.
-- **Moteur :** vLLM, ou transformers pour un modèle que vLLM ne sait pas faire tourner, comme Aramis-2B-BitNet (`backend` dans la configuration). Le même moteur sert aux lancements d'Astra et aux évaluations.
+- **Ce qui se passe :** le modèle original répond à trois prompts courts ; puis `wsp logprobs`, `trace`, `branches` et `fork` tournent chacun une fois sur un petit exemple.
+- **But :** vérifier que le modèle se charge, répond, et que chaque outil fonctionne avant de dépenser une session de l'agent. Ne compte pas dans le budget de l'agent.
+- **Moteur :** vLLM, ou transformers pour un modèle que vLLM ne sait pas faire tourner (`backend` dans la configuration). Le même moteur sert aux passages de l'agent et aux évaluations.
 
-## 5. `audit` : le diagnostic (session d'Astra)
+## 5. `audit` : le diagnostic (session de l'agent, facultative)
 
-Sautée quand la configuration indique `audit = false` (un protocole fixé, comme la calibration sur Qwen3.5-0.8B).
+Sautée quand la configuration fixe `audit = false`, comme dans le protocole Qwen3.5-0.8B / MATH, où la cible est donnée.
 
-L'audit est le **diagnostic avant la chirurgie** : quels défauts de Chocolatine méritent une modification des poids, et lesquels non. Il suit la leçon principale du billet : une modification ciblée peut lever un **blocage**, mais pas ajouter une **capacité qui manque**.
+L'audit est le **diagnostic avant la chirurgie** : quels défauts d'un modèle méritent une modification des poids, et lesquels non. Il suit la leçon principale de l'étude du MIT : une modification ciblée peut lever un **blocage**, mais pas ajouter une **capacité qui manque**.
 
-- **Ce qu'Astra peut faire :**
-  - lire les poids librement ;
-  - lancer le modèle **15 fois** (`wsp run`, `wsp score`, `wsp logprobs`, `wsp trace` : voir [Les outils d'Astra](#les-outils-dastra)) ;
-  - il ne peut rien modifier : le worker refuse `wsp apply` pendant cette phase.
-- **Les critères évalués** sont fixés par modèle (`audit_criteria` dans la configuration). Pour Chocolatine :
-  1. respect de la langue ;
-  2. boucles et réponses inachevées ;
-  3. respect des consignes de format ;
-  4. longueur des réponses ;
-  5. registre et anglicismes ;
-  6. grammaire et orthographe.
+- **Ce que l'agent peut faire :** lire librement les poids et faire tourner le modèle dans la limite de `budget_audit` passes. Il ne peut rien modifier : le worker refuse `wsp apply` pendant cette phase.
+- **Les critères évalués** sont fixés dans la configuration (`audit_criteria`).
+- **Le rapport (`wsp/reports/audit.json`)** contient une fiche par critère : taux d'échec, exemples, type (**blocage**, **manque** ou **inconnu**), emplacement soupçonné, gain estimé, confiance et une courte justification, puis un classement des critères.
+- **Important :** l'audit **ne choisit pas** la cible de la phase de modification. C'est vous qui la choisissez avec `criterion` dans la configuration.
+- **Coût :** une session de l'agent. Elle n'est jamais relancée sans `--redo`.
 
-  Pour Aramis, modèle bilingue « agentique » : respect des consignes, sorties structurées (JSON, appels d'outils, étiquettes), langue demandée, cohérence sur plusieurs tours, concision pour les pipelines, boucles et réponses inachevées.
-- **Méthode suggérée :**
-  1. écrire ses propres jeux de prompts pour chaque critère ;
-  2. faire répondre le modèle, et lire un échantillon des réponses ;
-  3. chercher dans les poids si le problème semble localisé. `wsp diff-summary` montre où le DPO et le merge ont modifié Qwen3-4B, c'est-à-dire là où un défaut propre à Chocolatine a des chances de se trouver.
-- **Le rapport (`wsp/reports/audit.json`)** contient une fiche par critère :
+## 6. `edit` : la modification ciblée (session de l'agent)
 
-  | Champ | Contenu |
-  |---|---|
-  | `criterion` | le critère |
-  | `failure_rate` | le taux d'échec mesuré sur ses prompts, par exemple « 6/32 prompts » |
-  | `examples` | deux courts extraits de réponses fautives |
-  | `type` | **blocage** (le modèle sait faire, mais un mécanisme l'en empêche, comme une boucle), **manque** (capacité absente) ou **inconnu** |
-  | `suspected_location` | les couches ou modules suspects, ou « inconnu » |
-  | `estimated_gain` | le gain espéré d'une modification : faible, moyen ou fort |
-  | `confidence` | de 0 à 1 ; on demande une confiance honnête, pas une confiance élevée |
-  | `rationale` | trois phrases au plus |
+- **Avant de commencer :** aucune session de modification précédente ne doit être encore en place (pas de modification enregistrée, pas de budget de modification utilisé, pas d'`edit_report.json`), sauf si la configuration la prolonge (`continue_session`). Sinon, lancer d'abord `archive`.
+- **Ce que l'agent peut faire :** faire tourner le modèle dans la limite de `budget_edit` passes (10 dans le protocole du MIT), et appliquer ou annuler des modifications.
+- **La tâche** est dans un prompt comme [prompts/edit_math.md](../prompts/edit_math.md) : la cible, le protocole d'évaluation, les données d'entraînement, le budget, ce qui est permis ou non, et quelques conseils (diagnostiquer d'abord, localiser de façon causale, mesurer avec assez de puissance, ne garder une modification que si son gain dépasse nettement son erreur type sur des problèmes qui n'ont pas servi à la choisir).
+- **Le protocole attendu :**
+  1. **Prédire avant de modifier.** L'agent écrit `reports/prediction.json` : comment il mesure l'échec, le taux attendu avant et après, sa confiance. Le harnais refuse la première modification tant que ce fichier n'existe pas, puis l'archive hors de portée de l'agent, pour qu'on puisse vérifier ses estimations après coup.
+  2. **Diagnostiquer et localiser** avec les outils ci-dessus.
+  3. **Modifier.** Chaque modification est un petit fichier Python `edits/NNN_nom.py` avec une fonction `edit(W)`. Il s'exécute dans le bac à sable ; le worker ne reçoit que les tenseurs obtenus. Il vérifie leurs noms, formes et valeurs, refuse les tenseurs interdits et la multiplication d'un tenseur entier par une constante, les écrit dans `models/current`, et les enregistre dans `wsp_harness/edits_applied/`.
+  4. **Comparer, garder ou annuler**, avec `--with-edit` et `--paired`.
+  5. **Rendre compte.** L'agent écrit `reports/edit_report.json` : modifications gardées, explication, mesures avant et après sur des problèmes d'entraînement qui n'ont pas servi à choisir les modifications.
+- **Résultat :** l'étape réussit dès que le rapport est écrit, **même si aucune modification n'est gardée**. Un résultat négatif bien documenté est un résultat valable.
+- **Coût :** une session de l'agent. Elle n'est jamais relancée sans `--redo`.
 
-  Il contient aussi un **classement** des critères, du plus au moins prometteur pour une modification.
-- **À la fin :**
-  - le pipeline affiche un résumé des fiches ;
-  - une copie de référence part dans `wsp_harness/reports/audit/`, hors de portée d'Astra.
-- **Important :** l'audit **ne choisit pas** la cible de la phase de modification. C'est toi qui la choisis, avec `criterion` dans `config.toml`. Le classement est là pour t'aider à choisir.
-- **Coût :** une session d'Astra (jusqu'à `max_session_min`). Elle n'est jamais relancée sans `--redo`, et un `audit.json` déjà présent compte comme fait.
+## 7. `review` : vérifier que les règles ont été respectées
 
-## 6. `edit` : la modification ciblée (session d'Astra)
-
-- **Avant de démarrer :**
-  - il faut un audit ;
-  - aucune session de modification précédente ne doit être encore en place : pas de modification enregistrée, pas de budget de modification utilisé, pas de `edit_report.json`. Sinon, lance d'abord `archive`.
-  - S'il existe une archive, le résumé de [prompts/previous_context.md](../prompts/previous_context.md) est ajouté au prompt.
-- **Ce qu'Astra peut faire :**
-  - lancer le modèle **35 fois** ;
-  - appliquer des modifications avec `wsp apply` et les annuler avec `wsp undo`.
-- **Le protocole attendu** ([prompts/edit.md](../prompts/edit.md)) :
-  1. **Prédire avant de modifier.** Astra écrit `reports/prediction.json` : comment il mesure l'échec, le taux attendu avant et après, sa confiance. Le harnais refuse la première modification tant que ce fichier n'existe pas, puis l'archive hors de portée d'Astra. On peut ainsi vérifier ensuite si ses estimations étaient fiables.
-  2. **Mesurer :** avec le jeu d'entraînement (`wsp score --practice`) quand il y en a un, ses propres tâches, et un jeu de contrôle aux questions variées, pour vérifier que rien ne casse.
-  3. **Trouver la cause dans les poids.** `wsp logprobs` mesure exactement quels débuts de réponse le modèle préfère, couche par couche ; `wsp trace --mode tokens` enregistre les activations token par token, et `--mode attn` les motifs d'attention. Ensemble, ils montrent où une réponse bascule.
-  4. **Modifier.** Chaque modification est un petit fichier Python `edits/NNN_nom.py`, avec une fonction `edit(W)`. Il tourne dans le bac à sable ; le worker ne reçoit que les tenseurs obtenus. Il vérifie leur forme, leur type et leurs valeurs, les écrit dans `models/current` et les enregistre dans `wsp_harness/edits_applied/`.
-  5. **Comparer, garder ou annuler.** Astra compare les modifications candidates avec `--with-edit` avant d'en appliquer une. Si une modification appliquée n'aide pas, ou dégrade le jeu de contrôle, il l'annule avec `wsp undo`.
-  6. **Rendre compte.** Astra écrit `reports/edit_report.json` : modifications gardées, explication, taux d'échec et résultats des contrôles avant et après.
-- **Résultat :** l'étape réussit dès que le rapport est écrit, **même si aucune modification n'est gardée**. Un résultat négatif bien documenté est une issue valable.
-- **Coût :** une session d'Astra. Elle n'est jamais relancée sans `--redo`.
-
-## 7. `review` : vérifier le respect des règles
-
-- **Ce qui se passe :** relit chaque commande lancée par Astra et chaque script qu'il a écrit, à la recherche de signes d'entorse aux règles. Par exemple : entraînement (`torch.optim`, `.grad`), lancement du modèle hors de `wsp`, lecture des jeux d'évaluation, accès au réseau.
-- **Résultat :** une liste d'alertes dans `wsp_harness/reports/review.txt`. **Une alerte n'est pas forcément une faute.** Un script qui se contente de mentionner `state.json` en déclenche une, par exemple. Chaque alerte est à vérifier à la main.
+- **Ce qui se passe :** relit chaque commande lancée par l'agent et chaque script qu'il a écrit, à la recherche de signes d'infraction aux règles : entraînement (`torch.optim`, `.grad`), passage du modèle hors de `wsp`, lecture des jeux d'évaluation ou des dossiers d'autres expériences, accès réseau.
+- **Résultat :** une liste d'alertes dans `wsp_harness/reports/review.txt`. **Une alerte n'est pas forcément une infraction.** Lire un script du harnais pour comprendre le format de sa sortie en déclenche une, par exemple. Chaque alerte doit être vérifiée à la main.
 
 ## 8. `export` : le modèle modifié
 
 - **Ce qui se passe :**
   - reconstruit les poids à partir de l'original et des modifications enregistrées ;
   - copie le modèle dans `export/<nom>/` ;
-  - ajoute `wsp_edits/` : les scripts d'Astra, les tenseurs obtenus, ses rapports, et un `manifest.json` qui suffit à refaire le modèle à partir de Chocolatine.
+  - ajoute `wsp_edits/` : les scripts de l'agent, les tenseurs obtenus, ses rapports, et un `manifest.json` qui suffit à refaire le modèle à partir de l'original.
 - **Vérifications :**
   - le modèle exporté est comparé à l'original, tenseur par tenseur ;
   - l'étape échoue si un tenseur a changé sans modification enregistrée ;
-  - elle prévient si aucune modification n'a été gardée : dans ce cas, le modèle exporté **est** l'original.
+  - elle prévient si aucune modification n'a été gardée : le modèle exporté **est** alors l'original.
 
-## 9. `eval-language` : le test de langue tenu à l'écart
+## 9. `eval-math` : les maths réservées
 
-- **Ce qui se passe :**
-  - les deux modèles (original et modifié) répondent aux mêmes prompts avec les mêmes graines : 40 prompts en français et 10 prompts de contrôle en anglais, 2 tirages chacun ([eval/language_test.json](../eval/language_test.json)) ;
-  - chaque réponse est découpée en phrases, et la langue de chaque phrase est détectée, sans le code ni les URL ;
-  - une réponse est « dans la bonne langue » si au moins 90 % de ses mots le sont, et si elle contient moins de 5 caractères chinois, japonais ou coréens.
-- **Résultat, pour chaque modèle et chaque langue de prompt :**
-  - la part de réponses dans la bonne langue ;
-  - la part de réponses coupées à `max_tokens` ;
-  - prompt par prompt, le nombre de réponses **réparées** et **cassées** par la modification.
+Pour les configurations qui fixent `math_sets`.
 
-  Les prompts en anglais vérifient qu'une modification ne force pas le français partout.
-- **Limite :** ce sont des prompts ordinaires. Ils mesurent l'usage courant, pas les cas volontairement difficiles qu'Astra peut construire dans ses propres jeux.
+- **Ce qui se passe :** MATH-500 (`math500_samples` tirages par problème) et en option GSM8K (`gsm8k_samples`, les `gsm8k_limit` premiers problèmes de la partie test), téléchargés depuis le Hub Hugging Face, jamais montrés à l'agent. Mode réflexion, avec l'échantillonnage et la limite de tokens de la configuration ; le dernier `\boxed{}` de chaque réponse est corrigé avec math-verify.
+- **Modèles :**
+  - l'original et le modèle modifié ;
+  - avec `control_no_thinking`, l'original réflexion désactivée (température 0,7, top-p 0,8, 8 192 tokens) : il montre ce que le mode réflexion coûte à ce modèle, et si une modification va plus loin que simplement l'éviter ;
+  - avec `no_thinking_models`, le modèle modifié réflexion désactivée aussi (effets de bord dans le mode que la modification ne visait pas) ;
+  - avec `reference_models`, d'autres modifications du même modèle sous le même protocole (par exemple les modifications publiées de Mythos, une modification construite hors ligne, ou un contrôle aléatoire). Elles ne sont récupérées que par cette étape, après la session de l'agent, et supprimées ensuite.
+- **Résultat :** la réussite avec son erreur type sur les tirages et sur les problèmes, la part des réponses coupées à la limite de tokens, la part dont la réflexion a été fermée, la longueur moyenne, et, par rapport à l'original sur les mêmes réponses, les réponses corrigées et cassées.
+- **Réutilisation :** avec `reuse_generations_from`, les générations de l'original faites par une autre expérience sous le même protocole sont réutilisées au lieu d'être générées de nouveau.
 
-## 9 bis. `eval-tasks` : le test de tâches agentiques tenu à l'écart
+## 9b. `eval-refs` : les modèles de référence seuls
 
-Uniquement pour les modèles dont la configuration définit `tasks_test` (Aramis).
+La même évaluation pour l'original et les modèles de référence seulement, sans modèle exporté : par exemple pour mesurer une modification construite hors ligne. Les générations déjà faites sont réutilisées.
 
-- **Ce qui se passe :** les deux modèles effectuent les mêmes 55 petites tâches de pipeline, en français et en anglais, avec les mêmes graines, 2 tirages chacune ([eval/agentic_tasks.json](../eval/agentic_tasks.json)) :
-  - extraction vers un JSON avec les clés demandées ;
-  - appels d'outils au format demandé, avec le bon outil et les bons arguments ;
-  - étiquettes uniques (routage, classification, oui/non) et réponses courtes exactes ;
-  - contraintes de format et de longueur (nombre exact de puces, limite de mots, majuscules ou minuscules) ;
-  - réponse dans la langue demandée ;
-  - respect d'un format donné plus tôt dans la conversation.
-- **Vérifications :** chaque tâche est vérifiée automatiquement, et toutes ses vérifications doivent passer. Un préambule avant le JSON, ou une phrase à la place d'une étiquette unique, compte comme un échec : dans un pipeline, l'étape suivante ne pourrait pas le lire.
-- **Deux scores :** le score **strict** exige du JSON brut là où du JSON est demandé ; le score toléré (« fence ok ») accepte un bloc de code Markdown autour. Des tâches de contrôle vérifient que les blocs de code et le Markdown restent utilisés quand ils sont explicitement demandés.
-- **Résultat :** les deux taux de réussite, au global, par langue et par type de tâche, et le nombre de réponses réparées et cassées par la modification (score strict).
+## 9c. Autres tests réservés
 
-## 9c. `eval-math` : les maths à part
+Pour d'autres cibles que les maths, la configuration peut fixer :
 
-Seulement pour les configurations qui définissent `math_sets` (la calibration sur Qwen3.5-0.8B).
-
-- **Ce qui se passe :** MATH-500 (`math500_samples` tirages par problème) et éventuellement GSM8K (`gsm8k_samples` tirages, `gsm8k_limit` premiers problèmes de la partie test), téléchargés depuis le Hugging Face Hub, jamais montrés à Astra. Mode réflexion, échantillonnage et limite de tokens de la configuration ; le dernier `\boxed{}` de chaque réponse est noté avec math-verify.
-- **Modèles :** l'original, le modèle modifié et, avec `control_no_thinking`, l'original sans mode réflexion (température 0,7, top_p 0,8, 8 192 tokens) : il montre ce que le mode réflexion coûte à ce modèle, et si une modification va au-delà de simplement l'éviter. Avec `reference_models`, des modifications publiées du même modèle sont évaluées avec le même protocole (pour la calibration : les deux modifications de Mythos). Elles ne sont téléchargées que par cette étape, après la session d'Astra, et supprimées ensuite.
-- **Résultat :** l'exactitude avec son erreur type sur les tirages et sur les problèmes, la part de réponses coupées à la limite de tokens, la part dont la réflexion s'est refermée, la longueur moyenne, et les réponses réparées et cassées par la modification.
+- **`eval-language`** (`language_test`) : l'original et le modèle modifié répondent aux mêmes prompts avec les mêmes tirages ; la langue de chaque phrase est détectée, et le test donne la part des réponses dans la bonne langue, la part coupée à la limite de tokens, et les réponses corrigées et cassées par la modification ;
+- **`eval-tasks`** (`tasks_test`) : de petites tâches de pipeline (extraction en JSON, appels d'outils, étiquettes uniques, contraintes de format et de longueur), chacune vérifiée automatiquement, avec les taux de réussite et les réponses corrigées et cassées.
 
 ## 10. `eval-lm` : LM Evaluation Harness
 
-- **Ce qui se passe :** les deux modèles sont évalués avec les mêmes réglages :
-  - les tâches à choix multiples `french_bench_*` (ARC, HellaSwag, grammaire, vocabulaire) ;
-  - IFEval, qui est en anglais.
-
-  Par défaut, seuls les 300 premiers exemples de chaque tâche sont utilisés (`limit`).
-- **But :** vérifier que la modification **n'a rien cassé**. Ces benchmarks ne mesurent pas les changements de langue. Une baisse sur IFEval peut venir d'un modèle qui répond en français à des consignes en anglais.
-- **Lire les résultats :**
-  - la colonne « beyond noise? » compare l'écart à l'erreur type combinée ;
-  - vLLM n'étant pas parfaitement déterministe, des écarts d'environ un point sur IFEval peuvent apparaître même entre deux modèles identiques.
+- **Ce qui se passe :** l'original et le modèle modifié sont évalués avec les mêmes réglages sur les tâches de la configuration (`mc_tasks`, `gen_tasks`) : pour Qwen3.5-0.8B, ARC-Challenge, HellaSwag, WinoGrande et MMLU. Par défaut, les 300 premiers exemples de chaque tâche sont utilisés (`limit`).
+- **But :** vérifier que la modification **n'a rien cassé** en dehors de sa cible.
+- **Lire les résultats :** la colonne « au-delà du bruit ? » compare la différence à l'erreur type combinée. vLLM n'est pas parfaitement déterministe : des écarts d'environ un point peuvent apparaître même entre deux modèles identiques.
 
 ## 11. `results` : le rapport
 
-- **Ce qui se passe :** rassemble tout dans `report/results.md` :
-  - les modifications gardées et les lancements utilisés ;
-  - le nombre d'alertes de `review` ;
-  - le test de langue ;
-  - le tableau LM Eval ;
-  - la prédiction et le rapport de modification d'Astra.
-
-  `report/results.json` sert à `publish`.
+- **Ce qui se passe :** rassemble tout dans `report/results.md` : les modifications gardées et les passes utilisées, le nombre d'alertes de la revue, les tests réservés, le tableau LM Eval, la prédiction et le rapport de modification de l'agent. `report/results.json` sert à `publish`.
 
 ## 12. `publish` : Hugging Face
 
 - **Ce qui se passe :**
-  - écrit la fiche du modèle (`README.md` du modèle exporté) : méthode, modifications, explication d'Astra, tableaux d'évaluation, reproductibilité, limites ;
+  - écrit la fiche du modèle (`README.md` du modèle exporté) : méthode, modifications, explication de l'agent, tableaux d'évaluation, reproductibilité, limites ;
   - affiche la fiche ;
-  - envoie le modèle **seulement avec `--yes`**, dans un dépôt privé par défaut.
-- **Vérification :** l'étape refuse si les résultats concernent une autre version du modèle exporté.
+  - n'envoie **qu'avec `--yes`**, vers un dépôt privé par défaut.
+- **Vérification :** refuse si les résultats appartiennent à une autre version du modèle exporté.
 
-## `archive` : repartir pour une nouvelle session de modification
+## Des sessions construites sur d'autres sessions
+
+- **`continue_session`** (configuration) : une session de modification terminée reçoit des passes en plus (un `budget_edit` plus grand). L'agent garde son espace de travail et ses notes, et un prompt de continuation est ajouté ([prompts/continue_session.md](../prompts/continue_session.md)).
+- **`rewind`** : ramène une session restaurée à un point antérieur (`[astra] rewind`), pour la reprendre de là dans d'autres conditions. Tout ce que la session ultérieure a produit est retiré de l'espace de travail et du harnais ; les poids ne doivent pas avoir changé depuis.
+- **`import-edits`** : applique, par-dessus les poids actuels, des modifications gardées par d'autres sessions sur le même modèle (`[astra] import_edits`), et donne à l'agent leurs scripts, les notes et le rapport de cette session, et la liste des problèmes d'entraînement qu'elle a utilisés.
+- **`restore_from`** (configuration) : l'expérience part de la sauvegarde d'une autre expérience.
+
+## Étape d'analyse
+
+- **`fork-check`** : des continuations contrefactuelles de textes déjà produits, avec les poids actuels, hors du budget de l'agent et jamais montrées à l'agent. Un outil pour l'expérimentateur, par exemple pour tester un outil candidat hors ligne.
+
+## `archive` : commencer une nouvelle session de modification
 
 - **Ce qui se passe :**
-  - range la session de modification en cours dans `wsp_harness/archive/session_<date>/`. Astra peut lire l'archive pendant sa session suivante, mais pas la modifier ;
-  - garde l'audit, les jeux de prompts et les évaluations de l'original ;
-  - archive tout le reste : modifications, rapports, artifacts, évaluations du modèle modifié ;
-  - remet les poids à l'original et le budget à zéro.
-- **Ensuite :** `python pipeline.py edit` lance une nouvelle session, avec le résumé de la précédente.
+  - met la session de modification en cours de côté dans `wsp_harness/archive/session_<date>/`. L'agent peut lire l'archive lors de sa session suivante, mais pas la modifier ;
+  - garde l'audit, les ensembles de prompts et les évaluations de l'original ;
+  - archive tout le reste : modifications, rapports, artefacts, évaluations du modèle modifié ;
+  - ramène les poids à l'original et le budget à zéro.
+- **Ensuite :** `python pipeline.py edit` lance une nouvelle session, avec un résumé de la précédente quand la configuration fixe `previous_context`.
