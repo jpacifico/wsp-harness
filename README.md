@@ -152,6 +152,35 @@ Backups (everything except the full weights and very large traces) go to `backup
 | `colab_launcher.ipynb` | Launcher for Colab |
 | `remote.py`, `remote.sh`, `sync_runs.sh` | Remote control and report sync |
 
-## License
+## Documentation
 
-[MIT](LICENSE).
+- [Overview](docs/overview.md) ([en français](docs/overview.fr.md)): weight-space programming, passes, the harness, the agent's tools and the results, for a first read.
+- [Steps](docs/phases.md) ([en français](docs/phases.fr.md)): each pipeline step and how to read its result.
+- [Results record](docs/results/2026-11-28-qwen35-math-calibration.md): every experiment on Qwen3.5-0.8B / MATH-500, with controls, replications and side effects.
+- [Session review](docs/analysis/sessions-review.md): how each agent session spent its budget.
+- [Article](docs/article/draft.md) ([en français](docs/article/draft.fr.md)): the phase-1 results written for a general audience.
+<!-- TODO at publication: link the Hugging Face article and the edited model. -->
+
+## Built on
+
+- The task and protocol of *Sparks of Weight-Space Programming* (R. Takehi, J. Teoh, A. Zhang, O. Khattab, [MIT CSAIL](https://rikiyat.github.io/blog/weight-space-programming/), November 2026).
+- The Claude Mythos 5.1 edits and report of K. Hardani ([Keyvan.ai](https://doi.org/10.5281/zenodo.24036187), November 2026), evaluated here as reference models.
+- [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Qwen Team), the model being repaired.
+- MATH (Hendrycks et al., 2021) and its MATH-500 subset (Lightman et al., 2023); GSM8K (Cobbe et al., 2021).
+- [Codex CLI](https://github.com/openai/codex) to run the agent, [vLLM](https://github.com/vllm-project/vllm) and [Transformers](https://github.com/huggingface/transformers) to run the model.
+
+## Citation
+
+```bibtex
+@software{pacifico2026wspharness,
+  author = {Pacifico, Jonathan},
+  title  = {{WSP-Harness}: an open harness for weight-editing agents},
+  year   = {2026},
+  url    = {https://github.com/jpacifico/wsp-harness}
+}
+```
+
+## Author, contact and license
+
+Created by **Jonathan Pacifico**.
+[Questions and issues](https://github.com/jpacifico/wsp-harness/issues) · [MIT license](LICENSE).
