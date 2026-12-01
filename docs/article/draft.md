@@ -6,7 +6,9 @@ Writing rules: introduce every actor and concept before using it; always name th
 (original or edited; thinking enabled or disabled); no project shorthand.
 -->
 
-# Can an AI repair another AI by editing its weights? A harness, a tool, and what changed when the agent got it
+# Fanning the Sparks of Weight-Space Programming
+
+**WSP-Harness, an open harness for weight-editing agents: same agent, same budget, and the repaired Qwen3.5-0.8B goes from 15% to 42% on MATH-500**
 
 *Jonathan Pacifico · [DATE: publication date]*
 

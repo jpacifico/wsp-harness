@@ -5,7 +5,9 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 (original ou modifié ; réflexion activée ou désactivée) ; aucun raccourci propre au projet.
 -->
 
-# Une IA peut-elle réparer une autre IA en modifiant ses poids ? Un harnais, un outil, et ce qui a changé quand l'agent l'a reçu
+# Attiser les étincelles de la programmation dans l'espace des poids
+
+**WSP-Harness, un harnais ouvert pour les agents qui modifient des poids : même agent, même budget, et Qwen3.5-0.8B réparé passe de 15 % à 42 % sur MATH-500**
 
 *Jonathan Pacifico · [DATE : date de publication]*
 
