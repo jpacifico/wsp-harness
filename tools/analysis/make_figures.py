@@ -68,31 +68,50 @@ fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
 print("wrote", OUT / "math500_accuracy.png")
 
 # Thumbnail of the article (cover image on hf.co/blog and in link previews), 1200 x 648 pixels.
-fig = plt.figure(figsize=(6.0, 3.24), dpi=200)
-fig.patch.set_facecolor(SURFACE)
-fig.text(0.06, 0.80, "Fanning the Sparks of\nWeight-Space Programming", fontsize=16.5, fontweight="bold",
-         color=TEXT, ha="left", va="top", linespacing=1.15)
-fig.text(0.06, 0.40, "WSP-Harness: an open harness\nfor weight-editing agents", fontsize=10.5, color=TEXT2,
-         ha="left", va="top", linespacing=1.35)
-fig.text(0.06, 0.12, "Qwen3.5-0.8B · MATH-500 · 10 passes", fontsize=8.5, family=MONO, color=TEXT2, ha="left")
-ax = fig.add_axes([0.66, 0.16, 0.30, 0.62])
-ax.set_facecolor(SURFACE)
-thumb = [("basic\ntools", 15.0, False), ("full\nharness", 42.0, True)]
-for xi, (label, acc, ours) in enumerate(thumb):
-    ax.bar(xi, acc, width=0.62, color=ACCENT if ours else GREY, zorder=3)
-    ax.text(xi, acc + 1.2, f"{acc:.0f}%", ha="center", va="bottom", family=MONO, fontsize=12,
-            fontweight="bold" if ours else "normal", color=TEXT if ours else TEXT2)
-ax.set_xticks([0, 1])
-ax.set_xticklabels([t[0] for t in thumb], fontsize=8.5)
-for lbl, (_, _, ours) in zip(ax.get_xticklabels(), thumb):
-    lbl.set_color(TEXT if ours else TEXT2)
-    if ours:
-        lbl.set_fontweight("bold")
-ax.set_ylim(0, 50); ax.set_yticks([]); ax.set_xlim(-0.6, 1.6)
-for s in ("top", "right", "left"):
-    ax.spines[s].set_visible(False)
-ax.spines["bottom"].set_color(AXIS); ax.spines["bottom"].set_linewidth(1.3)
-ax.tick_params(axis="x", length=0, pad=5)
-fig.text(0.81, 0.86, "GPT-6.2 Astra, same budget", fontsize=8, color=TEXT2, ha="center")
-fig.savefig(OUT / "thumbnail.png", facecolor=SURFACE)
+# A weight matrix in blues on a dark gradient, a few edited weights glowing like sparks, the title in white.
+import numpy as np
+from matplotlib.patches import FancyBboxPatch
+
+W, H = 1200, 648
+rng = np.random.default_rng(7)
+fig = plt.figure(figsize=(W / 200, H / 200), dpi=200)
+bg = fig.add_axes([0, 0, 1, 1]); bg.set_axis_off()
+yy, xx = np.mgrid[0:1:H * 1j, 0:1:W * 1j]
+t = np.clip(0.55 * xx + 0.45 * (1 - yy), 0, 1)[..., None]
+c0, c1 = np.array([0x0a, 0x10, 0x2a]) / 255, np.array([0x1d, 0x2f, 0x7a]) / 255
+bg.imshow(c0 * (1 - t) + c1 * t, extent=[0, W, 0, H], origin="lower", aspect="auto")
+bg.set_xlim(0, W); bg.set_ylim(0, H)
+
+# The weight matrix: rounded cells, blue by magnitude, fading toward the title.
+nx, ny, cell, gap = 10, 11, 34, 8
+x0, y0 = W - 40 - nx * (cell + gap), (H - ny * (cell + gap)) / 2 + 4
+sparks = {(6, 7), (7, 7), (6, 6), (2, 3), (8, 2), (4, 9)}
+for i in range(nx):
+    for j in range(ny):
+        x, y = x0 + i * (cell + gap), y0 + j * (cell + gap)
+        fade = min(1.0, 0.35 + i / 5)
+        if (i, j) in sparks:
+            for r, a in ((3.2, 0.06), (2.3, 0.10), (1.6, 0.18)):
+                bg.add_patch(plt.Circle((x + cell / 2, y + cell / 2), cell * r / 2, color="#ffb347", alpha=a, lw=0))
+            col, alpha = "#ffc14d", 1.0
+        else:
+            v = rng.uniform(0.15, 0.9)
+            col, alpha = plt.cm.Blues(0.35 + 0.6 * v), (0.25 + 0.55 * v) * fade
+        bg.add_patch(FancyBboxPatch((x, y), cell, cell, boxstyle="round,pad=0,rounding_size=6", fc=col, ec="none", alpha=alpha))
+# Small sparks drifting up from the edited weights.
+for _ in range(38):
+    sx, sy = list(sparks)[rng.integers(len(sparks))]
+    px = x0 + sx * (cell + gap) + cell / 2 + rng.normal(0, 30)
+    py = y0 + sy * (cell + gap) + cell / 2 + abs(rng.normal(25, 40))
+    bg.scatter(px, py, s=rng.uniform(1, 9), color="#ffd27a", alpha=rng.uniform(0.3, 0.9), lw=0, zorder=5)
+
+# Left side: tag, title, result.
+bg.add_patch(FancyBboxPatch((64, 488), 204, 34, boxstyle="round,pad=0,rounding_size=17", fc="#ffb347", ec="none"))
+bg.text(166, 505, "WSP-Harness", ha="center", va="center", fontsize=8.5, fontweight="bold", color="#1a1300")
+bg.text(64, 455, "Fanning the Sparks\nof Weight-Space\nProgramming", ha="left", va="top", fontsize=19,
+        fontweight="bold", color="white", linespacing=1.12)
+bg.text(64, 150, "15% → 42%", ha="left", va="baseline", fontsize=19, fontweight="bold", color="#ffc14d")
+bg.text(64, 112, "Qwen3.5-0.8B on MATH-500\nsame agent, same budget", ha="left", va="top", linespacing=1.5,
+        fontsize=8, color="#c9d3f5")
+fig.savefig(OUT / "thumbnail.png")
 print("wrote", OUT / "thumbnail.png")
