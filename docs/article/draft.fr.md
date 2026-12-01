@@ -9,7 +9,7 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 **WSP-Harness, un harnais ouvert pour les agents qui modifient des poids : même agent, même budget, et Qwen3.5-0.8B réparé passe de 15 % à 42 % sur MATH-500**
 
-💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 [Modèle](https://huggingface.co/jpacifico/Qwen3.5-0.8B-wsp-math-branches)
+💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 [Modèle](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)
 
 ## En bref
 
@@ -299,7 +299,7 @@ Une deuxième phase est en cours : de nouveaux outils fondés sur ce type de que
 ## 11. Reproduire
 
 - Code : [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness) (licence MIT).
-- Le modèle modifié de la session 1 (42,0 %), avec ses scripts de modification : [jpacifico/Qwen3.5-0.8B-wsp-math-branches](https://huggingface.co/jpacifico/Qwen3.5-0.8B-wsp-math-branches).
+- Le modèle modifié de la session 1 (42,0 %), avec ses scripts de modification : [jpacifico/Astra62-WSP-Qwen3.5-0.8B](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B).
 
 - Harnais et pipeline : `python pipeline.py --config configs/qwen35_math_branches.toml all`. Sans `wsp branches` : `configs/qwen35_math.toml` et `configs/qwen35_math_basic.toml`. Réplication : `configs/qwen35_math_branches_r2.toml`. Suite à 18 passes : `configs/qwen35_math_branches_18.toml`.
 - Vérifications sur ordinateur portable : `tools/analysis/` (`offline_checks.py`, `restart_checks.py`, `wait_edit.py`, `mac_generate.py`, `fork_checks.py`).

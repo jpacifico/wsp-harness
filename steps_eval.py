@@ -760,7 +760,7 @@ pipeline_tag: text-generation
 tags:{yaml_list(pub.get("tags", ["weight-space-programming", "french"]))}
 ---
 
-# {cfg['models']['export_name']}
+# {pub['repo'].split('/')[-1]}
 
 This model is [{base}](https://huggingface.co/{base}) with **targeted weight edits**. No training, gradients or optimizer were used: an LLM agent ({cfg['astra']['model']}, through Codex) read the weights, inspected activations with a limited budget of forward passes, and wrote the edits directly, following [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/).
 
