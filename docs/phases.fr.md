@@ -74,7 +74,7 @@ Les modifications candidates essayées ainsi sont conservées dans `wsp_harness/
 
 Sautée quand la configuration fixe `audit = false`, comme dans le protocole Qwen3.5-0.8B / MATH, où la cible est donnée.
 
-L'audit est le **diagnostic avant la chirurgie** : quels défauts d'un modèle méritent une modification des poids, et lesquels non. Il suit la leçon principale de l'étude du MIT : une modification ciblée peut lever un **blocage**, mais pas ajouter une **capacité qui manque**.
+L'audit est le **diagnostic avant la chirurgie** : quels défauts d'un modèle méritent une modification des poids, et lesquels non. Il suit la leçon principale de l'étude du MIT CSAIL : une modification ciblée peut lever un **blocage**, mais pas ajouter une **capacité qui manque**.
 
 - **Ce que l'agent peut faire :** lire librement les poids et faire tourner le modèle dans la limite de `budget_audit` passes. Il ne peut rien modifier : le worker refuse `wsp apply` pendant cette phase.
 - **Les critères évalués** sont fixés dans la configuration (`audit_criteria`).
@@ -85,7 +85,7 @@ L'audit est le **diagnostic avant la chirurgie** : quels défauts d'un modèle m
 ## 6. `edit` : la modification ciblée (session de l'agent)
 
 - **Avant de commencer :** aucune session de modification précédente ne doit être encore en place (pas de modification enregistrée, pas de budget de modification utilisé, pas d'`edit_report.json`), sauf si la configuration la prolonge (`continue_session`). Sinon, lancer d'abord `archive`.
-- **Ce que l'agent peut faire :** faire tourner le modèle dans la limite de `budget_edit` passes (10 dans le protocole du MIT), et appliquer ou annuler des modifications.
+- **Ce que l'agent peut faire :** faire tourner le modèle dans la limite de `budget_edit` passes (10 dans le protocole du MIT CSAIL), et appliquer ou annuler des modifications.
 - **La tâche** est dans un prompt comme [prompts/edit_math.md](../prompts/edit_math.md) : la cible, le protocole d'évaluation, les données d'entraînement, le budget, ce qui est permis ou non, et quelques conseils (diagnostiquer d'abord, localiser de façon causale, mesurer avec assez de puissance, ne garder une modification que si son gain dépasse nettement son erreur type sur des problèmes qui n'ont pas servi à la choisir).
 - **Le protocole attendu :**
   1. **Prédire avant de modifier.** L'agent écrit `reports/prediction.json` : comment il mesure l'échec, le taux attendu avant et après, sa confiance. Le harnais refuse la première modification tant que ce fichier n'existe pas, puis l'archive hors de portée de l'agent, pour qu'on puisse vérifier ses estimations après coup.

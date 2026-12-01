@@ -6,12 +6,12 @@ WSP-Harness lets an LLM agent edit the weights of a language model directly, to 
 
 ## Results so far
 
-Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT study. Accuracy on MATH-500 (500 held-out problems never shown to the agent, 2 samples each, answers of at most 16,384 tokens, one NVIDIA A100 80 GB). Every agent session has a budget of 10 passes, as in the study.
+Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT CSAIL study. Accuracy on MATH-500 (500 held-out problems never shown to the agent, 2 samples each, answers of at most 16,384 tokens, one NVIDIA A100 80 GB). Every agent session has a budget of 10 passes, as in the study.
 
 | Model | MATH-500 |
 |---|---|
 | Qwen3.5-0.8B, original | 8.5% |
-| GPT-6 Astra, 10 passes (MIT, their protocol) | 12.3% |
+| GPT-6 Astra, 10 passes (MIT CSAIL, their protocol) | 12.3% |
 | GPT-6.2 Astra, 10 passes, basic tools only | 15.0% |
 | Claude Mythos 5.1, 10 passes (Keyvan.ai edit, evaluated under our protocol) | 30.9% |
 | **GPT-6.2 Astra + WSP-Harness, 10 passes** | **up to 42.0%** |
@@ -38,7 +38,7 @@ The agent's tools (`wsp -h` on the server; details in [docs/overview.md](docs/ov
 | `wsp fork` | Counterfactual continuations: insert a different choice at a point of a saved answer and let the model go on | 1 pass |
 | `wsp apply`, `undo` | Apply an edit script (a Python function `edit(W)`), or undo the last one | free |
 
-A pass is at most 512 generated answers or 1,024 teacher-forced texts, as in the MIT study.
+A pass is at most 512 generated answers or 1,024 teacher-forced texts, as in the MIT CSAIL study.
 
 ## Quick start
 

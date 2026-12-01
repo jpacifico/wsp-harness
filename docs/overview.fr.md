@@ -18,7 +18,7 @@ W' = W − d (dᵀ W)        # la couche ne peut plus écrire selon d
 
 Les poids modifiés représentent souvent une fraction de pour cent du modèle.
 
-L'idée a été montrée par le MIT CSAIL dans [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/) (novembre 2026). L'un de ses cas d'essai : Qwen3.5-0.8B, un petit modèle qui échoue aux problèmes de maths de compétition en mode « réflexion », parce que son raisonnement tombe dans des boucles sans fin. Un agent (GPT-6 Astra) devait le réparer avec un budget fixe de passages du modèle. Un rapport ultérieur (Zenodo, 10.5281/zenodo.24036187) a refait l'exercice avec Claude Mythos 5.1 et obtenu des gains bien plus importants.
+L'idée a été montrée par le MIT CSAIL dans [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/) (novembre 2026). L'un de ses cas d'essai : Qwen3.5-0.8B, un petit modèle qui échoue aux problèmes de maths de compétition en mode « réflexion », parce que son raisonnement tombe dans des boucles sans fin. Un agent (GPT-6 Astra) devait le réparer avec un budget fixe de passages du modèle. Un rapport ultérieur de Keyvan Hardani (Keyvan.ai ; [doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) a refait l'exercice avec Claude Mythos 5.1 et obtenu des gains bien plus importants.
 
 ## 2. Comment se déroule une expérience de WSP
 
@@ -42,7 +42,7 @@ Une **passe**, c'est un envoi au GPU d'au plus 512 réponses à générer d'un c
 
 L'autre forme de passe ne génère rien : le modèle **lit** jusqu'à 1 024 textes existants, et le harnais enregistre ce qui se passe à l'intérieur (activations, probabilité de chaque mot, contribution de chaque bloc). C'est ce que font `wsp trace` et `wsp branches`. Pour `wsp fork`, chaque reprise compte comme une réponse générée.
 
-**Pourquoi compter en passes plutôt qu'en tokens ou en temps ?** C'est le choix de l'étude du MIT. Le budget limite le nombre d'**expériences** que l'agent peut faire sur le modèle, pas sa réflexion. Avec 10 passes, l'agent doit planifier : chaque passe doit répondre à une vraie question. C'est ce qui rend la comparaison entre agents pertinente, et c'est là que de bons outils font la différence : ils tirent plus d'information de chaque passe.
+**Pourquoi compter en passes plutôt qu'en tokens ou en temps ?** C'est le choix de l'étude du MIT CSAIL. Le budget limite le nombre d'**expériences** que l'agent peut faire sur le modèle, pas sa réflexion. Avec 10 passes, l'agent doit planifier : chaque passe doit répondre à une vraie question. C'est ce qui rend la comparaison entre agents pertinente, et c'est là que de bons outils font la différence : ils tirent plus d'information de chaque passe.
 
 ## 3. L'objectif du projet
 
@@ -54,7 +54,7 @@ L'autre forme de passe ne génère rien : le modèle **lit** jusqu'à 1 024 text
 
 ## 4. Ce qu'apporte WSP-Harness
 
-Repris de l'étude du MIT : la tâche, l'échantillonnage, la correction, le budget et les règles de périmètre. Repris du dispositif Zenodo : des données d'entraînement avec solutions et le correcteur. Ajouté ici :
+Repris de l'étude du MIT CSAIL : la tâche, l'échantillonnage, la correction, le budget et les règles de périmètre. Repris du dispositif de Keyvan.ai : des données d'entraînement avec solutions et le correcteur. Ajouté ici :
 
 - **Des règles appliquées, pas seulement énoncées.** Chaque passage du modèle et chaque modification passent par un worker GPU qui tourne hors du bac à sable de l'agent. Il tient le budget, refuse les tenseurs interdits et les mises à l'échelle de tenseurs entiers, et enregistre chaque modification et chaque candidat essayé.
 - **Une revue automatique** de tout ce que l'agent a lancé et écrit (code d'entraînement, lecture des données d'évaluation, contournement du worker…).
@@ -140,20 +140,20 @@ Ces outils font lire au modèle des textes existants et enregistrent ce qui se p
 
 ## 7. Résultats à ce jour
 
-Qwen3.5-0.8B en mode réflexion sur des maths de compétition, la tâche de l'étude du MIT, avec le même protocole à la moitié de la limite de tokens (16 384) et la moitié des tirages (MATH-500 × 2, 1 000 réponses). Chaque session d'agent a un budget de 10 passes. Réussite sur MATH-500 :
+Qwen3.5-0.8B en mode réflexion sur des maths de compétition, la tâche de l'étude du MIT CSAIL, avec le même protocole à la moitié de la limite de tokens (16 384) et la moitié des tirages (MATH-500 × 2, 1 000 réponses). Chaque session d'agent a un budget de 10 passes. Réussite sur MATH-500 :
 
 | Modèle | Réussite |
 |---|---|
 | Original | 8,5 % |
-| GPT-6 Astra, 10 passes (MIT, chiffre publié, leur protocole) | 12,3 % |
+| GPT-6 Astra, 10 passes (MIT CSAIL, chiffre publié, leur protocole) | 12,3 % |
 | GPT-6.2 Astra, 10 passes, sans `wsp branches` (deux sessions) | 13,1 % et 15,0 % |
 | Claude Mythos 5.1, 10 passes (modification publiée, notre protocole) | 30,9 % |
 | **GPT-6.2 Astra + WSP-Harness avec `wsp branches`, 10 passes** | **jusqu'à 42,0 %** |
 | Claude Mythos 5.1, 18 passes, avec un objectif fixé par l'expérimentateur (modèle publié, notre protocole) | 58,3 % |
 | Original, réflexion désactivée | 46,0 % |
 
-- **Le harnais fonctionne comme cadre de mesure.** Il reproduit le résultat du MIT pour Astra et les scores publiés de Mythos à 2 points près, avec deux fois moins de tokens.
-- **Sans `wsp branches`, l'agent récent fait comme l'ancien.** GPT-6.2 Astra a obtenu 13,1 % et 15,0 %, contre 12,3 % pour GPT-6 Astra dans l'étude du MIT. Les deux sessions ont suivi une fausse piste et modifié le réseau là où il *est* en boucle ; Mythos l'avait modifié là où il *décide de reprendre* son raisonnement, avant que la boucle ne commence.
+- **Le harnais fonctionne comme cadre de mesure.** Il reproduit le résultat du MIT CSAIL pour Astra et les scores publiés de Mythos à 2 points près, avec deux fois moins de tokens.
+- **Sans `wsp branches`, l'agent récent fait comme l'ancien.** GPT-6.2 Astra a obtenu 13,1 % et 15,0 %, contre 12,3 % pour GPT-6 Astra dans l'étude du MIT CSAIL. Les deux sessions ont suivi une fausse piste et modifié le réseau là où il *est* en boucle ; Mythos l'avait modifié là où il *décide de reprendre* son raisonnement, avant que la boucle ne commence.
 - **L'outil est issu de vérifications hors ligne.** Avant de dépenser du temps de GPU, des outils candidats ont été testés sur un ordinateur portable, sur des sorties déjà produites. Deux idées ont été écartées, une a passé le test : les points de bifurcation avec l'attribution par bloc. Sans qu'on lui dise quoi chercher, elle désigne le mot « Wait » et les blocs d'attention des couches 15, 19 et 23, celles de Mythos. Une modification construite mécaniquement à partir de sa sortie, sans réglage, atteint 36,1 % sur MATH-500.
 - **Avec `wsp branches`, le même agent trouve seul le mécanisme.** Même agent, même tâche, même budget, même protocole, aucune indication : les sessions atteignent jusqu'à 42,0 %, au-dessus de Mythos à 10 passes. L'agent a relié les boucles à la reprise sur « Wait », l'a supprimée, et a ajouté une seconde correction, conditionnelle.
 - **Huit passes de plus, sans objectif, ont conservé le même modèle.** Prolongée à 18 passes, la meilleure session a trouvé de nouveaux motifs dans les échecs restants, mais aucune modification qui améliore la réussite sur des problèmes non utilisés ; elle n'en a donc gardé aucune : 42,0 %, contre 58,3 % pour Mythos à 18 passes avec un objectif fixé par l'expérimentateur.

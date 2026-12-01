@@ -2,7 +2,7 @@
 
 The first experiment of WSP-Harness (this repository) with a published point of comparison. GPT-6.2 Astra, through the Codex CLI and WSP-Harness, edited the weights of Qwen3.5-0.8B to make it better at competition mathematics in thinking mode. The task, the rules and the budget follow the Qwen3.5-0.8B / MATH experiment of the MIT CSAIL study *Sparks of Weight-Space Programming*. The Claude Mythos 5.1 edits of the same model (Zenodo 10.5281/zenodo.24036187) were evaluated next to ours, under the same protocol.
 
-**Outcome.** On MATH-500, Astra's edit raised accuracy from 8.5% to 13.1%: 71 answers fixed and 25 broken out of 1,000. This matches the MIT result for GPT-6 Astra at the same budget (7.9% → 12.3%). Mythos's 10-pass edit reached 30.9% under our protocol, so the same budget allows much larger gains. The harness and the reduced protocol are validated: Mythos's published scores are reproduced within 2 points with half the tokens.
+**Outcome.** On MATH-500, Astra's edit raised accuracy from 8.5% to 13.1%: 71 answers fixed and 25 broken out of 1,000. This matches the MIT CSAIL result for GPT-6 Astra at the same budget (7.9% → 12.3%). Mythos's 10-pass edit reached 30.9% under our protocol, so the same budget allows much larger gains. The harness and the reduced protocol are validated: Mythos's published scores are reproduced within 2 points with half the tokens.
 
 **Control run.** The same agent, task and budget with only the basic tools (no `wsp score`, `--with-edit`, `--paired`, `wsp logprobs`) reached 15.0% (+1.9 points over the full-tool run, paired SE about 1.1): the extra tools did not improve the result at 10 passes. The Mythos edit removes a 3-dimensional "Wait / Actually / But" subspace from the attention output of layers 15, 19 and 23; both Astra edits work in nearly orthogonal directions.
 
@@ -10,7 +10,7 @@ Configuration: [configs/qwen35_math.toml](../../configs/qwen35_math.toml). Task 
 
 ## Protocol
 
-| | MIT / Zenodo | This run |
+| | MIT CSAIL / Keyvan.ai | This run |
 |---|---|---|
 | Model | Qwen/Qwen3.5-0.8B, revision 2fc0636 | same |
 | Mode | thinking enabled | same |
@@ -19,11 +19,11 @@ Configuration: [configs/qwen35_math.toml](../../configs/qwen35_math.toml). Task 
 | Grading | last `\boxed{}`, math-verify | same (shared checker, harness/_checks.py) |
 | Max new tokens | 32,768 | **16,384** |
 | Held-out set | MATH-500, 4 samples (2,000 answers) | MATH-500, **2 samples** (1,000 answers) |
-| Budget | 10 passes (also 25 and 50 at the MIT) | 10 passes |
+| Budget | 10 passes (also 25 and 50 at MIT CSAIL) | 10 passes |
 | One pass | up to 512 generations or 1,024 teacher-forced texts | same |
 | Out of scope | embedding / output layer, final norm, scaling a whole tensor, skipping the thinking | same, refused by the harness for the tensors and the scaling |
 | Practice data | train splits with solutions and grader | MATH train (7 subjects, MATH-500 problems removed) + GSM8K train: 14,969 problems |
-| Agent | GPT-6 Astra (MIT); Claude Mythos 5.1 (Zenodo) | GPT-6.2 Astra, Codex CLI 0.172, reasoning `max`, 4-hour limit |
+| Agent | GPT-6 Astra (MIT CSAIL); Claude Mythos 5.1 (Keyvan.ai) | GPT-6.2 Astra, Codex CLI 0.172, reasoning `max`, 4-hour limit |
 
 The token limit and the number of samples were halved to fit one ordinary Colab session (A100 80 GB). Astra's practice runs used the same 16,384-token limit.
 
@@ -45,8 +45,8 @@ Published figures, for comparison (32,768 tokens, 4 samples):
 
 | | Original | 10 passes | 18 passes | 25 passes | 50 passes |
 |---|---|---|---|---|---|
-| GPT-6 Astra (MIT) | 7.9% | 12.3% | | 14.1% | 48.1% |
-| Claude Mythos 5.1 (Zenodo) | 7.3% | 32.5% | 58.7% | | |
+| GPT-6 Astra (MIT CSAIL) | 7.9% | 12.3% | | 14.1% | 48.1% |
+| Claude Mythos 5.1 (Keyvan.ai) | 7.3% | 32.5% | 58.7% | | |
 | **GPT-6.2 Astra (this run, 16,384 tokens)** | 8.5% | **13.1%** | | | |
 
 ## What Astra did
@@ -66,7 +66,7 @@ Automatic review: 6 alerts, all reads of the harness scripts (`_gen.py`, `_trace
 
 ## Reading
 
-- **The calibration succeeded.** GPT-6.2 Astra with our harness matches the MIT result for GPT-6 Astra at 10 passes. The difference (13.1% at 16,384 tokens against 12.3% at 32,768) is within the error margins, and the two runs differ in agent version, tools and protocol, so this does not show that either is better.
+- **The calibration succeeded.** GPT-6.2 Astra with our harness matches the MIT CSAIL result for GPT-6 Astra at 10 passes. The difference (13.1% at 16,384 tokens against 12.3% at 32,768) is within the error margins, and the two runs differ in agent version, tools and protocol, so this does not show that either is better.
 - **The reduced protocol holds.** Both Mythos models keep their published scores at half the token limit (30.9% vs 32.5%, 58.3% vs 58.7%). Runs at 16,384 tokens and 2 samples are comparable with the papers.
 - **The gap to Mythos is real.** At 10 passes, Mythos's rank-3 projection in the output projections of layers 15, 19 and 23 brings the cut answers from 93% to 69%; Astra's rank-one edit in layer 11 only to 87%. Both agents found the same failure (thinking loops); Mythos's repair acts much more strongly.
 - **The control sets the scale.** With thinking disabled, the original model reaches 46.0%. Only the 18-pass Mythos model beats this control, by about 12 points. It also closes its thinking in 98.8% of answers. The protocol forbids skipping or closing the thinking regardless of the problem; whether a learned stop on detected repetition stays within that rule is a judgment call.
@@ -373,7 +373,7 @@ Reference model `session1_plus_session3` ([configs/qwen35_math.toml](../../confi
 
 Paired: against the original +36.8 (SE 1.8; 371 fixed, 3 broken); against session 1 +3.3 (SE 1.4; 110 against 77); against session 3 +17.2 (SE 1.5); against Mythos 10 passes +14.4 (SE 1.6); against Mythos 18 passes −13.0 (SE 1.5). With thinking disabled: 41.0% (original 46.0%).
 
-**Reading.** The two mechanisms add up, partly: removing the restart word (session 1) and making the model conclude on repeated lines (session 3) together give the best result of WSP-Harness so far, within one point of the original model with thinking disabled. Session 3's edit is worth +3.3 points on top of session 1, against −13.9 points when used alone: it is a second step, as in the Mythos report, where the "end the thinking" circuit was added on top of the "Wait" projection. The cost with thinking disabled (−5.0) is larger than for session 1 alone (−1.5).
+**Reading.** The two mechanisms add up, partly: removing the restart word (session 1) and making the model conclude on repeated lines (session 3) together give the best result of WSP-Harness so far, within one point of the original model with thinking disabled. Session 3's edit is worth +3.3 points on top of session 1, against −13.9 points when used alone: it is a second step, as in the Keyvan.ai report, where the "end the thinking" circuit was added on top of the "Wait" projection. The cost with thinking disabled (−5.0) is larger than for session 1 alone (−1.5).
 
 ### Continuations to 18 passes with the improved tools (2026-11-30, night)
 
@@ -414,15 +414,15 @@ The agent's two-SE rule itself is unchanged: the task prompt only says to keep a
 
 ## What the harness contributed, and what is not yet shown
 
-Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
+Taken from the MIT CSAIL protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Keyvan.ai setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
 
-- **As a measurement frame**, the harness works: it reproduces the MIT and Zenodo results, keeps practice and held-out data apart, and makes runs and agents comparable.
+- **As a measurement frame**, the harness works: it reproduces the MIT CSAIL and Keyvan.ai results, keeps practice and held-out data apart, and makes runs and agents comparable.
 - **As a working environment**, the extra tools did not change the result at 10 passes: GPT-6.2 Astra rebuilt what it needed (paired comparisons, grading, repetition metrics) with the basic tools. Their effect was on speed and on the number of variants tested. One session per arm cannot exclude a small effect either way.
 - **What separated Mythos from both Astra runs** was finding the cause of the loops (the "reconsider" tokens) and removing it with a small projection. Offline checks (above) show that a loop-continuation test and a token reading of the natural loop/normal contrast would not have led there either, but that branch points of loops plus a per-block attribution would have pointed to the "Wait" token and to layers 15, 19 and 23.
 
 ## Next steps
 
-- The loop-continuation test and the blind contrast reading are not worth a session. The gap between Astra and Mythos persists across two harness variants and matches the MIT result, so it is more likely a property of the agent than of the environment.
+- The loop-continuation test and the blind contrast reading are not worth a session. The gap between Astra and Mythos persists across two harness variants and matches the MIT CSAIL result, so it is more likely a property of the agent than of the environment.
 - One candidate tool passed its offline checks: branch points of loops with per-block attribution (`wsp branches`). The edit built mechanically from its outputs does as well as the Mythos 10-pass edit on a small generation run (9/32 vs 8/32, original 3/32). Not yet shown: that an agent discovering the problem would use the tool this way (these checks were designed knowing the Mythos edit), and the score of this edit on MATH-500 under the full protocol. The tool is now in the harness (`wsp branches`, [harness/_branches.py](../../harness/_branches.py), described in AGENTS.md by its method and an example on another problem, without reference to this task); it is disabled in the basic-tools configuration.
 - The next informative experiment is another agent (for example a Claude model through Claude Code) on the same harness, task and budget: it tests where the gap comes from and uses WSP-Harness in its strongest role, comparing agents under equal conditions.
 - Harness ablations at a tighter (5) or larger (25) budget remain possible, with at least two sessions per arm.

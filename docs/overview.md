@@ -18,7 +18,7 @@ W' = W − d (dᵀ W)        # the layer can no longer write along d
 
 The changed weights are often a fraction of a percent of the model.
 
-The idea was shown by MIT CSAIL in [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/) (November 2026). One of its test cases: Qwen3.5-0.8B, a small model that fails competition math in "thinking" mode because its reasoning falls into endless loops. An agent (GPT-6 Astra) had to repair it with a fixed budget of model runs. A later report (Zenodo, 10.5281/zenodo.24036187) did the same with Claude Mythos 5.1 and found much larger gains.
+The idea was shown by MIT CSAIL in [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/) (November 2026). One of its test cases: Qwen3.5-0.8B, a small model that fails competition math in "thinking" mode because its reasoning falls into endless loops. An agent (GPT-6 Astra) had to repair it with a fixed budget of model runs. A later report by Keyvan Hardani (Keyvan.ai; [doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) did the same with Claude Mythos 5.1 and found much larger gains.
 
 ## 2. How a WSP experiment works
 
@@ -42,7 +42,7 @@ A **pass** is one request to the GPU of up to 512 generated answers at once. A d
 
 The other kind of pass generates nothing: the model **reads** up to 1,024 existing texts, and the harness records what happens inside it (activations, the probability of each word, the contribution of each block). This is what `wsp trace` and `wsp branches` do. For `wsp fork`, each continuation counts as one generated answer.
 
-**Why count passes rather than tokens or time?** This is the MIT study's choice. The budget limits the number of **experiments** the agent can run on the model, not its thinking. With 10 passes, the agent has to plan: each pass should answer a real question. That is what makes comparing agents meaningful, and it is where good tools make a difference: they get more information out of each pass.
+**Why count passes rather than tokens or time?** This is the MIT CSAIL study's choice. The budget limits the number of **experiments** the agent can run on the model, not its thinking. With 10 passes, the agent has to plan: each pass should answer a real question. That is what makes comparing agents meaningful, and it is where good tools make a difference: they get more information out of each pass.
 
 ## 3. The goal of this project
 
@@ -54,7 +54,7 @@ The other kind of pass generates nothing: the model **reads** up to 1,024 existi
 
 ## 4. What WSP-Harness adds
 
-Taken from the MIT study: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the grader. Added here:
+Taken from the MIT CSAIL study: the task, sampling, grading, budget and out-of-scope rules. Taken from the Keyvan.ai setup: a practice set with solutions and the grader. Added here:
 
 - **Rules enforced, not just stated.** Every model run and every edit goes through a GPU worker that runs outside the agent's sandbox. It keeps the budget, refuses forbidden tensors and whole-tensor scaling, and records every edit and every tried candidate.
 - **An automatic review** of everything the agent ran and wrote (training code, reading evaluation data, bypassing the worker…).
@@ -140,20 +140,20 @@ These tools make the model read existing texts and record what happens inside it
 
 ## 7. Results so far
 
-Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT study, with the same protocol at half the token limit (16,384) and half the samples (MATH-500 × 2, 1,000 answers). Every agent session has a budget of 10 passes. Accuracy on MATH-500:
+Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT CSAIL study, with the same protocol at half the token limit (16,384) and half the samples (MATH-500 × 2, 1,000 answers). Every agent session has a budget of 10 passes. Accuracy on MATH-500:
 
 | Model | Accuracy |
 |---|---|
 | Original | 8.5% |
-| GPT-6 Astra, 10 passes (MIT, published figure, their protocol) | 12.3% |
+| GPT-6 Astra, 10 passes (MIT CSAIL, published figure, their protocol) | 12.3% |
 | GPT-6.2 Astra, 10 passes, without `wsp branches` (two sessions) | 13.1% and 15.0% |
 | Claude Mythos 5.1, 10 passes (published edit, our protocol) | 30.9% |
 | **GPT-6.2 Astra + WSP-Harness with `wsp branches`, 10 passes** | **up to 42.0%** |
 | Claude Mythos 5.1, 18 passes, with a goal set by the experimenter (published model, our protocol) | 58.3% |
 | Original, thinking disabled | 46.0% |
 
-- **The harness works as a measurement frame.** It reproduces the MIT result for Astra and Mythos's published scores within 2 points, with half the tokens.
-- **Without `wsp branches`, the newer agent scores like the older one.** GPT-6.2 Astra reached 13.1% and 15.0%, against 12.3% for GPT-6 Astra in the MIT study. Both sessions chased a false lead and changed the network where it *is* in a loop; Mythos had changed it where it *decides to restart* its reasoning, before a loop begins.
+- **The harness works as a measurement frame.** It reproduces the MIT CSAIL result for Astra and Mythos's published scores within 2 points, with half the tokens.
+- **Without `wsp branches`, the newer agent scores like the older one.** GPT-6.2 Astra reached 13.1% and 15.0%, against 12.3% for GPT-6 Astra in the MIT CSAIL study. Both sessions chased a false lead and changed the network where it *is* in a loop; Mythos had changed it where it *decides to restart* its reasoning, before a loop begins.
 - **The tool came from offline checks.** Before spending GPU time, candidate tools were checked on a laptop, on saved outputs. Two ideas were rejected; one passed: branch points plus per-block attribution. Without being told what to look for, it points to the word "Wait" and to the attention blocks of layers 15, 19 and 23, Mythos's layers. An edit built mechanically from its output, with no tuning, reaches 36.1% on MATH-500.
 - **With `wsp branches`, the same agent finds the mechanism on its own.** Same agent, task, budget and protocol, no hint: the sessions reach up to 42.0%, above Mythos at 10 passes. The agent traced the loops to the restart on "Wait", removed it, and added a second, conditional correction.
 - **Eight more passes, without a goal, kept the same model.** Continued to 18 passes, the best session found new patterns in the remaining failures but no change that improved accuracy on unused problems, so it kept none: 42.0%, against 58.3% for Mythos at 18 passes with an experimenter-set goal.

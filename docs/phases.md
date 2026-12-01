@@ -74,7 +74,7 @@ The candidate edits tried this way are kept in `wsp_harness/tries/` and checked 
 
 Skipped when the configuration sets `audit = false`, as in the Qwen3.5-0.8B / MATH protocol, where the target is given.
 
-The audit is the **diagnosis before the surgery**: which defects of a model are worth a weight edit, and which are not. It follows the main lesson of the MIT study: a targeted edit can remove a **blockage**, but cannot add a **missing capability**.
+The audit is the **diagnosis before the surgery**: which defects of a model are worth a weight edit, and which are not. It follows the main lesson of the MIT CSAIL study: a targeted edit can remove a **blockage**, but cannot add a **missing capability**.
 
 - **What the agent can do:** read the weights freely and run the model within `budget_audit` runs. It cannot edit anything: the worker refuses `wsp apply` during this phase.
 - **The criteria evaluated** are set in the configuration (`audit_criteria`).
@@ -85,7 +85,7 @@ The audit is the **diagnosis before the surgery**: which defects of a model are 
 ## 6. `edit`: the targeted edit (agent session)
 
 - **Before starting:** no previous edit session may still be in place (no recorded edits, no edit budget used, no `edit_report.json`), unless the configuration continues it (`continue_session`). Otherwise, run `archive` first.
-- **What the agent can do:** run the model within `budget_edit` runs (10 in the MIT protocol), and apply or undo edits.
+- **What the agent can do:** run the model within `budget_edit` runs (10 in the MIT CSAIL protocol), and apply or undo edits.
 - **The task** is in a prompt such as [prompts/edit_math.md](../prompts/edit_math.md): the target, the evaluation protocol, the practice data, the budget, what is in and out of scope, and some advice (diagnose first, localise causally, measure with enough power, keep an edit only if its gain clearly exceeds its standard error on problems not used to choose it).
 - **The expected protocol:**
   1. **Predict before editing.** The agent writes `reports/prediction.json`: how it measures failure, the expected rate before and after, its confidence. The harness refuses the first edit until this file exists, then archives it out of the agent's reach, so its estimates can be checked afterwards.
