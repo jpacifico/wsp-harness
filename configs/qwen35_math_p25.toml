@@ -48,6 +48,7 @@ budget_edit = 25                                # MIT: 10, 25 or 50 passes
 max_prompts_per_run = 512                       # MIT: a generation pass is at most 512 answers
 max_tokens = 16384                              # 32,768 in the papers
 job_timeout_s = 14400
+min_gpu_gb = 75                                 # the compared sessions ran on an A100 80 GB; `check` refuses less
 practice = "harness/practice/math_practice.json"           # built by `setup` from the train splits of MATH and GSM8K
 practice_builder = "tools/build_math_practice.py"
 chat_template_kwargs = { enable_thinking = true }

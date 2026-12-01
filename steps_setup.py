@@ -158,6 +158,12 @@ def check(ctx):
         raise StepError("No NVIDIA GPU visible (nvidia-smi failed).")
     gpu = r.stdout.strip()
     log.info("GPU: %s", gpu)
+    need = cfg["harness"]["min_gpu_gb"]
+    if need:
+        mib = max(int(x.split(",")[-1].strip().split()[0]) for x in gpu.splitlines())
+        if mib / 1024 < need:
+            raise StepError(f"This GPU has {mib / 1024:.0f} GB; this configuration needs at least {need} GB "
+                            "(the sessions it is compared with ran on an A100 80 GB). Take another server.")
     r = subprocess.run([sys.executable, "-c", "import torch; print(torch.cuda.is_available(), torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8)"],
                        capture_output=True, text=True)
     if r.returncode != 0 or r.stdout.split() != ["True", "True"]:
