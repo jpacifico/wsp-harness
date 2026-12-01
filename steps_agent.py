@@ -169,7 +169,8 @@ def edit(ctx):
         if report.exists():                         # a new report is required at the end of the continuation
             shutil.move(str(report), str(p.work / "reports" / f"edit_report_after_{used}_runs.json"))
         imported = "\n".join(f"- {i['edit_file']} (session \"{i['name']}\"): its notes are in {i['notes_file']}, its final "
-                             f"report in {i['report_file']}." for i in imported_names(cfg))
+                             f"report in {i['report_file']}, the practice problems it used in {i['problems_file']}."
+                             for i in imported_names(cfg))
         continuation = render(cfg["astra"]["continue_context"], USED=used, BUDGET=budget, LEFT=budget - used,
                               IMPORTED=imported)
         log.info("Continuation of the edit session: %d runs used, %d left.", used, budget - used)
@@ -259,15 +260,54 @@ def imported_names(cfg) -> list[dict]:
     for imp in cfg["astra"].get("import_edits") or []:
         name = imp["name"]
         out.append({**imp, "edit_file": f"edits/imported_{name}_{Path(imp['script']).name}",
-                    "notes_file": f"reports/{name}_notes.md", "report_file": f"reports/{name}_edit_report.json"})
+                    "notes_file": f"reports/{name}_notes.md", "report_file": f"reports/{name}_edit_report.json",
+                    "problems_file": f"reports/{name}_used_problems.json"})
+    return out
+
+
+def used_practice_problems(workspace: Path, practice: Path) -> dict:
+    """Practice problems that appear in a session's files (item files, saved runs, texts): {relative file: [ids]}.
+    A problem is recognised by its identifier (also inside a longer one, like opening0_gsm8k_3008_s0) or by its exact
+    prompt text. Problems the agent rewrote under another identifier are not found."""
+    import gzip
+    items = json.load(open(practice, encoding="utf-8"))["items"]
+    ids = {it["id"] for it in items}
+    by_prompt = {" ".join(it["prompt"].split()): it["id"] for it in items}
+    out = {}
+    for f in sorted(workspace.rglob("*")):
+        rel = f.relative_to(workspace)
+        if not f.is_file() or rel.parts[0] in (".git", "cache", "queue") or not f.name.endswith((".jsonl", ".jsonl.gz")):
+            continue
+        found = set()
+        try:
+            with (gzip.open if f.name.endswith(".gz") else open)(f, "rt", encoding="utf-8") as fh:
+                for line in fh:
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    if not isinstance(row, dict):
+                        continue
+                    for key in ("id", "item"):
+                        parts = str(row.get(key, "")).split("_")
+                        found.update(c for i in range(len(parts)) for j in range(i + 1, len(parts) + 1)
+                                     if (c := "_".join(parts[i:j])) in ids)
+                    pid = by_prompt.get(" ".join(str(row.get("prompt", "")).split()))
+                    if pid:
+                        found.add(pid)
+        except (OSError, UnicodeDecodeError, EOFError):
+            continue
+        if found:
+            out[str(rel)] = sorted(found)
     return out
 
 
 def import_edits(ctx):
     """Applies, on top of the current weights, edits kept by other sessions on the same model ([astra] import_edits =
     [{name, script, workspace, notes, report}]), and gives the agent their files: the edit script (with the artifacts
-    it loads, copied into this workspace), that session's notes and report. Each is recorded like any applied edit,
-    so the agent can read, undo or adapt it. Run after `setup`; safe to run again."""
+    it loads, copied into this workspace), that session's notes and report, and the list of the practice problems
+    that session used (so the agent can keep its own validation problems separate). Each edit is recorded like any
+    applied edit, so the agent can read, undo or adapt it. Run after `setup`; safe to run again."""
     p, cfg = ctx.paths, ctx.cfg
     imports = imported_names(cfg)
     if not imports:
@@ -277,6 +317,19 @@ def import_edits(ctx):
     done = []
     for imp in imports:
         st = harness_state(p)
+        practice = p.harness / "practice.json"
+        if practice.is_file():
+            files = used_practice_problems(Path(imp["workspace"]), practice)
+            used = sorted(set().union(*files.values())) if files else []
+            out = p.work / imp["problems_file"]
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps({
+                "session": imp["name"], "n_problems": len(used),
+                "how": "practice problems found in that session's item files and saved runs, by identifier (also inside "
+                       "a longer identifier) or by exact prompt text; problems rewritten under another identifier are "
+                       "not found",
+                "problems": used, "by_file": files}, indent=1), encoding="utf-8")
+            log.info("%s: %d practice problems used by that session, listed in %s", imp["name"], len(used), out)
         target = p.work / imp["edit_file"]
         if any(Path(e["script"]).name.endswith(target.name) for e in st["edits"]):
             log.info("%s: already applied.", imp["name"])
