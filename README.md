@@ -8,15 +8,15 @@ WSP-Harness lets an LLM agent edit the weights of a language model directly, to 
 
 Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT CSAIL study. Accuracy on MATH-500 (500 held-out problems never shown to the agent, 2 samples each, answers of at most 16,384 tokens, one NVIDIA A100 80 GB). Every agent session has a budget of 10 passes, as in the study.
 
-| Model | MATH-500 |
+| Qwen3.5-0.8B | MATH-500 |
 |---|---|
-| Qwen3.5-0.8B, original | 8.5% |
-| GPT-6 Astra, 10 passes (MIT CSAIL, their protocol) | 12.3% |
-| GPT-6.2 Astra, 10 passes, basic tools only | 15.0% |
-| Claude Mythos 5.1, 10 passes (Keyvan.ai edit, evaluated under our protocol) | 30.9% |
-| **GPT-6.2 Astra + WSP-Harness, 10 passes** | **up to 42.0%** |
+| Original | 8.5% |
+| Edited by GPT-6 Astra, 10 passes (MIT CSAIL, their protocol) | 12.3% |
+| Edited by GPT-6.2 Astra, 10 passes, basic tools only | 15.0% |
+| Edited by Claude Mythos 5.1, 10 passes (Keyvan.ai edit, evaluated under our protocol) | 30.9% |
+| **Edited by GPT-6.2 Astra + WSP-Harness, 10 passes** | **up to 42.0%** |
 
-The difference comes from a tool that locates the decision behind a failure: `wsp branches`, which shows which words and which blocks of the network decide a branch point. With the same agent, task and budget, the sessions without it reached 13.1% and 15.0%; with it, up to 42.0%. Full record of every experiment, with controls, replications and side effects: [docs/results/2026-11-28-qwen35-math-calibration.md](docs/results/2026-11-28-qwen35-math-calibration.md). How the sessions spent their budget: [docs/analysis/sessions-review.md](docs/analysis/sessions-review.md).
+The difference comes from a tool that locates the decision behind a failure: `wsp branches`, which shows which words and which blocks of the network decide a branch point. With the same agent, task and budget, the model edited without it reached 13.1% and 15.0% (two sessions); with it, up to 42.0%. Full record of every experiment, with controls, replications and side effects: [docs/results/2026-11-28-qwen35-math-calibration.md](docs/results/2026-11-28-qwen35-math-calibration.md). How the sessions spent their budget: [docs/analysis/sessions-review.md](docs/analysis/sessions-review.md).
 
 ## How it works
 

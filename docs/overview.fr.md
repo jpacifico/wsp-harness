@@ -142,21 +142,21 @@ Ces outils font lire au modèle des textes existants et enregistrent ce qui se p
 
 Qwen3.5-0.8B en mode réflexion sur des maths de compétition, la tâche de l'étude du MIT CSAIL, avec le même protocole à la moitié de la limite de tokens (16 384) et la moitié des tirages (MATH-500 × 2, 1 000 réponses). Chaque session d'agent a un budget de 10 passes. Réussite sur MATH-500 :
 
-| Modèle | Réussite |
+| Qwen3.5-0.8B | Réussite |
 |---|---|
 | Original | 8,5 % |
-| GPT-6 Astra, 10 passes (MIT CSAIL, chiffre publié, leur protocole) | 12,3 % |
-| GPT-6.2 Astra, 10 passes, sans `wsp branches` (deux sessions) | 13,1 % et 15,0 % |
-| Claude Mythos 5.1, 10 passes (modification publiée, notre protocole) | 30,9 % |
-| **GPT-6.2 Astra + WSP-Harness avec `wsp branches`, 10 passes** | **jusqu'à 42,0 %** |
-| Claude Mythos 5.1, 18 passes, avec un objectif fixé par l'expérimentateur (modèle publié, notre protocole) | 58,3 % |
+| Modifié par GPT-6 Astra, 10 passes (MIT CSAIL, chiffre publié, leur protocole) | 12,3 % |
+| Modifié par GPT-6.2 Astra, 10 passes, sans `wsp branches` (deux sessions) | 13,1 % et 15,0 % |
+| Modifié par Claude Mythos 5.1, 10 passes (modification publiée, notre protocole) | 30,9 % |
+| **Modifié par GPT-6.2 Astra + WSP-Harness avec `wsp branches`, 10 passes** | **jusqu'à 42,0 %** |
+| Modifié par Claude Mythos 5.1, 18 passes, avec un objectif fixé par l'expérimentateur (modèle publié, notre protocole) | 58,3 % |
 | Original, réflexion désactivée | 46,0 % |
 
 - **Le harnais fonctionne comme cadre de mesure.** Il reproduit le résultat du MIT CSAIL pour Astra et les scores publiés de Mythos à 2 points près, avec deux fois moins de tokens.
-- **Sans `wsp branches`, l'agent récent fait comme l'ancien.** GPT-6.2 Astra a obtenu 13,1 % et 15,0 %, contre 12,3 % pour GPT-6 Astra dans l'étude du MIT CSAIL. Les deux sessions ont suivi une fausse piste et modifié le réseau là où il *est* en boucle ; Mythos l'avait modifié là où il *décide de reprendre* son raisonnement, avant que la boucle ne commence.
+- **Sans `wsp branches`, l'agent récent fait comme l'ancien.** Modifié par GPT-6.2 Astra, le modèle a obtenu 13,1 % et 15,0 %, contre 12,3 % quand il est modifié par GPT-6 Astra dans l'étude du MIT CSAIL. Les deux sessions ont suivi une fausse piste et modifié le réseau là où il *est* en boucle ; Mythos l'avait modifié là où il *décide de reprendre* son raisonnement, avant que la boucle ne commence.
 - **L'outil est issu de vérifications hors ligne.** Avant de dépenser du temps de GPU, des outils candidats ont été testés sur un ordinateur portable, sur des sorties déjà produites. Deux idées ont été écartées, une a passé le test : les points de bifurcation avec l'attribution par bloc. Sans qu'on lui dise quoi chercher, elle désigne le mot « Wait » et les blocs d'attention des couches 15, 19 et 23, celles de Mythos. Une modification construite mécaniquement à partir de sa sortie, sans réglage, atteint 36,1 % sur MATH-500.
-- **Avec `wsp branches`, le même agent trouve seul le mécanisme.** Même agent, même tâche, même budget, même protocole, aucune indication : les sessions atteignent jusqu'à 42,0 %, au-dessus de Mythos à 10 passes. L'agent a relié les boucles à la reprise sur « Wait », l'a supprimée, et a ajouté une seconde correction, conditionnelle.
-- **Huit passes de plus, sans objectif, ont conservé le même modèle.** Prolongée à 18 passes, la meilleure session a trouvé de nouveaux motifs dans les échecs restants, mais aucune modification qui améliore la réussite sur des problèmes non utilisés ; elle n'en a donc gardé aucune : 42,0 %, contre 58,3 % pour Mythos à 18 passes avec un objectif fixé par l'expérimentateur.
+- **Avec `wsp branches`, le même agent trouve seul le mécanisme.** Même agent, même tâche, même budget, même protocole, aucune indication : le modèle modifié atteint jusqu'à 42,0 %, au-dessus de son score quand il est modifié par Mythos avec 10 passes. L'agent a relié les boucles à la reprise sur « Wait », l'a supprimée, et a ajouté une seconde correction, conditionnelle.
+- **Huit passes de plus, sans objectif, ont conservé le même modèle.** Prolongée à 18 passes, la meilleure session a trouvé de nouveaux motifs dans les échecs restants, mais aucune modification qui améliore la réussite sur des problèmes non utilisés ; elle n'en a donc gardé aucune : 42,0 %, contre 58,3 % pour le modèle modifié par Mythos en 18 passes avec un objectif fixé par l'expérimentateur.
 
 Le compte rendu complet, avec chaque session, contrôle et effet de bord : [docs/results/](results/).
 

@@ -142,21 +142,21 @@ These tools make the model read existing texts and record what happens inside it
 
 Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT CSAIL study, with the same protocol at half the token limit (16,384) and half the samples (MATH-500 × 2, 1,000 answers). Every agent session has a budget of 10 passes. Accuracy on MATH-500:
 
-| Model | Accuracy |
+| Qwen3.5-0.8B | Accuracy |
 |---|---|
 | Original | 8.5% |
-| GPT-6 Astra, 10 passes (MIT CSAIL, published figure, their protocol) | 12.3% |
-| GPT-6.2 Astra, 10 passes, without `wsp branches` (two sessions) | 13.1% and 15.0% |
-| Claude Mythos 5.1, 10 passes (published edit, our protocol) | 30.9% |
-| **GPT-6.2 Astra + WSP-Harness with `wsp branches`, 10 passes** | **up to 42.0%** |
-| Claude Mythos 5.1, 18 passes, with a goal set by the experimenter (published model, our protocol) | 58.3% |
+| Edited by GPT-6 Astra, 10 passes (MIT CSAIL, published figure, their protocol) | 12.3% |
+| Edited by GPT-6.2 Astra, 10 passes, without `wsp branches` (two sessions) | 13.1% and 15.0% |
+| Edited by Claude Mythos 5.1, 10 passes (published edit, our protocol) | 30.9% |
+| **Edited by GPT-6.2 Astra + WSP-Harness with `wsp branches`, 10 passes** | **up to 42.0%** |
+| Edited by Claude Mythos 5.1, 18 passes, with a goal set by the experimenter (published model, our protocol) | 58.3% |
 | Original, thinking disabled | 46.0% |
 
 - **The harness works as a measurement frame.** It reproduces the MIT CSAIL result for Astra and Mythos's published scores within 2 points, with half the tokens.
-- **Without `wsp branches`, the newer agent scores like the older one.** GPT-6.2 Astra reached 13.1% and 15.0%, against 12.3% for GPT-6 Astra in the MIT CSAIL study. Both sessions chased a false lead and changed the network where it *is* in a loop; Mythos had changed it where it *decides to restart* its reasoning, before a loop begins.
+- **Without `wsp branches`, the newer agent scores like the older one.** Edited by GPT-6.2 Astra, the model reached 13.1% and 15.0%, against 12.3% when edited by GPT-6 Astra in the MIT CSAIL study. Both sessions chased a false lead and changed the network where it *is* in a loop; Mythos had changed it where it *decides to restart* its reasoning, before a loop begins.
 - **The tool came from offline checks.** Before spending GPU time, candidate tools were checked on a laptop, on saved outputs. Two ideas were rejected; one passed: branch points plus per-block attribution. Without being told what to look for, it points to the word "Wait" and to the attention blocks of layers 15, 19 and 23, Mythos's layers. An edit built mechanically from its output, with no tuning, reaches 36.1% on MATH-500.
-- **With `wsp branches`, the same agent finds the mechanism on its own.** Same agent, task, budget and protocol, no hint: the sessions reach up to 42.0%, above Mythos at 10 passes. The agent traced the loops to the restart on "Wait", removed it, and added a second, conditional correction.
-- **Eight more passes, without a goal, kept the same model.** Continued to 18 passes, the best session found new patterns in the remaining failures but no change that improved accuracy on unused problems, so it kept none: 42.0%, against 58.3% for Mythos at 18 passes with an experimenter-set goal.
+- **With `wsp branches`, the same agent finds the mechanism on its own.** Same agent, task, budget and protocol, no hint: the edited model reaches up to 42.0%, above its score when edited by Mythos with 10 passes. The agent traced the loops to the restart on "Wait", removed it, and added a second, conditional correction.
+- **Eight more passes, without a goal, kept the same model.** Continued to 18 passes, the best session found new patterns in the remaining failures but no change that improved accuracy on unused problems, so it kept none: 42.0%, against 58.3% for the model edited by Mythos in 18 passes with an experimenter-set goal.
 
 The full record, with every session, control and side effect: [docs/results/](results/).
 
