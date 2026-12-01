@@ -22,7 +22,7 @@ MONO = "DejaVu Sans Mono"     # values and scale
 # (label, accuracy %, ours)
 bars = [
     ("Qwen3.5-0.8B\noriginal", 8.5, False),
-    ("GPT-6 Astra\n(MIT)¹", 12.3, False),
+    ("GPT-6 Astra\n(MIT CSAIL)¹", 12.3, False),
     ("GPT-6.2 Astra\nbasic tools²", 15.0, False),
     ("Claude Mythos 5.1\n(Keyvan.ai)³", 30.9, False),
     ("GPT-6.2 Astra\n+ WSP-Harness⁴", 42.0, True),

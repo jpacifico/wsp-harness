@@ -11,15 +11,15 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 ## En bref
 
-Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement. C'est ce qu'on appelle la **programmation dans l'espace des poids** (*weight-space programming*). En novembre 2026, une étude du MIT a montré que c'était possible. Une semaine plus tard, un rapport indépendant a montré qu'un agent plus puissant faisait beaucoup mieux sur la même tâche.
+Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement. C'est ce qu'on appelle la **programmation dans l'espace des poids** (*weight-space programming*). En novembre 2026, une étude du MIT CSAIL a montré que c'était possible. Une semaine plus tard, un rapport de Keyvan.ai a montré qu'un agent plus puissant faisait beaucoup mieux sur la même tâche.
 
-Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à l'agent le moins performant, Astra d'OpenAI, un nouvel outil d'analyse. Nous avons utilisé sa version actuelle, GPT-6.2, qui sans le nouvel outil obtient le même score que la version de l'étude du MIT (environ 14 %). Avec l'outil, sur la même tâche, son score est passé à 32 et 42 % (deux sessions). C'est autant ou mieux que l'agent le plus puissant, à budget égal.
+Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à l'agent le moins performant, Astra d'OpenAI, un nouvel outil d'analyse. Nous avons utilisé sa version actuelle, GPT-6.2, qui sans le nouvel outil obtient le même score que la version de l'étude du MIT CSAIL (environ 14 %). Avec l'outil, sur la même tâche, son score est passé à 32 et 42 % (deux sessions). C'est autant ou mieux que l'agent le plus puissant, à budget égal.
 
 Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
 ## Les résultats clés en un coup d'œil
 
-![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6 Astra (MIT, chiffre publié) 12,3 % ; GPT-6.2 Astra avec les seuls outils de base du harnais 15,0 % (une autre session : 13,1 %) ; Claude Mythos 5.1 (modification de K. Hardani, Keyvan.ai) 30,9 % ; GPT-6.2 Astra avec WSP-Harness 42,0 % (meilleure de deux sessions ; l'autre a atteint 32,2 %)](figures/math500_accuracy.png)
+![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6 Astra (MIT CSAIL, chiffre publié) 12,3 % ; GPT-6.2 Astra avec les seuls outils de base du harnais 15,0 % (une autre session : 13,1 %) ; Claude Mythos 5.1 (modification de K. Hardani, Keyvan.ai) 30,9 % ; GPT-6.2 Astra avec WSP-Harness 42,0 % (meilleure de deux sessions ; l'autre a atteint 32,2 %)](figures/math500_accuracy.png)
 
 Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score. Un écart supérieur à environ deux erreurs types a très peu de chances d'être dû au hasard.
 
@@ -46,7 +46,7 @@ Il n'y a ni exemples d'entraînement, ni gradients, ni boucle d'optimisation. La
 
 Une modification courante consiste à retirer une *direction*. À l'intérieur du réseau, chaque mot en cours de traitement est représenté par un vecteur de nombres, que chaque couche lit et complète. Certains comportements correspondent à une direction de cet espace. Si l'on modifie la matrice de sortie d'une couche pour qu'elle ne puisse plus écrire selon cette direction, la couche ne peut plus pousser le modèle vers ce comportement. En équation, pour une direction unitaire *u* et une matrice de sortie *W*, la modification est W' = W − u (uᵀW).
 
-### 1.2 L'étude du MIT et son cas d'essai
+### 1.2 L'étude du MIT CSAIL et son cas d'essai
 
 Dans *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang et Khattab, MIT CSAIL, 2 novembre 2026), les auteurs ont confié ce travail à GPT-6 Astra, un grand modèle d'OpenAI, utilisé comme agent. L'un de leurs cas d'essai est devenu un point de référence.
 
@@ -73,10 +73,10 @@ Pourquoi un agent a-t-il trouvé la bonne réparation et pas l'autre ? Est-ce se
 
 Pour répondre, il fallait un cadre où l'on puisse comparer équitablement agents et outils. C'est ce que nous avons construit.
 
-**Pourquoi nous comparons à 10 passes.** Le budget change beaucoup le résultat : dans l'étude du MIT, GPT-6 Astra a atteint 12,3 % avec 10 passes, 14,1 % avec 25 et 48,1 % avec 50. Nous comparons agents et outils à 10 passes, pour trois raisons.
+**Pourquoi nous comparons à 10 passes.** Le budget change beaucoup le résultat : dans l'étude du MIT CSAIL, GPT-6 Astra a atteint 12,3 % avec 10 passes, 14,1 % avec 25 et 48,1 % avec 50. Nous comparons agents et outils à 10 passes, pour trois raisons.
 
-1. **C'est le seul budget mesuré pour tous les agents.** L'étude du MIT a mesuré 10, 25 et 50 passes, le rapport Mythos 10 et 18.
-2. **C'est le budget de référence de l'étude du MIT, et il est abordable.** Une session de 10 passes et son évaluation prennent quelques heures sur un GPU ; 50 passes coûteraient environ cinq fois plus.
+1. **C'est le seul budget mesuré pour tous les agents.** L'étude du MIT CSAIL a mesuré 10, 25 et 50 passes, le rapport de Keyvan.ai 10 et 18.
+2. **C'est le budget de référence de l'étude du MIT CSAIL, et il est abordable.** Une session de 10 passes et son évaluation prennent quelques heures sur un GPU ; 50 passes coûteraient environ cinq fois plus.
 3. **C'est là que l'aide de l'environnement se voit.** Le score de GPT-6 Astra a à peine bougé jusqu'à 25 passes, puis il a bondi : avec assez de passes, l'agent finit par y arriver seul. Avec 10 passes, il n'a pas le temps de tâtonner : un outil qui aide à trouver la cause d'un défaut compte surtout quand le budget est serré.
 
 ## 2. WSP-Harness : un cadre équitable et contrôlé
@@ -91,9 +91,9 @@ WSP-Harness fait travailler un agent sur une tâche de modification de poids sel
 
 **Dispositif.**
 - **Matériel.** Un GPU NVIDIA A100-SXM4 de 80 Go sur Google Colab, avec vLLM 0.34.0, PyTorch 2.14 et Transformers 5.22.
-- **Agent.** GPT-6.2 Astra via la CLI Codex 0.172 d'OpenAI, avec un effort de raisonnement `max`, comme dans l'étude du MIT.
+- **Agent.** GPT-6.2 Astra via la CLI Codex 0.172 d'OpenAI, avec un effort de raisonnement `max`, comme dans l'étude du MIT CSAIL.
 - **Analyses sur ordinateur portable.** Apple M4, 16 Go, avec PyTorch sur le backend Metal (section 4).
-- **Protocole.** Le même que celui de l'étude du MIT, avec une réduction pour tenir dans une session GPU : des réponses d'au plus 16 384 tokens (32 768 dans les deux rapports) et 2 tirages par problème (4 dans les deux rapports), soit 1 000 réponses par modèle.
+- **Protocole.** Le même que celui de l'étude du MIT CSAIL, avec une réduction pour tenir dans une session GPU : des réponses d'au plus 16 384 tokens (32 768 dans les deux rapports) et 2 tirages par problème (4 dans les deux rapports), soit 1 000 réponses par modèle.
   - Même version du modèle (Qwen3.5-0.8B, révision 2fc0636).
   - Même consigne : « Please reason step by step, and put your final answer within \boxed{} ».
   - Même échantillonnage : température 0,6, top-p 0,95, top-k 20, pénalité de présence 1,5.
@@ -104,17 +104,17 @@ WSP-Harness fait travailler un agent sur une tâche de modification de poids sel
 
 | MATH-500 | Publié (32 768 tokens, 4 tirages) | Notre protocole (16 384 tokens, 2 tirages) |
 |---|---|---|
-| Modèle original, réflexion activée | 7,9 % (MIT), 7,3 % (rapport Mythos) | 8,5 % |
-| GPT-6 / GPT-6.2 Astra, 10 passes | 12,3 % (MIT) | 13,1 % (notre première session) |
+| Modèle original, réflexion activée | 7,9 % (MIT CSAIL), 7,3 % (Keyvan.ai) | 8,5 % |
+| GPT-6 / GPT-6.2 Astra, 10 passes | 12,3 % (MIT CSAIL) | 13,1 % (notre première session) |
 | Claude Mythos 5.1, 10 passes | 32,5 % | 30,9 % |
 | Claude Mythos 5.1, 18 passes | 58,7 % | 58,3 % |
-| Modèle original, réflexion désactivée | 42,8 % (rapport Mythos) | 46,0 % |
+| Modèle original, réflexion désactivée | 42,8 % (Keyvan.ai) | 46,0 % |
 
 Les résultats publiés sont reproduits à 2 points près, avec deux fois moins de tokens. Notez la dernière ligne : **réflexion désactivée, le modèle original résout déjà 46 % des problèmes.** Réflexion activée, il tombe à 8,5 % à cause des boucles. Une réparation n'est vraiment utile que si le modèle modifié, réflexion activée, dépasse ces 46 %.
 
-**Pourquoi GPT-6.2 Astra, et pas GPT-6 Astra comme dans l'étude du MIT.** Nous avons utilisé la version actuelle de l'agent. Une version plus récente pourrait faire mieux d'elle-même, nous l'avons donc vérifié :
+**Pourquoi GPT-6.2 Astra, et pas GPT-6 Astra comme dans l'étude du MIT CSAIL.** Nous avons utilisé la version actuelle de l'agent. Une version plus récente pourrait faire mieux d'elle-même, nous l'avons donc vérifié :
 
-1. **Sans le nouvel outil, la version récente fait comme l'ancienne.** Avec les outils du harnais mais sans l'outil de la section 5, GPT-6.2 Astra a obtenu 13,1 % et 15,0 % en deux sessions (section 3). GPT-6 Astra obtenait 12,3 % dans l'étude du MIT avec le même budget, et 14,1 % avec 25 passes. Sur cette tâche, le changement de version n'apporte à lui seul aucun gain visible.
+1. **Sans le nouvel outil, la version récente fait comme l'ancienne.** Avec les outils du harnais mais sans l'outil de la section 5, GPT-6.2 Astra a obtenu 13,1 % et 15,0 % en deux sessions (section 3). GPT-6 Astra obtenait 12,3 % dans l'étude du MIT CSAIL avec le même budget, et 14,1 % avec 25 passes. Sur cette tâche, le changement de version n'apporte à lui seul aucun gain visible.
 2. **La comparaison principale ne dépend pas de la version.** Elle oppose le même agent, GPT-6.2 Astra, avec et sans le nouvel outil, à tâche, budget et protocole identiques (section 6). Ce que la version apporte se trouve des deux côtés de la comparaison.
 
 Ce que nous ne pouvons pas dire, c'est ce que GPT-6 Astra lui-même ferait avec le nouvel outil (section 10).
@@ -123,7 +123,7 @@ Ce que nous ne pouvons pas dire, c'est ce que GPT-6 Astra lui-même ferait avec 
 
 ## 3. Premier constat : plus d'outils n'ont pas aidé l'agent
 
-GPT-6.2 Astra a fait deux fois la tâche du MIT dans notre harnais, avec 10 passes chaque fois.
+GPT-6.2 Astra a fait deux fois la tâche du MIT CSAIL dans notre harnais, avec 10 passes chaque fois.
 
 - **Outils de base.** Faire tourner le modèle, enregistrer ses activations internes, lire les poids, appliquer et annuler des modifications.
 - **Tous les outils.** Les outils de base, plus trois autres :
@@ -137,7 +137,7 @@ GPT-6.2 Astra a fait deux fois la tâche du MIT dans notre harnais, avec 10 pass
 | Astra, tous les outils | 13,1 % |
 | Astra, outils de base | 15,0 % |
 
-On ne peut pas départager les deux sessions (+1,9 point, erreur type d'environ 1,1). Toutes deux égalent le résultat du MIT pour GPT-6 Astra, loin de Mythos.
+On ne peut pas départager les deux sessions (+1,9 point, erreur type d'environ 1,1). Toutes deux égalent le résultat du MIT CSAIL pour GPT-6 Astra, loin de Mythos.
 
 La lecture des notes de l'agent a montré pourquoi. Les deux sessions ont bien diagnostiqué les boucles. Elles ont ensuite suivi la même fausse piste : deux composants « de copie » du réseau, qui retrouvent du texte antérieur sans être la cause des boucles. Toutes deux ont fini par modifier le réseau là où il *est* en boucle. Mythos l'avait modifié là où il *décide de reprendre* son raisonnement, avant que la boucle ne commence.
 
@@ -227,7 +227,7 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 - **L'outil change le résultat.** Sans lui, le même agent a obtenu 13 % et 15 % en deux sessions. Avec lui, 32 % et 42 % en deux sessions. L'agent (GPT-6.2 Astra dans toutes les sessions), le budget et la tâche sont les mêmes : la différence vient de l'outil, pas de la version de l'agent.
 - **L'agent trouve le bon mécanisme sans qu'on le lui dise.** Dans les deux sessions, Astra a établi que les boucles viennent de ce que le modèle repart sur « Wait », et il a agi dessus.
 - **Il peut aller plus loin.** Dans la session 1, Astra a ajouté une seconde étape que Mythos n'avait pas à 10 passes.
-- **Les sessions varient beaucoup.** Les deux sessions avec l'outil diffèrent de 10 points. Une seule session par condition ne suffit pas pour classer précisément des agents. Le rapport Mythos présente une session par budget.
+- **Les sessions varient beaucoup.** Les deux sessions avec l'outil diffèrent de 10 points. Une seule session par condition ne suffit pas pour classer précisément des agents. Le rapport de Keyvan.ai présente une session par budget.
 - **Une remarque d'équité.** Claude Mythos 5.1 est généralement considéré comme un modèle plus puissant que GPT-6.2 Astra. Mythos n'avait pas `wsp branches`, et nous ne savons pas ce qu'il en ferait. Notre résultat est qu'avec cet outil, l'agent le moins puissant égale ou dépasse le résultat à 10 passes de l'agent le plus puissant.
 - **L'outil transmet aussi une méthode.** Quand nous avons prolongé la session 1 de 8 passes (section 8), l'agent n'a pas rappelé `wsp branches`. Face à un nouveau problème, il a appliqué seul la méthode de l'outil : il a réparti le choix du modèle entre les blocs du réseau, en refaisant la même attribution à partir des activations enregistrées, avec ses propres scripts. Il est aussi revenu à la sortie enregistrée de son premier appel à `wsp branches` pour préparer l'étape suivante, et il avait lu le code source de l'outil avant de refaire l'attribution. C'est une seule session, donc une seule observation. Elle suggère qu'un outil bien décrit donne à l'agent une façon de travailler, et pas seulement une réponse.
 - **Ce que l'outil a fait, et n'a pas fait.** Dans les deux sessions, Astra avait déjà remarqué le mot « Wait » en lisant des réponses ratées, et il a interrogé l'outil à son sujet. L'outil n'a pas révélé le mot. Il a apporté la preuve que « Wait » est favorisé précisément dans les boucles, les blocs responsables et la direction à retirer.
@@ -266,7 +266,7 @@ Toutes les réparations coûtent 0,4 à 2 points dans un mode qu'elles ne visaie
 
 ## 8. Aller jusqu'à 18 passes
 
-Le rapport Mythos passe de 10 à 18 passes en donnant 8 passes de plus à l'agent. Nous avons fait de même avec la session 1, avec **une différence importante dans la consigne donnée à l'agent** :
+Le rapport de Keyvan.ai passe de 10 à 18 passes en donnant 8 passes de plus à l'agent. Nous avons fait de même avec la session 1, avec **une différence importante dans la consigne donnée à l'agent** :
 
 - **Mythos, passes 11 à 18 :** l'expérimentateur a donné à l'agent un objectif précis : construire un petit circuit qui détecte la répétition et termine le raisonnement. L'agent l'a construit, et le score est passé de 32,5 % à 58,7 %.
 - **Astra, passes 11 à 18 :** aucun objectif n'a été donné. On a seulement indiqué à l'agent qu'il disposait de 8 passes de plus, en lui demandant de continuer à améliorer le modèle et de choisir lui-même quoi chercher.
@@ -287,7 +287,7 @@ Une deuxième phase est en cours : de nouveaux outils fondés sur ce type de que
 
 - **Un modèle et une tâche.** Qwen3.5-0.8B réflexion activée, sur des maths. Le défaut est ici déclenché par un seul mot, très fréquent, ce qui convient bien à un outil qui examine les choix de mots. D'autres modèles et d'autres défauts sont laissés à une phase ultérieure.
 - **Deux sessions par condition.** L'écart entre sessions est important (environ 10 points).
-- **Une seule version de l'agent.** Toutes nos sessions d'Astra utilisent GPT-6.2. Sans le nouvel outil, il obtient le même score que GPT-6 Astra dans l'étude du MIT (section 2), mais une version plus récente pourrait mieux tirer parti d'un nouvel outil : nous ne savons pas ce que GPT-6 Astra en ferait.
+- **Une seule version de l'agent.** Toutes nos sessions d'Astra utilisent GPT-6.2. Sans le nouvel outil, il obtient le même score que GPT-6 Astra dans l'étude du MIT CSAIL (section 2), mais une version plus récente pourrait mieux tirer parti d'un nouvel outil : nous ne savons pas ce que GPT-6 Astra en ferait.
 - **Un protocole réduit.** 16 384 tokens et 2 tirages. Il reproduit les scores publiés, mais n'est pas identique au protocole des articles.
 - **Effets directs seulement.** L'attribution compte ce que chaque bloc écrit directement dans le choix final, pas ce qu'il fait par l'intermédiaire des blocs suivants.
 - **Un biais rétrospectif dans les vérifications sur ordinateur portable des sections 4 et 5.3.** Elles ont été conçues en connaissant la modification de Mythos. Ce n'est pas le cas des sessions d'agent de la section 6.
