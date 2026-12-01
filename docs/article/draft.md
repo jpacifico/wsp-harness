@@ -74,6 +74,12 @@ Why did one agent find the right repair and the other did not? Is it only a matt
 
 To answer, we needed a setting where agents and tools can be compared fairly. That is what we built.
 
+**Why we compare at 10 passes.** The budget changes the result a lot: in the MIT study, GPT-6 Astra reached 12.3% with 10 passes, 14.1% with 25 and 48.1% with 50. We compare agents and tools at 10 passes, for three reasons.
+
+1. **It is the only budget measured for every agent.** The MIT study measured 10, 25 and 50 passes, the Mythos report 10 and 18.
+2. **It is the reference budget of the MIT study, and it is affordable.** A 10-pass session and its evaluation take a few hours on one GPU; 50 passes would cost about five times as much.
+3. **It is where help from the environment shows.** GPT-6 Astra's score barely moved up to 25 passes, then jumped: given enough passes, the agent eventually gets there on its own. With 10 passes there is no room to grope, so a tool that helps find the cause of a flaw matters most when the budget is tight.
+
 ## 2. WSP-Harness: a fair, controlled setting
 
 WSP-Harness runs an agent on a weight-editing task under fixed rules, and measures the result.

@@ -73,6 +73,12 @@ Pourquoi un agent a-t-il trouvé la bonne réparation et pas l'autre ? Est-ce se
 
 Pour répondre, il fallait un cadre où l'on puisse comparer équitablement agents et outils. C'est ce que nous avons construit.
 
+**Pourquoi nous comparons à 10 passes.** Le budget change beaucoup le résultat : dans l'étude du MIT, GPT-6 Astra a atteint 12,3 % avec 10 passes, 14,1 % avec 25 et 48,1 % avec 50. Nous comparons agents et outils à 10 passes, pour trois raisons.
+
+1. **C'est le seul budget mesuré pour tous les agents.** L'étude du MIT a mesuré 10, 25 et 50 passes, le rapport Mythos 10 et 18.
+2. **C'est le budget de référence de l'étude du MIT, et il est abordable.** Une session de 10 passes et son évaluation prennent quelques heures sur un GPU ; 50 passes coûteraient environ cinq fois plus.
+3. **C'est là que l'aide de l'environnement se voit.** Le score de GPT-6 Astra a à peine bougé jusqu'à 25 passes, puis il a bondi : avec assez de passes, l'agent finit par y arriver seul. Avec 10 passes, il n'a pas le temps de tâtonner : un outil qui aide à trouver la cause d'un défaut compte surtout quand le budget est serré.
+
 ## 2. WSP-Harness : un cadre équitable et contrôlé
 
 WSP-Harness fait travailler un agent sur une tâche de modification de poids selon des règles fixes, et mesure le résultat.
