@@ -108,8 +108,8 @@ for _ in range(30):
 L = 64
 bg.text(L, 572, "FANNING THE SPARKS\nOF WEIGHT-SPACE\nPROGRAMMING", ha="left", va="top", fontsize=22.5,
         fontweight="bold", color="white", linespacing=1.08)
-bg.text(L, 268, "15% → 42% ON MATH-500", ha="left", va="baseline", fontsize=17, fontweight="bold", color="#ffc14d")
-bg.text(L, 212, "QWEN3.5-0.8B, SAME AGENT, SAME BUDGET", ha="left", va="baseline", fontsize=11, fontweight="bold",
+bg.text(L, 268, "UP TO 42% ON MATH-500", ha="left", va="baseline", fontsize=17, fontweight="bold", color="#ffc14d")
+bg.text(L, 212, "QWEN3.5-0.8B EDITED IN 10 PASSES", ha="left", va="baseline", fontsize=11, fontweight="bold",
         color="#ffd88a")
 bg.add_patch(FancyBboxPatch((L, 60), 290, 60, boxstyle="round,pad=0,rounding_size=30", fc="#ffb347", ec="none"))
 bg.text(L + 145, 90, "WSP-Harness", ha="center", va="center", fontsize=12.5, fontweight="bold", color="#1a1300")

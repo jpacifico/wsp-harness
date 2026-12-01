@@ -8,7 +8,7 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 # Fanning the Sparks of Weight-Space Programming
 
-**WSP-Harness, an open harness for weight-editing agents: same agent, same budget, and the edited Qwen3.5-0.8B goes from 15% to 42% on MATH-500**
+**WSP-Harness, an open harness for weight-editing agents: same agent, same budget, and the edited Qwen3.5-0.8B goes from 13–15% to 32–42% on MATH-500**
 
 💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 [Model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)
 
@@ -26,9 +26,9 @@ This article explains the setting, the tool, the results and their limits.
 
 ![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT CSAIL, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools 15.0% (a session with the extended tools reached 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6.2 Astra with WSP-Harness 42.0% (best of two sessions; the other reached 32.2%)](figures/math500_accuracy.png)
 
-Every score in this article is that of the model under study, Qwen3.5-0.8B: original, or edited by an agent powered by one of three language models (GPT-6 Astra, GPT-6.2 Astra or Claude Mythos 5.1). All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score; a difference larger than about two standard errors is very unlikely to be due to chance.
+Every score in this article is that of the model under study, Qwen3.5-0.8B: original, or edited by an agent powered by one of three language models (GPT-6 Astra, GPT-6.2 Astra or Claude Mythos 5.1). All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score due to the choice of questions and samples; a difference larger than about two standard errors is very unlikely to come from that alone.
 
-1. **The full harness changes the result, far beyond chance.** Each of the two sessions with the full harness beats each of the two sessions with the starting tools, by 17 to 29 points. That is 11 to 17 standard errors. On average, the full harness adds **+23 points** (standard error 1.3). The worst session with the full harness (32.2%) scores more than twice the best session with the starting tools (15.0%).
+1. **The full harness changes the result.** All four comparisons go the same way: each session with the full harness beats each session with the starting tools, by 17 to 29 points (**+23 points** on average). The worst session with the full harness (32.2%) scores more than twice the best session with the starting tools (15.0%). Within each comparison, the gap is far beyond the noise between questions (11 to 17 standard errors); with two sessions per condition, the variation between sessions (10 points with the full harness) is the larger uncertainty.
 2. **With the full harness, Astra's repair matches or beats Claude Mythos 5.1's at the same budget.** Edited by Astra's two sessions, the model reaches 32.2% and 42.0%, against 30.9% when edited by Claude Mythos 5.1 with 10 passes. The best session is ahead by 11.1 points (standard error 1.5).
 3. **The repair carries over to another test.** On GSM8K, a different set of math word problems, the edited model goes from 14.7% to 69.3% (+54.7 points, standard error 3.0). It then does better with thinking enabled than the original model does with thinking disabled (+13.3 points, standard error 3.2): thinking becomes worthwhile instead of harmful.
 4. **The agent finds the right mechanism on its own.** In both sessions, without any hint, it traced the loops to the model restarting with the word "Wait" and acted on it. The first step of its repair alone gives 36.2%, the same score as a change we built independently from the tool's output (36.1%).
@@ -69,7 +69,7 @@ With 10 passes, GPT-6 Astra raised the score from 7.9% to 12.3%.
 
 On 7 November 2026, Keyvan Hardani (Keyvan.ai) published a report on Zenodo ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) in which an agent powered by **Claude Mythos 5.1**, a model by Anthropic, did the same task in the report's own harness.
 
-- **With 10 passes, Mythos's repair took the model to 32.5%**, almost three times GPT-6 Astra's result. Its repair was very small. Mythos noticed that the loops restart on the word "Wait", the word the model writes when it begins to re-check its reasoning. It removed the direction of that word from the output of three layers of the network (layers 15, 19 and 23).
+- **With 10 passes, Mythos's repair took the model to 32.5%**, more than 2.5 times GPT-6 Astra's result. Its repair was very small. Mythos noticed that the loops restart on the word "Wait", the word the model writes when it begins to re-check its reasoning. It removed the direction of that word from the output of three layers of the network (layers 15, 19 and 23).
 - **With 8 more passes (18 in total), it reached 58.7%.** For that second step, the experimenter gave the agent a precise goal: build a small circuit that detects repetition and ends the reasoning.
 
 ### 1.4 The question

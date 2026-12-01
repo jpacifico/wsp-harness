@@ -7,7 +7,7 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 # Attiser les étincelles de la programmation dans l'espace des poids
 
-**WSP-Harness, un harnais ouvert pour les agents qui modifient des poids : même agent, même budget, et Qwen3.5-0.8B modifié passe de 15 % à 42 % sur MATH-500**
+**WSP-Harness, un harnais ouvert pour les agents qui modifient des poids : même agent, même budget, et Qwen3.5-0.8B modifié passe de 13–15 % à 32–42 % sur MATH-500**
 
 💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 [Modèle](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)
 
@@ -25,9 +25,9 @@ Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
 ![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6 Astra (MIT CSAIL, chiffre publié) 12,3 % ; GPT-6.2 Astra avec les outils de base du harnais 15,0 % (une session avec les outils étendus : 13,1 %) ; Claude Mythos 5.1 (modification de K. Hardani, Keyvan.ai) 30,9 % ; GPT-6.2 Astra avec WSP-Harness 42,0 % (meilleure de deux sessions ; l'autre a atteint 32,2 %)](figures/math500_accuracy.png)
 
-Chaque score de cet article est celui du modèle étudié, Qwen3.5-0.8B : original, ou modifié par un agent animé par l'un de trois modèles de langage (GPT-6 Astra, GPT-6.2 Astra ou Claude Mythos 5.1). Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score. Un écart supérieur à environ deux erreurs types a très peu de chances d'être dû au hasard.
+Chaque score de cet article est celui du modèle étudié, Qwen3.5-0.8B : original, ou modifié par un agent animé par l'un de trois modèles de langage (GPT-6 Astra, GPT-6.2 Astra ou Claude Mythos 5.1). Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score due au choix des questions et des échantillons. Un écart supérieur à environ deux erreurs types a très peu de chances de venir de cette seule source.
 
-1. **Le harnais complet change le résultat, bien au-delà du hasard.** Chacune des deux sessions avec le harnais complet bat chacune des deux sessions avec les outils de départ, de 17 à 29 points. Cela représente 11 à 17 erreurs types. En moyenne, le harnais complet apporte **+23 points** (erreur type 1,3). La moins bonne session avec le harnais complet (32,2 %) fait plus du double de la meilleure session avec les outils de départ (15,0 %).
+1. **Le harnais complet change le résultat.** Les quatre comparaisons vont toutes dans le même sens : chaque session avec le harnais complet bat chaque session avec les outils de départ, de 17 à 29 points (**+23 points** en moyenne). La moins bonne session avec le harnais complet (32,2 %) fait plus du double de la meilleure session avec les outils de départ (15,0 %). Dans chaque comparaison, l'écart dépasse de loin le bruit d'une question à l'autre (11 à 17 erreurs types) ; avec deux sessions par condition, c'est la variation d'une session à l'autre (10 points avec le harnais complet) qui est la plus grande incertitude.
 2. **Avec le harnais complet, la réparation d'Astra égale ou dépasse celle de Claude Mythos 5.1, à budget égal.** Modifié par les deux sessions d'Astra, le modèle atteint 32,2 % et 42,0 %, contre 30,9 % quand il est modifié par Claude Mythos 5.1 avec 10 passes. La meilleure session a 11,1 points d'avance (erreur type 1,5).
 3. **La réparation se retrouve sur un autre test.** Sur GSM8K, un autre ensemble de problèmes de maths rédigés, le modèle modifié passe de 14,7 % à 69,3 % (+54,7 points, erreur type 3,0). Il fait alors mieux réflexion activée que le modèle original réflexion désactivée (+13,3 points, erreur type 3,2) : la réflexion devient un avantage au lieu d'un handicap.
 4. **L'agent trouve seul le bon mécanisme.** Dans les deux sessions, sans aucun indice, il a relié les boucles au fait que le modèle repart sur le mot « Wait », et il a agi dessus. La première étape de sa réparation donne à elle seule 36,2 %, le même score qu'une modification que nous avons construite indépendamment à partir de la sortie de l'outil (36,1 %).
@@ -68,7 +68,7 @@ Avec 10 passes, GPT-6 Astra a fait passer le score de 7,9 % à 12,3 %.
 
 Le 7 novembre 2026, Keyvan Hardani (Keyvan.ai) a publié sur Zenodo un rapport ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) dans lequel un agent animé par **Claude Mythos 5.1**, un modèle d'Anthropic, réalisait la même tâche dans le harnais propre au rapport.
 
-- **Avec 10 passes, la réparation de Mythos a porté le modèle à 32,5 %**, près de trois fois le résultat de GPT-6 Astra. Sa réparation était minuscule. Mythos a remarqué que les boucles repartent sur le mot « Wait », celui que le modèle écrit quand il commence à revérifier son raisonnement. Il a retiré la direction de ce mot de la sortie de trois couches du réseau (couches 15, 19 et 23).
+- **Avec 10 passes, la réparation de Mythos a porté le modèle à 32,5 %**, plus de 2,5 fois le résultat de GPT-6 Astra. Sa réparation était minuscule. Mythos a remarqué que les boucles repartent sur le mot « Wait », celui que le modèle écrit quand il commence à revérifier son raisonnement. Il a retiré la direction de ce mot de la sortie de trois couches du réseau (couches 15, 19 et 23).
 - **Avec 8 passes de plus (18 au total), il a atteint 58,7 %.** Pour cette deuxième étape, l'expérimentateur avait donné un objectif précis à l'agent : construire un petit circuit qui détecte la répétition et termine le raisonnement.
 
 ### 1.4 La question
