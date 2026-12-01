@@ -227,6 +227,7 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 ### 6.3 Ce que ça montre
 
 - **L'outil change le résultat.** Sans lui, le modèle modifié par le même agent a obtenu 13 % et 15 % en deux sessions. Avec lui, 32 % et 42 % en deux sessions. L'agent (GPT-6.2 Astra dans toutes les sessions), le budget et la tâche sont les mêmes : la différence vient de l'outil, pas de la version de l'agent.
+- **L'outil ne coûte pas de tokens en plus.** Codex enregistre la consommation de tokens de l'agent à chaque session. Les quatre sessions se ressemblent : environ 70 k tokens en sortie et 16 à 22 millions en entrée, presque tous servis depuis le cache. Pour le même coût, le gain par rapport au modèle original est environ cinq fois plus grand avec l'outil (+29 points en moyenne, contre +6).
 - **L'agent trouve le bon mécanisme sans qu'on le lui dise.** Dans les deux sessions, Astra a établi que les boucles viennent de ce que le modèle repart sur « Wait », et il a agi dessus.
 - **Il peut aller plus loin.** Dans la session 1, Astra a ajouté une seconde étape que Mythos n'avait pas à 10 passes.
 - **Les sessions varient beaucoup.** Les deux sessions avec l'outil diffèrent de 10 points. Une seule session par condition ne suffit pas pour classer précisément des agents. Le rapport de Keyvan.ai présente une session par budget.
