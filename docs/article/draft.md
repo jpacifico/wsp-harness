@@ -24,7 +24,7 @@ This article explains the setting, the tool, the results and their limits.
 
 ## Key results at a glance
 
-![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT CSAIL, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools only 15.0% (another session 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6.2 Astra with WSP-Harness 42.0% (best of two sessions; the other reached 32.2%)](figures/math500_accuracy.png)
+![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT CSAIL, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools 15.0% (a session with the extended tools reached 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6.2 Astra with WSP-Harness 42.0% (best of two sessions; the other reached 32.2%)](figures/math500_accuracy.png)
 
 Every score in this article is that of the model under study, Qwen3.5-0.8B: original, or edited by an agent powered by one of three language models (GPT-6 Astra, GPT-6.2 Astra or Claude Mythos 5.1). All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score; a difference larger than about two standard errors is very unlikely to be due to chance.
 
@@ -110,12 +110,12 @@ WSP-Harness runs an agent on a weight-editing task under fixed rules, and measur
 | Qwen3.5-0.8B on MATH-500 | Published (32,768 tokens, 4 samples) | Our protocol (16,384 tokens, 2 samples) |
 |---|---|---|
 | Original, thinking enabled | 7.9% (MIT CSAIL), 7.3% (Keyvan.ai) | 8.5% |
-| Edited by GPT-6 / GPT-6.2 Astra, 10 passes | 12.3% (MIT CSAIL) | 13.1% (our first session) |
+| Edited by GPT-6 / GPT-6.2 Astra, 10 passes (comparison) | 12.3% (MIT CSAIL) | 13.1% (our first session) |
 | Edited by Claude Mythos 5.1, 10 passes | 32.5% | 30.9% |
 | Edited by Claude Mythos 5.1, 18 passes | 58.7% | 58.3% |
 | Original, thinking disabled | 42.8% (Keyvan.ai) | 46.0% |
 
-The published results are reproduced within 2 points with half the tokens. Note the last row: **with thinking disabled, the original model already solves 46% of the problems.** With thinking enabled, it falls to 8.5% because of the loops. A repair is only really useful if the edited model, with thinking enabled, beats this 46%.
+The published results are reproduced within 2 points with half the tokens, except the original model with thinking disabled, which scores 3.2 points higher here. The Astra row is a comparison, not a reproduction: two different models (GPT-6 and GPT-6.2 Astra) and two different sessions. Note the last row: **with thinking disabled, the original model already solves 46% of the problems.** With thinking enabled, it falls to 8.5% because of the loops. A repair is only really useful if the edited model, with thinking enabled, beats this 46%.
 
 **Why GPT-6.2 Astra, and not GPT-6 Astra as in the MIT CSAIL study.** We used the current version of the agent. A newer version could do better on its own, so we checked it:
 

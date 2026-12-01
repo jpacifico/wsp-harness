@@ -59,7 +59,7 @@ fig.text(0.03, 0.895, "Qwen3.5-0.8B with thinking enabled · accuracy (%)", font
 fig.text(0.03, 0.015,
          "¹ Published figure (MIT CSAIL, 32,768 tokens, 4 samples per problem). The other bars are measured under our\n"
          "protocol: 16,384 tokens, 2 samples per problem, 1,000 answers per model; standard errors 1.1 to 2.0 points.\n"
-         "² Same agent and budget in WSP-Harness with its basic tools only, without wsp branches (another session reached 13.1%).\n"
+         "² Same agent and budget in WSP-Harness with its basic tools, without wsp branches (a session with the extended tools: 13.1%).\n"
          "³ Edit published by K. Hardani (Keyvan.ai), measured here under our protocol (32.5% published).\n"
          "⁴ Best of two sessions; the other reached 32.2%.",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")

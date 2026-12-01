@@ -23,7 +23,7 @@ Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
 ## Les résultats clés en un coup d'œil
 
-![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6 Astra (MIT CSAIL, chiffre publié) 12,3 % ; GPT-6.2 Astra avec les seuls outils de base du harnais 15,0 % (une autre session : 13,1 %) ; Claude Mythos 5.1 (modification de K. Hardani, Keyvan.ai) 30,9 % ; GPT-6.2 Astra avec WSP-Harness 42,0 % (meilleure de deux sessions ; l'autre a atteint 32,2 %)](figures/math500_accuracy.png)
+![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6 Astra (MIT CSAIL, chiffre publié) 12,3 % ; GPT-6.2 Astra avec les outils de base du harnais 15,0 % (une session avec les outils étendus : 13,1 %) ; Claude Mythos 5.1 (modification de K. Hardani, Keyvan.ai) 30,9 % ; GPT-6.2 Astra avec WSP-Harness 42,0 % (meilleure de deux sessions ; l'autre a atteint 32,2 %)](figures/math500_accuracy.png)
 
 Chaque score de cet article est celui du modèle étudié, Qwen3.5-0.8B : original, ou modifié par un agent animé par l'un de trois modèles de langage (GPT-6 Astra, GPT-6.2 Astra ou Claude Mythos 5.1). Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score. Un écart supérieur à environ deux erreurs types a très peu de chances d'être dû au hasard.
 
@@ -109,12 +109,12 @@ WSP-Harness fait travailler un agent sur une tâche de modification de poids sel
 | Qwen3.5-0.8B sur MATH-500 | Publié (32 768 tokens, 4 tirages) | Notre protocole (16 384 tokens, 2 tirages) |
 |---|---|---|
 | Original, réflexion activée | 7,9 % (MIT CSAIL), 7,3 % (Keyvan.ai) | 8,5 % |
-| Modifié par GPT-6 / GPT-6.2 Astra, 10 passes | 12,3 % (MIT CSAIL) | 13,1 % (notre première session) |
+| Modifié par GPT-6 / GPT-6.2 Astra, 10 passes (comparaison) | 12,3 % (MIT CSAIL) | 13,1 % (notre première session) |
 | Modifié par Claude Mythos 5.1, 10 passes | 32,5 % | 30,9 % |
 | Modifié par Claude Mythos 5.1, 18 passes | 58,7 % | 58,3 % |
 | Original, réflexion désactivée | 42,8 % (Keyvan.ai) | 46,0 % |
 
-Les résultats publiés sont reproduits à 2 points près, avec deux fois moins de tokens. Notez la dernière ligne : **réflexion désactivée, le modèle original résout déjà 46 % des problèmes.** Réflexion activée, il tombe à 8,5 % à cause des boucles. Une réparation n'est vraiment utile que si le modèle modifié, réflexion activée, dépasse ces 46 %.
+Les résultats publiés sont reproduits à 2 points près, avec deux fois moins de tokens, sauf le modèle original réflexion désactivée, qui fait ici 3,2 points de plus. La ligne d'Astra est une comparaison, pas une reproduction : deux modèles différents (GPT-6 et GPT-6.2 Astra) et deux sessions différentes. Notez la dernière ligne : **réflexion désactivée, le modèle original résout déjà 46 % des problèmes.** Réflexion activée, il tombe à 8,5 % à cause des boucles. Une réparation n'est vraiment utile que si le modèle modifié, réflexion activée, dépasse ces 46 %.
 
 **Pourquoi GPT-6.2 Astra, et pas GPT-6 Astra comme dans l'étude du MIT CSAIL.** Nous avons utilisé la version actuelle de l'agent. Une version plus récente pourrait faire mieux d'elle-même, nous l'avons donc vérifié :
 
