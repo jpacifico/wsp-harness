@@ -14,10 +14,9 @@ Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT study. Ac
 | GPT-6 Astra, 10 passes (MIT, their protocol) | 12.3% |
 | GPT-6.2 Astra, 10 passes, basic tools only | 15.0% |
 | Claude Mythos 5.1, 10 passes (Keyvan.ai edit, evaluated under our protocol) | 30.9% |
-| **GPT-6.2 Astra + WSP-Harness, 10 passes** (best session) | **42.0%** |
-| Edits of two independent WSP-Harness sessions applied together | 45.3% |
+| **GPT-6.2 Astra + WSP-Harness, 10 passes** | **up to 42.0%** |
 
-The difference comes from tools that locate the decision behind a failure. The three sessions with `wsp branches` (which words and which blocks decide a branch point) reached 42.0%, 32.2% and 28.1% (the last one also had `wsp fork`, which tests what would have happened if the model had chosen differently), against 13.1% and 15.0% for the two sessions without it. The 45.3% model applies the kept edits of the first and third sessions together, without any change. Full record of every experiment, with controls, replications and side effects: [docs/results/2026-11-28-qwen35-math-calibration.md](docs/results/2026-11-28-qwen35-math-calibration.md). How the sessions spent their budget: [docs/analysis/sessions-review.md](docs/analysis/sessions-review.md).
+The difference comes from a tool that locates the decision behind a failure: `wsp branches`, which shows which words and which blocks of the network decide a branch point. With the same agent, task and budget, the sessions without it reached 13.1% and 15.0%; with it, up to 42.0%. Full record of every experiment, with controls, replications and side effects: [docs/results/2026-11-28-qwen35-math-calibration.md](docs/results/2026-11-28-qwen35-math-calibration.md). How the sessions spent their budget: [docs/analysis/sessions-review.md](docs/analysis/sessions-review.md).
 
 ## How it works
 
