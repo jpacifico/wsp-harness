@@ -104,12 +104,13 @@ for _ in range(30):
     py = y0 + sy * (cell + gap) + cell / 2 + abs(rng.normal(25, 40))
     bg.scatter(px, py, s=rng.uniform(2, 12), color="#ffd27a", alpha=rng.uniform(0.3, 0.9), lw=0, zorder=5)
 
-# Left: the title in large capitals, the result below it, the harness as a tag.
+# Left: the title in large capitals, what the work is, its headline result, the harness as a tag.
 L = 64
 bg.text(L, 572, "FANNING THE SPARKS\nOF WEIGHT-SPACE\nPROGRAMMING", ha="left", va="top", fontsize=22.5,
         fontweight="bold", color="white", linespacing=1.08)
-bg.text(L, 268, "UP TO 42% ON MATH-500", ha="left", va="baseline", fontsize=17, fontweight="bold", color="#ffc14d")
-bg.text(L, 212, "QWEN3.5-0.8B EDITED IN 10 PASSES", ha="left", va="baseline", fontsize=11, fontweight="bold",
+bg.text(L, 352, "AN OPEN HARNESS FOR\nWEIGHT-EDITING AI AGENTS", ha="left", va="top", fontsize=17, fontweight="bold",
+        color="#ffc14d", linespacing=1.25)
+bg.text(L, 176, "QWEN3.5-0.8B ON MATH-500: 8.5% → 42%", ha="left", va="baseline", fontsize=11.5, fontweight="bold",
         color="#ffd88a")
 bg.add_patch(FancyBboxPatch((L, 60), 290, 60, boxstyle="round,pad=0,rounding_size=30", fc="#ffb347", ec="none"))
 bg.text(L + 145, 90, "WSP-Harness", ha="center", va="center", fontsize=12.5, fontweight="bold", color="#1a1300")
