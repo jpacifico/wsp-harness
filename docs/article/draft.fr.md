@@ -318,6 +318,4 @@ Travaux liés :
 - nostalgebraist. *Interpreting GPT: the logit lens*. LessWrong, 2020.
 - N. Elhage et al. *A Mathematical Framework for Transformer Circuits*. Transformer Circuits Thread, Anthropic, 2021.
 - A. Turner et al. *Steering Language Models With Activation Engineering*. arXiv:2308.10248, 2023.
-- A. Arditi et al. *Refusal in Language Models Is Mediated by a Single Direction*. NeurIPS 2024. arXiv:2406.11717.
 - N. Muennighoff et al. *s1: Simple test-time scaling*. arXiv:2501.19393, 2025.
-- S. Bubeck et al. *Sparks of Artificial General Intelligence: Early experiments with GPT-4*. Microsoft Research, arXiv:2303.12712, 2023.
