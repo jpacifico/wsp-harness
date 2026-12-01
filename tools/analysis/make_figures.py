@@ -68,7 +68,7 @@ fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
 print("wrote", OUT / "math500_accuracy.png")
 
 # Thumbnail of the article (cover image on hf.co/blog and in link previews), 1200 x 648 pixels.
-# Shown at about a third of its size in the blog list, next to the title: one big result, few words, large type.
+# Shown at about a third of its size in the blog list: large capitals, few words.
 # A weight matrix in blues on a dark gradient, the edited weights glowing like sparks.
 import numpy as np
 from matplotlib.patches import FancyBboxPatch
@@ -104,17 +104,14 @@ for _ in range(30):
     py = y0 + sy * (cell + gap) + cell / 2 + abs(rng.normal(25, 40))
     bg.scatter(px, py, s=rng.uniform(2, 12), color="#ffd27a", alpha=rng.uniform(0.3, 0.9), lw=0, zorder=5)
 
-# Left: tag, what is measured, the result, how.
+# Left: the title in large capitals, the result below it, the harness as a tag.
 L = 64
-bg.add_patch(FancyBboxPatch((L, 520), 290, 60, boxstyle="round,pad=0,rounding_size=30", fc="#ffb347", ec="none"))
-bg.text(L + 145, 550, "WSP-Harness", ha="center", va="center", fontsize=12.5, fontweight="bold", color="#1a1300")
-bg.text(L, 425, "Qwen3.5-0.8B on MATH-500", ha="left", va="baseline", fontsize=17, fontweight="bold", color="white")
-r = fig.canvas.get_renderer()
-x = L
-for txt, col in (("15%", "#aab6e0"), (" → ", "#aab6e0"), ("42%", "#ffc14d")):
-    h = bg.text(x, 240, txt, ha="left", va="baseline", fontsize=46, fontweight="bold", color=col)
-    bb = h.get_window_extent(renderer=r).transformed(bg.transData.inverted())
-    x = bb.x1
-bg.text(L, 125, "same agent, same budget", ha="left", va="baseline", fontsize=16, color="#c9d3f5")
+bg.text(L, 572, "FANNING THE SPARKS\nOF WEIGHT-SPACE\nPROGRAMMING", ha="left", va="top", fontsize=22.5,
+        fontweight="bold", color="white", linespacing=1.08)
+bg.text(L, 268, "15% → 42% ON MATH-500", ha="left", va="baseline", fontsize=17, fontweight="bold", color="#ffc14d")
+bg.text(L, 212, "QWEN3.5-0.8B, SAME AGENT, SAME BUDGET", ha="left", va="baseline", fontsize=11, fontweight="bold",
+        color="#ffd88a")
+bg.add_patch(FancyBboxPatch((L, 60), 290, 60, boxstyle="round,pad=0,rounding_size=30", fc="#ffb347", ec="none"))
+bg.text(L + 145, 90, "WSP-Harness", ha="center", va="center", fontsize=12.5, fontweight="bold", color="#1a1300")
 fig.savefig(OUT / "thumbnail.png")
 print("wrote", OUT / "thumbnail.png")
