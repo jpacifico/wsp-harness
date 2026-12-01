@@ -228,7 +228,7 @@ Comparisons on the same answers (standard error in brackets):
 ### 6.3 What this shows
 
 - **The tool changes the outcome.** Without it, the model edited by the same agent scored 13% and 15% in two sessions. With it, 32% and 42% in two sessions. The agent (GPT-6.2 Astra in every session), budget and task are the same, so the difference comes from the tool, not from the agent's version.
-- **The tool costs no extra tokens.** Codex records the agent's token use in each session. The four sessions are alike: about 70k output tokens and 16 to 22 million input tokens, almost all served from the cache. For the same cost, the gain over the original model is about five times larger with the tool (+29 points on average, against +6).
+- **The full harness costs no extra tokens.** Codex records the agent's token use in each session. The four sessions are alike: about 70k output tokens and 16 to 22 million input tokens, almost all served from the cache. For the same cost, the gain over the original model is about five times larger with the full harness (+29 points on average, against +6 without `wsp branches`).
 - **The agent reaches the right mechanism without being told.** In both sessions, Astra found that the loops are driven by the model restarting with "Wait", and acted on it.
 - **It can go further.** In session 1, Astra added a second step that Mythos did not have at 10 passes.
 - **Sessions vary a lot.** The two sessions with the tool differ by 10 points. A single session per condition is not enough to rank agents precisely. The Keyvan.ai report presents one session per budget.
