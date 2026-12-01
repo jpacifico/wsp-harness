@@ -13,9 +13,9 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 ## En bref
 
-Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement. C'est ce qu'on appelle la **programmation dans l'espace des poids** (*weight-space programming*). En novembre 2026, une étude du MIT CSAIL a montré que c'était possible : avec GPT-6 Astra d'OpenAI comme agent, le modèle réparé est passé d'environ 8 % à 12,3 % sur des problèmes de mathématiques de compétition (MATH-500). Une semaine plus tard, un rapport de Keyvan.ai a repris la même tâche avec comme agent Claude Mythos 5.1 d'Anthropic, un modèle généralement jugé plus capable : le modèle réparé a atteint 32,5 %.
+Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement. C'est ce qu'on appelle la **programmation dans l'espace des poids** (*weight-space programming*). En novembre 2026, une étude du MIT CSAIL a montré que c'était possible : utilisé comme agent via la CLI Codex d'OpenAI, le modèle GPT-6 Astra a fait passer le modèle réparé d'environ 8 % à 12,3 % sur des problèmes de mathématiques de compétition (MATH-500). Une semaine plus tard, un rapport de Keyvan.ai a repris la même tâche avec un agent fondé sur Claude Mythos 5.1 d'Anthropic, un modèle généralement jugé plus capable : le modèle réparé a atteint 32,5 %.
 
-Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à Astra, dont la réparation avait obtenu le moins bon résultat, un nouvel outil d'analyse. Nous avons utilisé sa version actuelle, GPT-6.2. Avec les outils de départ du harnais, le modèle qu'il répare atteint 13 et 15 % (deux sessions), comme avec GPT-6 Astra dans l'étude du MIT CSAIL. Avec le harnais complet, sur la même tâche, le modèle réparé atteint 32 et 42 % (deux sessions) : autant ou mieux qu'avec Mythos comme agent, à budget égal.
+Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à l'agent fondé sur Astra, dont la réparation avait obtenu le moins bon résultat, un nouvel outil d'analyse. Nous avons utilisé la version actuelle du modèle, GPT-6.2, via la CLI Codex. Avec les outils de départ du harnais, le modèle que cet agent répare atteint 13 et 15 % (deux sessions), comme avec GPT-6 Astra dans l'étude du MIT CSAIL. Avec le harnais complet, sur la même tâche, le modèle réparé atteint 32 et 42 % (deux sessions) : autant ou mieux qu'avec l'agent fondé sur Mythos, à budget égal.
 
 Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
@@ -23,7 +23,7 @@ Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
 ![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6 Astra (MIT CSAIL, chiffre publié) 12,3 % ; GPT-6.2 Astra avec les seuls outils de base du harnais 15,0 % (une autre session : 13,1 %) ; Claude Mythos 5.1 (modification de K. Hardani, Keyvan.ai) 30,9 % ; GPT-6.2 Astra avec WSP-Harness 42,0 % (meilleure de deux sessions ; l'autre a atteint 32,2 %)](figures/math500_accuracy.png)
 
-Chaque score de cet article est celui du modèle réparé, Qwen3.5-0.8B : original, ou modifié par un agent (GPT-6 ou GPT-6.2 Astra, Claude Mythos 5.1). Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score. Un écart supérieur à environ deux erreurs types a très peu de chances d'être dû au hasard.
+Chaque score de cet article est celui du modèle réparé, Qwen3.5-0.8B : original, ou modifié par un agent fondé sur l'un de trois modèles de langage (GPT-6 Astra, GPT-6.2 Astra ou Claude Mythos 5.1). Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score. Un écart supérieur à environ deux erreurs types a très peu de chances d'être dû au hasard.
 
 1. **Le harnais complet change le résultat, bien au-delà du hasard.** Chacune des deux sessions avec le harnais complet bat chacune des deux sessions avec les outils de départ, de 17 à 29 points. Cela représente 11 à 17 erreurs types. En moyenne, le harnais complet apporte **+23 points** (erreur type 1,3). La moins bonne session avec le harnais complet (32,2 %) fait plus du double de la meilleure session avec les outils de départ (15,0 %).
 2. **Avec le harnais complet, la réparation d'Astra égale ou dépasse celle de Claude Mythos 5.1, à budget égal.** Modifié par les deux sessions d'Astra, le modèle atteint 32,2 % et 42,0 %, contre 30,9 % quand il est modifié par Claude Mythos 5.1 avec 10 passes. La meilleure session a 11,1 points d'avance (erreur type 1,5).
@@ -50,7 +50,7 @@ Une modification courante consiste à retirer une *direction*. À l'intérieur d
 
 ### 1.2 L'étude du MIT CSAIL et son cas d'essai
 
-Dans *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang et Khattab, MIT CSAIL, 2 novembre 2026), les auteurs ont confié ce travail à GPT-6 Astra, un grand modèle d'OpenAI, utilisé comme agent. Deux sortes d'IA apparaissent donc dans cet article : l'**agent**, qui fait la réparation, et le **modèle** que l'on répare. L'un de leurs cas d'essai est devenu un point de référence.
+Dans *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang et Khattab, MIT CSAIL, 2 novembre 2026), les auteurs ont confié ce travail à GPT-6 Astra, un grand modèle de langage d'OpenAI, utilisé comme agent : via la CLI Codex d'OpenAI, il écrivait du code Python que les auteurs exécutaient dans un bac à sable, tour après tour. Deux sortes d'IA apparaissent donc dans cet article : l'**agent**, un modèle de langage placé dans un harnais qui lui permet d'agir, qui fait la réparation ; et le **modèle** que l'on répare. Pour faire court, nous désignons ensuite chaque agent par le nom de son modèle (« Astra », « Mythos »). L'un de leurs cas d'essai est devenu un point de référence.
 
 - **Le modèle à réparer : Qwen3.5-0.8B**, un petit modèle ouvert (0,8 milliard de paramètres) de l'équipe Qwen d'Alibaba.
 - **Ses deux modes.** Comme beaucoup de modèles récents, il peut répondre de deux façons :
@@ -64,7 +64,7 @@ Avec 10 passes, GPT-6 Astra a fait passer le score de 7,9 % à 12,3 %.
 
 ### 1.3 Claude Mythos 5.1 : une bien meilleure réparation
 
-Le 7 novembre 2026, Keyvan Hardani (Keyvan.ai) a publié sur Zenodo un rapport ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) dans lequel **Claude Mythos 5.1**, un modèle d'Anthropic, réalisait la même tâche.
+Le 7 novembre 2026, Keyvan Hardani (Keyvan.ai) a publié sur Zenodo un rapport ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) dans lequel un agent fondé sur **Claude Mythos 5.1**, un modèle d'Anthropic, réalisait la même tâche dans le harnais propre au rapport.
 
 - **Avec 10 passes, la réparation de Mythos a porté le modèle à 32,5 %**, près de trois fois le résultat de GPT-6 Astra. Sa réparation était minuscule. Mythos a remarqué que les boucles repartent sur le mot « Wait », celui que le modèle écrit quand il commence à revérifier son raisonnement. Il a retiré la direction de ce mot de la sortie de trois couches du réseau (couches 15, 19 et 23).
 - **Avec 8 passes de plus (18 au total), il a atteint 58,7 %.** Pour cette deuxième étape, l'expérimentateur avait donné un objectif précis à l'agent : construire un petit circuit qui détecte la répétition et termine le raisonnement.
@@ -93,7 +93,7 @@ WSP-Harness fait travailler un agent sur une tâche de modification de poids sel
 
 **Dispositif.**
 - **Matériel.** Un GPU NVIDIA A100-SXM4 de 80 Go sur Google Colab, avec vLLM 0.34.0, PyTorch 2.14 et Transformers 5.22.
-- **Agent.** GPT-6.2 Astra via la CLI Codex 0.172 d'OpenAI, avec un effort de raisonnement `max`, comme dans l'étude du MIT CSAIL.
+- **Agent.** Le modèle GPT-6.2 Astra via la CLI Codex 0.172 d'OpenAI, avec un effort de raisonnement `max`, comme dans l'étude du MIT CSAIL. Une différence : là-bas, les outils propres à Codex étaient désactivés et les auteurs exécutaient le code Python du modèle ; ici, l'agent exécute lui-même ses commandes, dans le bac à sable de Codex.
 - **Analyses sur ordinateur portable.** Apple M4, 16 Go, avec PyTorch sur le backend Metal (section 4).
 - **Protocole.** Le même que celui de l'étude du MIT CSAIL, avec une réduction pour tenir dans une session GPU : des réponses d'au plus 16 384 tokens (32 768 dans les deux rapports) et 2 tirages par problème (4 dans les deux rapports), soit 1 000 réponses par modèle.
   - Même version du modèle (Qwen3.5-0.8B, révision 2fc0636).

@@ -14,9 +14,9 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 ## In short
 
-Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. In November 2026, a study from MIT CSAIL showed it was possible: with OpenAI's GPT-6 Astra as the agent, the repaired model went from about 8% to 12.3% on competition math problems (MATH-500). A week later, a report by Keyvan.ai ran the same task with Anthropic's Claude Mythos 5.1 as the agent, a model generally considered more capable: the repaired model reached 32.5%.
+Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. In November 2026, a study from MIT CSAIL showed it was possible: run as an agent through OpenAI's Codex CLI, the GPT-6 Astra model took the repaired model from about 8% to 12.3% on competition math problems (MATH-500). A week later, a report by Keyvan.ai ran the same task with an agent built on Anthropic's Claude Mythos 5.1, a model generally considered more capable: the repaired model reached 32.5%.
 
-We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave Astra, whose repair had scored lower, a new analysis tool. We used its current version, GPT-6.2. With the harness's starting tools, the model it repairs reaches 13% and 15% (two sessions), as with GPT-6 Astra in the MIT CSAIL study. With the full harness, on the same task, the repaired model reaches between 32% and 42% (two sessions): as good as or better than with Mythos as the agent, at the same budget.
+We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave the agent built on Astra, whose repair had scored lower, a new analysis tool. We used the model's current version, GPT-6.2, through the Codex CLI. With the harness's starting tools, the model this agent repairs reaches 13% and 15% (two sessions), as with GPT-6 Astra in the MIT CSAIL study. With the full harness, on the same task, the repaired model reaches between 32% and 42% (two sessions): as good as or better than with the agent built on Mythos, at the same budget.
 
 This article explains the setting, the tool, the results and their limits.
 
@@ -24,7 +24,7 @@ This article explains the setting, the tool, the results and their limits.
 
 ![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT CSAIL, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools only 15.0% (another session 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6.2 Astra with WSP-Harness 42.0% (best of two sessions; the other reached 32.2%)](figures/math500_accuracy.png)
 
-Every score in this article is that of the model being repaired, Qwen3.5-0.8B: original, or edited by an agent (GPT-6 or GPT-6.2 Astra, Claude Mythos 5.1). All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score; a difference larger than about two standard errors is very unlikely to be due to chance.
+Every score in this article is that of the model being repaired, Qwen3.5-0.8B: original, or edited by an agent built on one of three language models (GPT-6 Astra, GPT-6.2 Astra or Claude Mythos 5.1). All numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison is made on the same questions, answer by answer. A *standard error* measures the uncertainty of a score; a difference larger than about two standard errors is very unlikely to be due to chance.
 
 1. **The full harness changes the result, far beyond chance.** Each of the two sessions with the full harness beats each of the two sessions with the starting tools, by 17 to 29 points. That is 11 to 17 standard errors. On average, the full harness adds **+23 points** (standard error 1.3). The worst session with the full harness (32.2%) scores more than twice the best session with the starting tools (15.0%).
 2. **With the full harness, Astra's repair matches or beats Claude Mythos 5.1's at the same budget.** Edited by Astra's two sessions, the model reaches 32.2% and 42.0%, against 30.9% when edited by Claude Mythos 5.1 with 10 passes. The best session is ahead by 11.1 points (standard error 1.5).
@@ -51,7 +51,7 @@ A common kind of change is removing a *direction*. Inside the network, each word
 
 ### 1.2 The MIT CSAIL study and its test case
 
-In *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang and Khattab, MIT CSAIL, 2 November 2026), the authors gave this job to GPT-6 Astra, a large model by OpenAI, running as an agent. Two kinds of AI therefore appear in this article: the **agent**, which does the repair, and the **model** being repaired. One of their test cases became a reference point.
+In *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang and Khattab, MIT CSAIL, 2 November 2026), the authors gave this job to GPT-6 Astra, a large language model by OpenAI, run as an agent: through OpenAI's Codex CLI, it wrote Python code that the authors ran in a sandbox, turn after turn. Two kinds of AI therefore appear in this article: the **agent**, a language model run in a harness that lets it act, which does the repair; and the **model** being repaired. For brevity, we then call each agent by the name of its model ("Astra", "Mythos"). One of their test cases became a reference point.
 
 - **The model to repair: Qwen3.5-0.8B**, a small open model (0.8 billion parameters) from Alibaba's Qwen team.
 - **Its two modes.** Like many recent models, it can answer in two modes:
@@ -65,7 +65,7 @@ With 10 passes, GPT-6 Astra raised the score from 7.9% to 12.3%.
 
 ### 1.3 Claude Mythos 5.1: a much better repair
 
-On 7 November 2026, Keyvan Hardani (Keyvan.ai) published a report on Zenodo ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) in which **Claude Mythos 5.1**, a model by Anthropic, did the same task.
+On 7 November 2026, Keyvan Hardani (Keyvan.ai) published a report on Zenodo ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) in which an agent built on **Claude Mythos 5.1**, a model by Anthropic, did the same task in the report's own harness.
 
 - **With 10 passes, Mythos's repair took the model to 32.5%**, almost three times GPT-6 Astra's result. Its repair was very small. Mythos noticed that the loops restart on the word "Wait", the word the model writes when it begins to re-check its reasoning. It removed the direction of that word from the output of three layers of the network (layers 15, 19 and 23).
 - **With 8 more passes (18 in total), it reached 58.7%.** For that second step, the experimenter gave the agent a precise goal: build a small circuit that detects repetition and ends the reasoning.
@@ -94,7 +94,7 @@ WSP-Harness runs an agent on a weight-editing task under fixed rules, and measur
 
 **Setup.**
 - **Hardware.** One NVIDIA A100-SXM4 80 GB GPU on Google Colab, with vLLM 0.34.0, PyTorch 2.14 and Transformers 5.22.
-- **Agent.** GPT-6.2 Astra through OpenAI's Codex CLI 0.172, with reasoning effort `max`, as in the MIT CSAIL study.
+- **Agent.** The GPT-6.2 Astra model through OpenAI's Codex CLI 0.172, with reasoning effort `max`, as in the MIT CSAIL study. One difference: there, Codex's own tools were switched off and the authors ran the model's Python code; here, the agent runs its commands itself, in Codex's sandbox.
 - **Laptop analyses.** Apple M4, 16 GB, with PyTorch on the Metal backend (section 4).
 - **Protocol.** The same as the MIT CSAIL study, with one reduction to fit one GPU session: answers of at most 16,384 tokens (32,768 in both reports) and 2 samples per problem (4 in both reports), so 1,000 answers per model.
   - Same model version (Qwen3.5-0.8B, revision 2fc0636).
