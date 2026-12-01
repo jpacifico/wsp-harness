@@ -77,7 +77,7 @@ fig.text(0.06, 0.40, "WSP-Harness: an open harness\nfor weight-editing agents", 
 fig.text(0.06, 0.12, "Qwen3.5-0.8B · MATH-500 · 10 passes", fontsize=8.5, family=MONO, color=TEXT2, ha="left")
 ax = fig.add_axes([0.66, 0.16, 0.30, 0.62])
 ax.set_facecolor(SURFACE)
-thumb = [("without\nthe new tool", 15.0, False), ("full\nharness", 42.0, True)]
+thumb = [("basic\ntools", 15.0, False), ("full\nharness", 42.0, True)]
 for xi, (label, acc, ours) in enumerate(thumb):
     ax.bar(xi, acc, width=0.62, color=ACCENT if ours else GREY, zorder=3)
     ax.text(xi, acc + 1.2, f"{acc:.0f}%", ha="center", va="bottom", family=MONO, fontsize=12,
