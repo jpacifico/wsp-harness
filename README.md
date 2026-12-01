@@ -68,7 +68,7 @@ Each configuration sets `root`, the folder where its work goes (`/content/...` o
 | [configs/qwen35_math_branches_18.toml](configs/qwen35_math_branches_18.toml), `_18f` | Continuations of session 1 to 18 passes (without and with `wsp fork`) |
 | [configs/qwen35_math_s1s3.toml](configs/qwen35_math_s1s3.toml) | Continuation of session 1 with session 3's edit imported (three sessions, 28 passes in all) |
 
-A session can start from another one: `continue_session` adds passes to a finished session, `rewind` cuts a session back to an earlier point, `import_edits` applies the kept edits of another session, and `restore_from` starts from another experiment's backup.
+A session can start from another one: `continue_session` adds passes to a finished session, `rewind` cuts a session back to an earlier point, `import_edits` applies the kept edits of another session (and gives the agent the list of the practice problems that session used), and `restore_from` starts from another experiment's backup.
 
 ## Steps
 
