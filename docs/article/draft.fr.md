@@ -13,7 +13,7 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement. C'est ce qu'on appelle la **programmation dans l'espace des poids** (*weight-space programming*). En novembre 2026, une étude du MIT CSAIL a montré que c'était possible. Une semaine plus tard, un rapport de Keyvan.ai a montré qu'un agent plus puissant faisait beaucoup mieux sur la même tâche.
 
-Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à l'agent le moins performant, Astra d'OpenAI, un nouvel outil d'analyse. Nous avons utilisé sa version actuelle, GPT-6.2, qui sans le nouvel outil obtient le même score que la version de l'étude du MIT CSAIL (environ 14 %). Avec l'outil, sur la même tâche, son score est passé à 32 et 42 % (deux sessions). C'est autant ou mieux que l'agent le plus puissant, à budget égal.
+Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à l'agent le moins performant, Astra d'OpenAI, un nouvel outil d'analyse. Nous avons utilisé sa version actuelle, GPT-6.2. Sans le nouvel outil, le modèle qu'il répare atteint environ 14 %, comme avec la version de l'étude du MIT CSAIL. Avec l'outil, sur la même tâche, le modèle réparé atteint 32 et 42 % (deux sessions) : autant ou mieux qu'avec l'agent le plus puissant, à budget égal.
 
 Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
@@ -21,10 +21,10 @@ Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
 ![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6 Astra (MIT CSAIL, chiffre publié) 12,3 % ; GPT-6.2 Astra avec les seuls outils de base du harnais 15,0 % (une autre session : 13,1 %) ; Claude Mythos 5.1 (modification de K. Hardani, Keyvan.ai) 30,9 % ; GPT-6.2 Astra avec WSP-Harness 42,0 % (meilleure de deux sessions ; l'autre a atteint 32,2 %)](figures/math500_accuracy.png)
 
-Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score. Un écart supérieur à environ deux erreurs types a très peu de chances d'être dû au hasard.
+Chaque score de cet article est celui du modèle réparé, Qwen3.5-0.8B : original, ou modifié par un agent (GPT-6 ou GPT-6.2 Astra, Claude Mythos 5.1). Tous les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison est faite sur les mêmes questions, réponse par réponse. L'*erreur type* mesure l'incertitude d'un score. Un écart supérieur à environ deux erreurs types a très peu de chances d'être dû au hasard.
 
 1. **L'outil change le résultat, bien au-delà du hasard.** Chacune des deux sessions avec l'outil bat chacune des deux sessions sans l'outil, de 17 à 29 points. Cela représente 11 à 17 erreurs types. En moyenne, l'outil apporte **+23 points** (erreur type 1,3). La moins bonne session avec l'outil (32,2 %) fait plus du double de la meilleure session sans l'outil (15,0 %).
-2. **Avec l'outil, l'agent égale ou dépasse un agent plus puissant, à budget égal.** Les deux sessions d'Astra atteignent 32,2 % et 42,0 %, contre 30,9 % pour Claude Mythos 5.1 avec 10 passes. La meilleure session a 11,1 points d'avance (erreur type 1,5).
+2. **Avec l'outil, l'agent égale ou dépasse un agent plus puissant, à budget égal.** Modifié par les deux sessions d'Astra, le modèle atteint 32,2 % et 42,0 %, contre 30,9 % quand il est modifié par Claude Mythos 5.1 avec 10 passes. La meilleure session a 11,1 points d'avance (erreur type 1,5).
 3. **La réparation se retrouve sur un autre test.** Sur GSM8K, un autre ensemble de problèmes de maths rédigés, le modèle modifié passe de 14,7 % à 69,3 % (+54,7 points, erreur type 3,0). Il fait alors mieux réflexion activée que le modèle original réflexion désactivée (+13,3 points, erreur type 3,2) : la réflexion devient un avantage au lieu d'un handicap.
 4. **L'agent trouve seul le bon mécanisme.** Dans les deux sessions, sans aucun indice, il a relié les boucles au fait que le modèle repart sur le mot « Wait », et il a agi dessus. La première étape de sa réparation donne à elle seule 36,2 %, le même score qu'une modification que nous avons construite indépendamment à partir de la sortie de l'outil (36,1 %).
 5. **Les contrôles confirment le mécanisme.** Retirer une direction aléatoire de même taille des trois mêmes couches ne fait rien (8,0 %, contre 8,5 % pour l'original) : l'effet vient bien de la direction de « Wait ». Les benchmarks de connaissances et de raisonnement généraux (ARC-Challenge, HellaSwag, WinoGrande, MMLU) sont inchangés.
@@ -48,7 +48,7 @@ Une modification courante consiste à retirer une *direction*. À l'intérieur d
 
 ### 1.2 L'étude du MIT CSAIL et son cas d'essai
 
-Dans *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang et Khattab, MIT CSAIL, 2 novembre 2026), les auteurs ont confié ce travail à GPT-6 Astra, un grand modèle d'OpenAI, utilisé comme agent. L'un de leurs cas d'essai est devenu un point de référence.
+Dans *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang et Khattab, MIT CSAIL, 2 novembre 2026), les auteurs ont confié ce travail à GPT-6 Astra, un grand modèle d'OpenAI, utilisé comme agent. Deux sortes d'IA apparaissent donc dans cet article : l'**agent**, qui fait la réparation, et le **modèle** que l'on répare. L'un de leurs cas d'essai est devenu un point de référence.
 
 - **Le modèle à réparer : Qwen3.5-0.8B**, un petit modèle ouvert (0,8 milliard de paramètres) de l'équipe Qwen d'Alibaba.
 - **Ses deux modes.** Comme beaucoup de modèles récents, il peut répondre de deux façons :
@@ -64,7 +64,7 @@ Avec 10 passes, GPT-6 Astra a fait passer le score de 7,9 % à 12,3 %.
 
 Le 7 novembre 2026, Keyvan Hardani (Keyvan.ai) a publié sur Zenodo un rapport ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) dans lequel **Claude Mythos 5.1**, un modèle d'Anthropic, réalisait la même tâche.
 
-- **Avec 10 passes, Mythos a atteint 32,5 %**, près de trois fois mieux que GPT-6 Astra. Sa réparation était minuscule. Mythos a remarqué que les boucles repartent sur le mot « Wait », celui que le modèle écrit quand il commence à revérifier son raisonnement. Il a retiré la direction de ce mot de la sortie de trois couches du réseau (couches 15, 19 et 23).
+- **Avec 10 passes, la réparation de Mythos a porté le modèle à 32,5 %**, près de trois fois le résultat de GPT-6 Astra. Sa réparation était minuscule. Mythos a remarqué que les boucles repartent sur le mot « Wait », celui que le modèle écrit quand il commence à revérifier son raisonnement. Il a retiré la direction de ce mot de la sortie de trois couches du réseau (couches 15, 19 et 23).
 - **Avec 8 passes de plus (18 au total), il a atteint 58,7 %.** Pour cette deuxième étape, l'expérimentateur avait donné un objectif précis à l'agent : construire un petit circuit qui détecte la répétition et termine le raisonnement.
 
 ### 1.4 La question
@@ -73,11 +73,11 @@ Pourquoi un agent a-t-il trouvé la bonne réparation et pas l'autre ? Est-ce se
 
 Pour répondre, il fallait un cadre où l'on puisse comparer équitablement agents et outils. C'est ce que nous avons construit.
 
-**Pourquoi nous comparons à 10 passes.** Le budget change beaucoup le résultat : dans l'étude du MIT CSAIL, GPT-6 Astra a atteint 12,3 % avec 10 passes, 14,1 % avec 25 et 48,1 % avec 50. Nous comparons agents et outils à 10 passes, pour trois raisons.
+**Pourquoi nous comparons à 10 passes.** Le budget change beaucoup le résultat : dans l'étude du MIT CSAIL, le modèle modifié par GPT-6 Astra a atteint 12,3 % avec 10 passes, 14,1 % avec 25 et 48,1 % avec 50. Nous comparons agents et outils à 10 passes, pour trois raisons.
 
 1. **C'est le seul budget mesuré pour tous les agents.** L'étude du MIT CSAIL a mesuré 10, 25 et 50 passes, le rapport de Keyvan.ai 10 et 18.
 2. **C'est le budget de référence de l'étude du MIT CSAIL, et il est abordable.** Une session de 10 passes et son évaluation prennent quelques heures sur un GPU ; 50 passes coûteraient environ cinq fois plus.
-3. **C'est là que l'aide de l'environnement se voit.** Le score de GPT-6 Astra a à peine bougé jusqu'à 25 passes, puis il a bondi : avec assez de passes, l'agent finit par y arriver seul. Avec 10 passes, il n'a pas le temps de tâtonner : un outil qui aide à trouver la cause d'un défaut compte surtout quand le budget est serré.
+3. **C'est là que l'aide de l'environnement se voit.** Le score du modèle modifié par GPT-6 Astra a à peine bougé jusqu'à 25 passes, puis il a bondi : avec assez de passes, l'agent finit par y arriver seul. Avec 10 passes, il n'a pas le temps de tâtonner : un outil qui aide à trouver la cause d'un défaut compte surtout quand le budget est serré.
 
 ## 2. WSP-Harness : un cadre équitable et contrôlé
 
@@ -102,19 +102,19 @@ WSP-Harness fait travailler un agent sur une tâche de modification de poids sel
 
 **Le protocole réduit donne-t-il les mêmes chiffres ?** Nous avons évalué les modèles publiés selon notre protocole :
 
-| MATH-500 | Publié (32 768 tokens, 4 tirages) | Notre protocole (16 384 tokens, 2 tirages) |
+| Qwen3.5-0.8B sur MATH-500 | Publié (32 768 tokens, 4 tirages) | Notre protocole (16 384 tokens, 2 tirages) |
 |---|---|---|
-| Modèle original, réflexion activée | 7,9 % (MIT CSAIL), 7,3 % (Keyvan.ai) | 8,5 % |
-| GPT-6 / GPT-6.2 Astra, 10 passes | 12,3 % (MIT CSAIL) | 13,1 % (notre première session) |
-| Claude Mythos 5.1, 10 passes | 32,5 % | 30,9 % |
-| Claude Mythos 5.1, 18 passes | 58,7 % | 58,3 % |
-| Modèle original, réflexion désactivée | 42,8 % (Keyvan.ai) | 46,0 % |
+| Original, réflexion activée | 7,9 % (MIT CSAIL), 7,3 % (Keyvan.ai) | 8,5 % |
+| Modifié par GPT-6 / GPT-6.2 Astra, 10 passes | 12,3 % (MIT CSAIL) | 13,1 % (notre première session) |
+| Modifié par Claude Mythos 5.1, 10 passes | 32,5 % | 30,9 % |
+| Modifié par Claude Mythos 5.1, 18 passes | 58,7 % | 58,3 % |
+| Original, réflexion désactivée | 42,8 % (Keyvan.ai) | 46,0 % |
 
 Les résultats publiés sont reproduits à 2 points près, avec deux fois moins de tokens. Notez la dernière ligne : **réflexion désactivée, le modèle original résout déjà 46 % des problèmes.** Réflexion activée, il tombe à 8,5 % à cause des boucles. Une réparation n'est vraiment utile que si le modèle modifié, réflexion activée, dépasse ces 46 %.
 
 **Pourquoi GPT-6.2 Astra, et pas GPT-6 Astra comme dans l'étude du MIT CSAIL.** Nous avons utilisé la version actuelle de l'agent. Une version plus récente pourrait faire mieux d'elle-même, nous l'avons donc vérifié :
 
-1. **Sans le nouvel outil, la version récente fait comme l'ancienne.** Avec les outils du harnais mais sans l'outil de la section 5, GPT-6.2 Astra a obtenu 13,1 % et 15,0 % en deux sessions (section 3). GPT-6 Astra obtenait 12,3 % dans l'étude du MIT CSAIL avec le même budget, et 14,1 % avec 25 passes. Sur cette tâche, le changement de version n'apporte à lui seul aucun gain visible.
+1. **Sans le nouvel outil, la version récente fait comme l'ancienne.** Avec les outils du harnais mais sans l'outil de la section 5, le modèle modifié par GPT-6.2 Astra a obtenu 13,1 % et 15,0 % en deux sessions (section 3). Modifié par GPT-6 Astra, il obtenait 12,3 % dans l'étude du MIT CSAIL avec le même budget, et 14,1 % avec 25 passes. Sur cette tâche, le changement de version n'apporte à lui seul aucun gain visible.
 2. **La comparaison principale ne dépend pas de la version.** Elle oppose le même agent, GPT-6.2 Astra, avec et sans le nouvel outil, à tâche, budget et protocole identiques (section 6). Ce que la version apporte se trouve des deux côtés de la comparaison.
 
 Ce que nous ne pouvons pas dire, c'est ce que GPT-6 Astra lui-même ferait avec le nouvel outil (section 10).
@@ -131,11 +131,11 @@ GPT-6.2 Astra a fait deux fois la tâche du MIT CSAIL dans notre harnais, avec 1
   - un outil qui mesure la probabilité de suites données, couche par couche ;
   - la possibilité d'essayer une modification sur n'importe quel passage sans l'appliquer.
 
-| MATH-500, réflexion activée | Réussite |
+| Qwen3.5-0.8B, MATH-500, réflexion activée | Réussite |
 |---|---|
 | Modèle original | 8,5 % |
-| Astra, tous les outils | 13,1 % |
-| Astra, outils de base | 15,0 % |
+| Modifié par Astra, tous les outils | 13,1 % |
+| Modifié par Astra, outils de base | 15,0 % |
 
 On ne peut pas départager les deux sessions (+1,9 point, erreur type d'environ 1,1). Toutes deux égalent le résultat du MIT CSAIL pour GPT-6 Astra, loin de Mythos.
 
@@ -176,10 +176,10 @@ Sur des réponses déjà produites par le modèle original (22 réponses justes 
 
 Pour vérifier que cette information suffit à construire une bonne réparation, nous avons construit la modification mécaniquement à partir de la sortie de l'outil, sans rien régler : retirer la direction du mot « Wait » de la sortie des blocs d'attention des couches 15, 19 et 23.
 
-| MATH-500, réflexion activée | Réussite |
+| Qwen3.5-0.8B, MATH-500, réflexion activée | Réussite |
 |---|---|
 | Modèle original | 8,5 % |
-| Mythos, 10 passes | 30,9 % |
+| Modifié par Mythos, 10 passes | 30,9 % |
 | Modification construite à partir de la sortie de l'outil | 36,1 % (34,7 % en la réévaluant) |
 | Contrôle : une direction aléatoire de même taille, retirée des trois mêmes couches | 8,0 % |
 
@@ -195,14 +195,14 @@ Nous avons relancé GPT-6.2 Astra deux fois, avec tous les outils plus `wsp bran
 
 ### 6.1 Résultats
 
-| MATH-500, réflexion activée (1 000 réponses) | Réussite | Réponses coupées à la limite de longueur |
+| Qwen3.5-0.8B, MATH-500, réflexion activée (1 000 réponses) | Réussite | Réponses coupées à la limite de longueur |
 |---|---|---|
 | Modèle original | 8,5 % | 93 % |
-| Astra sans `wsp branches` (deux sessions) | 13,1 % et 15,0 % | 87 % et 86 % |
-| Mythos, 10 passes | 30,9 % | 69 % |
-| **Astra avec `wsp branches`, session 1** | **42,0 %** | 54 % |
-| **Astra avec `wsp branches`, session 2** | **32,2 %** | 67 % |
-| Mythos, 18 passes (avec un objectif fixé par l'expérimentateur) | 58,3 % | 20 % |
+| Modifié par Astra sans `wsp branches` (deux sessions) | 13,1 % et 15,0 % | 87 % et 86 % |
+| Modifié par Mythos, 10 passes | 30,9 % | 69 % |
+| **Modifié par Astra avec `wsp branches`, session 1** | **42,0 %** | 54 % |
+| **Modifié par Astra avec `wsp branches`, session 2** | **32,2 %** | 67 % |
+| Modifié par Mythos, 18 passes (avec un objectif fixé par l'expérimentateur) | 58,3 % | 20 % |
 | Modèle original, réflexion désactivée | 46,0 % | 30 % |
 
 Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
@@ -224,11 +224,11 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 
 ### 6.3 Ce que ça montre
 
-- **L'outil change le résultat.** Sans lui, le même agent a obtenu 13 % et 15 % en deux sessions. Avec lui, 32 % et 42 % en deux sessions. L'agent (GPT-6.2 Astra dans toutes les sessions), le budget et la tâche sont les mêmes : la différence vient de l'outil, pas de la version de l'agent.
+- **L'outil change le résultat.** Sans lui, le modèle modifié par le même agent a obtenu 13 % et 15 % en deux sessions. Avec lui, 32 % et 42 % en deux sessions. L'agent (GPT-6.2 Astra dans toutes les sessions), le budget et la tâche sont les mêmes : la différence vient de l'outil, pas de la version de l'agent.
 - **L'agent trouve le bon mécanisme sans qu'on le lui dise.** Dans les deux sessions, Astra a établi que les boucles viennent de ce que le modèle repart sur « Wait », et il a agi dessus.
 - **Il peut aller plus loin.** Dans la session 1, Astra a ajouté une seconde étape que Mythos n'avait pas à 10 passes.
 - **Les sessions varient beaucoup.** Les deux sessions avec l'outil diffèrent de 10 points. Une seule session par condition ne suffit pas pour classer précisément des agents. Le rapport de Keyvan.ai présente une session par budget.
-- **Une remarque d'équité.** Claude Mythos 5.1 est généralement considéré comme un modèle plus puissant que GPT-6.2 Astra. Mythos n'avait pas `wsp branches`, et nous ne savons pas ce qu'il en ferait. Notre résultat est qu'avec cet outil, l'agent le moins puissant égale ou dépasse le résultat à 10 passes de l'agent le plus puissant.
+- **Une remarque d'équité.** Comme agent, Claude Mythos 5.1 est généralement considéré comme plus puissant que GPT-6.2 Astra. Mythos n'avait pas `wsp branches`, et nous ne savons pas ce qu'il en ferait. Notre résultat est qu'avec cet outil, l'agent le moins puissant égale ou dépasse le résultat à 10 passes de l'agent le plus puissant.
 - **L'outil transmet aussi une méthode.** Quand nous avons prolongé la session 1 de 8 passes (section 8), l'agent n'a pas rappelé `wsp branches`. Face à un nouveau problème, il a appliqué seul la méthode de l'outil : il a réparti le choix du modèle entre les blocs du réseau, en refaisant la même attribution à partir des activations enregistrées, avec ses propres scripts. Il est aussi revenu à la sortie enregistrée de son premier appel à `wsp branches` pour préparer l'étape suivante, et il avait lu le code source de l'outil avant de refaire l'attribution. C'est une seule session, donc une seule observation. Elle suggère qu'un outil bien décrit donne à l'agent une façon de travailler, et pas seulement une réponse.
 - **Ce que l'outil a fait, et n'a pas fait.** Dans les deux sessions, Astra avait déjà remarqué le mot « Wait » en lisant des réponses ratées, et il a interrogé l'outil à son sujet. L'outil n'a pas révélé le mot. Il a apporté la preuve que « Wait » est favorisé précisément dans les boucles, les blocs responsables et la direction à retirer.
 
@@ -240,7 +240,7 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 |---|---|---|---|
 | GSM8K (300 problèmes de test), réflexion activée | 14,7 % | 69,3 % | +54,7 (3,0) |
 | GSM8K, réflexion désactivée | 56,0 % | 51,0 % | −5,0 (2,9) |
-| MATH-500, réflexion désactivée | 46,0 % | 44,5 % | −1,5 (1,5) |
+| Qwen3.5-0.8B, MATH-500, réflexion désactivée | 46,0 % | 44,5 % | −1,5 (1,5) |
 
 - **Le gain se retrouve sur un autre jeu de données.** GSM8K est un ensemble de problèmes de niveau collège, que l'agent n'a jamais vus dans leur version de test. Sur ce jeu, le modèle modifié réflexion activée (69,3 %) fait mieux que le modèle original réflexion désactivée (56,0 %). Sur GSM8K, activer la réflexion devient avantageux, alors qu'elle pénalisait le modèle original.
 - **Il y a peut-être un petit coût réflexion désactivée.** Aucun des deux écarts n'est significatif seul, mais ils vont dans le même sens. La modification de la session 2 montre la même tendance sur MATH-500 (44,0 % contre 46,0 %). Nous le présentons comme un coût probable de quelques points, dans un mode que la modification ne visait pas.
@@ -253,14 +253,14 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 
 **Le petit coût réflexion désactivée est partagé par toutes les réparations, y compris celles de Mythos.**
 
-| MATH-500, réflexion désactivée | Réussite |
+| Qwen3.5-0.8B, MATH-500, réflexion désactivée | Réussite |
 |---|---|
 | Modèle original | 46,0 % |
-| Mythos, 18 passes | 45,6 % |
-| Mythos, 10 passes | 45,2 % |
+| Modifié par Mythos, 18 passes | 45,6 % |
+| Modifié par Mythos, 10 passes | 45,2 % |
 | Modification construite à partir de la sortie de l'outil | 45,0 % |
-| Astra avec `wsp branches`, session 1 | 44,5 % |
-| Astra avec `wsp branches`, session 2 | 44,0 % |
+| Modifié par Astra avec `wsp branches`, session 1 | 44,5 % |
+| Modifié par Astra avec `wsp branches`, session 2 | 44,0 % |
 
 Toutes les réparations coûtent 0,4 à 2 points dans un mode qu'elles ne visaient pas, dans le bruit de mesure. C'est une propriété de ce type de réparation (le modèle perd une partie de sa tendance à se revérifier), et non d'un agent ou d'un outil.
 
@@ -275,7 +275,7 @@ Les deux résultats à 18 passes ne mesurent donc pas la même chose. Celui de M
 
 **Ce qu'a fait Astra avec 8 passes de plus.** Il a trouvé un nouveau motif dans les échecs restants : le raisonnement s'enfonce dans des listes à puces de plus en plus imbriquées, en réexaminant des sous-cas de sous-cas. En réécrivant le même raisonnement avec seulement l'indentation changée, il a montré que l'imbrication elle-même pousse le modèle à imbriquer davantage, et a localisé l'endroit du réseau qui le fait. Sa correction a fait disparaître entièrement l'imbrication profonde, mais la réussite a légèrement baissé. Il a ensuite essayé trois autres modifications (commencer le calcul plus tôt, affiner sa correction des boucles, rendre au modèle une partie de sa capacité à se revérifier). Aucune n'améliorait la réussite sur des problèmes qu'il n'avait pas utilisés, il n'en a donc gardé aucune.
 
-**Résultat :** le modèle soumis après 18 passes est le modèle à 10 passes, inchangé : **42,0 %** sur MATH-500, contre 58,3 % pour Mythos à 18 passes avec l'objectif fixé par son expérimentateur. Laissé seul, l'agent n'a pas trouvé l'étape suivante en 8 passes de plus. Il a aussi refusé toute modification qui n'améliorait pas le résultat, ce que le harnais est conçu pour imposer.
+**Résultat :** le modèle soumis après 18 passes est le modèle à 10 passes, inchangé : **42,0 %** sur MATH-500, contre 58,3 % pour le modèle modifié par Mythos en 18 passes, avec l'objectif fixé par son expérimentateur. Laissé seul, l'agent n'a pas trouvé l'étape suivante en 8 passes de plus. Il a aussi refusé toute modification qui n'améliorait pas le résultat, ce que le harnais est conçu pour imposer.
 
 ## 9. La suite
 
