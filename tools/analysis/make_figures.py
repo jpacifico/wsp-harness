@@ -110,7 +110,7 @@ bg.text(L, 572, "FANNING THE SPARKS\nOF WEIGHT-SPACE\nPROGRAMMING", ha="left", v
         fontweight="bold", color="white", linespacing=1.08)
 bg.text(L, 352, "AN OPEN HARNESS FOR\nWEIGHT-EDITING AI AGENTS", ha="left", va="top", fontsize=17, fontweight="bold",
         color="#ffc14d", linespacing=1.25)
-bg.text(L, 176, "QWEN3.5-0.8B ON MATH-500: 8.5% → 42%", ha="left", va="baseline", fontsize=11.5, fontweight="bold",
+bg.text(L, 176, "QWEN3.5-0.8B ON MATH-500: 8.5% → 42%", ha="left", va="baseline", fontsize=12.2, fontweight="bold",
         color="#ffd88a")
 bg.add_patch(FancyBboxPatch((L, 60), 290, 60, boxstyle="round,pad=0,rounding_size=30", fc="#ffb347", ec="none"))
 bg.text(L + 145, 90, "WSP-Harness", ha="center", va="center", fontsize=12.5, fontweight="bold", color="#1a1300")
