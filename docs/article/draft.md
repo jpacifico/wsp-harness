@@ -252,7 +252,7 @@ Comparisons on the same answers (standard error in brackets):
 - **The gain carries over to another dataset.** GSM8K is a set of grade-school word problems that the agent never saw in its test form. On it, the edited model with thinking enabled (69.3%) does better than the original model with thinking disabled (56.0%). On GSM8K, enabling thinking becomes worthwhile, whereas it hurt the original model.
 - **There may be a small cost with thinking disabled.** Neither difference is significant on its own, but both go the same way. Session 2's change shows the same pattern on MATH-500 (44.0% against 46.0%). We report it as a probable cost of a few points in a mode the change did not target.
 
-**General benchmarks are unchanged.** On four standard benchmarks (LM Evaluation Harness, 300 questions per task, 300 per subject for MMLU), the edited model scores within one standard error of the original model:
+**General benchmarks are unchanged.** On four standard benchmarks (LM Evaluation Harness, 300 questions per task, up to 300 per subject for MMLU), the edited model scores within one standard error of the original model:
 
 | Benchmark | Original model | Edited model (session 1) |
 |---|---|---|

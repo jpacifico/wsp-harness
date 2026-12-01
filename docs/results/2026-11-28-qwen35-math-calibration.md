@@ -274,7 +274,7 @@ All edits, Mythos's included, cost 0.4 to 2 points with thinking disabled, withi
 
 Session 1 with thinking enabled beats the original with thinking disabled by +13.3 points (SE 3.2).
 
-**General benchmarks** (LM Evaluation Harness through vLLM, 300 questions per task, MMLU on 300 per subject; session 1's model against the original):
+**General benchmarks** (LM Evaluation Harness through vLLM, 300 questions per task, MMLU on up to 300 per subject; session 1's model against the original):
 
 | Task | Original | Session 1 | Difference |
 |---|---|---|---|
