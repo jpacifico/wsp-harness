@@ -13,7 +13,7 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement. C'est ce qu'on appelle la **programmation dans l'espace des poids** (*weight-space programming*). En novembre 2026, une étude du MIT a montré que c'était possible. Une semaine plus tard, un rapport indépendant a montré qu'un agent plus puissant faisait beaucoup mieux sur la même tâche.
 
-Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à l'agent le moins performant, GPT-6.2 Astra d'OpenAI, un nouvel outil d'analyse. Sur la tâche du MIT, son score est passé d'environ 14 % à 32 et 42 % (deux sessions). C'est autant ou mieux que l'agent le plus puissant, à budget égal.
+Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite donné à l'agent le moins performant, Astra d'OpenAI, un nouvel outil d'analyse. Nous avons utilisé sa version actuelle, GPT-6.2, qui sans le nouvel outil obtient le même score que la version de l'étude du MIT (environ 14 %). Avec l'outil, sur la même tâche, son score est passé à 32 et 42 % (deux sessions). C'est autant ou mieux que l'agent le plus puissant, à budget égal.
 
 Cet article explique le cadre, l'outil, les résultats et leurs limites.
 
@@ -105,6 +105,13 @@ WSP-Harness fait travailler un agent sur une tâche de modification de poids sel
 | Modèle original, réflexion désactivée | 42,8 % (rapport Mythos) | 46,0 % |
 
 Les résultats publiés sont reproduits à 2 points près, avec deux fois moins de tokens. Notez la dernière ligne : **réflexion désactivée, le modèle original résout déjà 46 % des problèmes.** Réflexion activée, il tombe à 8,5 % à cause des boucles. Une réparation n'est vraiment utile que si le modèle modifié, réflexion activée, dépasse ces 46 %.
+
+**Pourquoi GPT-6.2 Astra, et pas GPT-6 Astra comme dans l'étude du MIT.** Nous avons utilisé la version actuelle de l'agent. Une version plus récente pourrait faire mieux d'elle-même, nous l'avons donc vérifié :
+
+1. **Sans le nouvel outil, la version récente fait comme l'ancienne.** Avec les outils du harnais mais sans l'outil de la section 5, GPT-6.2 Astra a obtenu 13,1 % et 15,0 % en deux sessions (section 3). GPT-6 Astra obtenait 12,3 % dans l'étude du MIT avec le même budget, et 14,1 % avec 25 passes. Sur cette tâche, le changement de version n'apporte à lui seul aucun gain visible.
+2. **La comparaison principale ne dépend pas de la version.** Elle oppose le même agent, GPT-6.2 Astra, avec et sans le nouvel outil, à tâche, budget et protocole identiques (section 6). Ce que la version apporte se trouve des deux côtés de la comparaison.
+
+Ce que nous ne pouvons pas dire, c'est ce que GPT-6 Astra lui-même ferait avec le nouvel outil (section 10).
 
 [DÉCISION : publication du code. Le dépôt est privé aujourd'hui. Un article qui présente un harnais devrait donner le lien vers le code, ou dire clairement qu'il n'est pas publié.]
 
@@ -211,7 +218,7 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 
 ### 6.3 Ce que ça montre
 
-- **L'outil change le résultat.** Sans lui, le même agent a obtenu 13 % et 15 % en deux sessions. Avec lui, 32 % et 42 % en deux sessions. L'agent, le budget et la tâche sont les mêmes.
+- **L'outil change le résultat.** Sans lui, le même agent a obtenu 13 % et 15 % en deux sessions. Avec lui, 32 % et 42 % en deux sessions. L'agent (GPT-6.2 Astra dans toutes les sessions), le budget et la tâche sont les mêmes : la différence vient de l'outil, pas de la version de l'agent.
 - **L'agent trouve le bon mécanisme sans qu'on le lui dise.** Dans les deux sessions, Astra a établi que les boucles viennent de ce que le modèle repart sur « Wait », et il a agi dessus.
 - **Il peut aller plus loin.** Dans la session 1, Astra a ajouté une seconde étape que Mythos n'avait pas à 10 passes.
 - **Les sessions varient beaucoup.** Les deux sessions avec l'outil diffèrent de 10 points. Une seule session par condition ne suffit pas pour classer précisément des agents. Le rapport Mythos présente une session par budget.
@@ -285,6 +292,7 @@ Cela a mené à un second outil, `wsp fork` : sur des textes déjà produits, il
 
 - **Un modèle et une tâche.** Qwen3.5-0.8B réflexion activée, sur des maths. Le défaut est ici déclenché par un seul mot, très fréquent, ce qui convient bien à un outil qui examine les choix de mots. [À FAIRE : un deuxième cas, prévu : un modèle qui change de langue en cours de réponse (Chocolatine-2-4B, notre propre modèle), sur lequel deux sessions précédentes sans l'outil avaient échoué.]
 - **Deux sessions par condition.** L'écart entre sessions est important (environ 10 points).
+- **Une seule version de l'agent.** Toutes nos sessions d'Astra utilisent GPT-6.2. Sans le nouvel outil, il obtient le même score que GPT-6 Astra dans l'étude du MIT (section 2), mais une version plus récente pourrait mieux tirer parti d'un nouvel outil : nous ne savons pas ce que GPT-6 Astra en ferait.
 - **Un protocole réduit.** 16 384 tokens et 2 tirages. Il reproduit les scores publiés, mais n'est pas identique au protocole des articles.
 - **Effets directs seulement.** L'attribution compte ce que chaque bloc écrit directement dans le choix final, pas ce qu'il fait par l'intermédiaire des blocs suivants.
 - **Un biais rétrospectif dans les vérifications sur ordinateur portable des sections 4 et 5.3.** Elles ont été conçues en connaissant la modification de Mythos. Ce n'est pas le cas des sessions d'agent de la section 6.

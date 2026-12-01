@@ -14,7 +14,7 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. In November 2026, a study from MIT showed it was possible. A week later, an independent report showed that a stronger agent did much better on the same task.
 
-We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave the weaker agent, OpenAI's GPT-6.2 Astra, a new analysis tool. On the MIT task, its score went from about 14% to between 32% and 42% (two sessions). That is as good as or better than the stronger agent with the same budget.
+We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then gave the weaker agent, OpenAI's Astra, a new analysis tool. We used its current version, GPT-6.2, which without the new tool scores like the version of the MIT study (about 14%). With the tool, on the same task, its score went to between 32% and 42% (two sessions). That is as good as or better than the stronger agent with the same budget.
 
 This article explains the setting, the tool, the results and their limits.
 
@@ -106,6 +106,13 @@ WSP-Harness runs an agent on a weight-editing task under fixed rules, and measur
 | Original model, thinking disabled | 42.8% (Mythos report) | 46.0% |
 
 The published results are reproduced within 2 points with half the tokens. Note the last row: **with thinking disabled, the original model already solves 46% of the problems.** With thinking enabled, it falls to 8.5% because of the loops. A repair is only really useful if the edited model, with thinking enabled, beats this 46%.
+
+**Why GPT-6.2 Astra, and not GPT-6 Astra as in the MIT study.** We used the current version of the agent. A newer version could do better on its own, so we checked it:
+
+1. **Without the new tool, the newer version scores like the older one.** With the harness's tools but without the tool of section 5, GPT-6.2 Astra reached 13.1% and 15.0% in two sessions (section 3). GPT-6 Astra reached 12.3% in the MIT study with the same budget, and 14.1% with 25 passes. On this task, the change of version alone brings no visible gain.
+2. **The main comparison does not depend on the version.** It sets the same agent, GPT-6.2 Astra, with and without the new tool, under the same task, budget and protocol (section 6). Whatever the version adds is on both sides of the comparison.
+
+What we cannot say is how GPT-6 Astra itself would do with the new tool (section 10).
 
 [DECISION: code availability. The repository is private today. An article that presents a harness should link the code, or say plainly that it is not released.]
 
@@ -212,7 +219,7 @@ Comparisons on the same answers (standard error in brackets):
 
 ### 6.3 What this shows
 
-- **The tool changes the outcome.** Without it, the same agent scored 13% and 15% in two sessions. With it, 32% and 42% in two sessions. The agent, budget and task are the same.
+- **The tool changes the outcome.** Without it, the same agent scored 13% and 15% in two sessions. With it, 32% and 42% in two sessions. The agent (GPT-6.2 Astra in every session), budget and task are the same, so the difference comes from the tool, not from the agent's version.
 - **The agent reaches the right mechanism without being told.** In both sessions, Astra found that the loops are driven by the model restarting with "Wait", and acted on it.
 - **It can go further.** In session 1, Astra added a second step that Mythos did not have at 10 passes.
 - **Sessions vary a lot.** The two sessions with the tool differ by 10 points. A single session per condition is not enough to rank agents precisely. The Mythos report presents one session per budget.
@@ -286,6 +293,7 @@ This led to a second tool, `wsp fork`: on saved texts, it continues the model fr
 
 - **One model and one task.** Qwen3.5-0.8B with thinking enabled, on math. The flaw here is triggered by a single, very frequent word, which suits a tool that looks at word choices. [TODO: a second case, planned: a model that switches language mid-answer (Chocolatine-2-4B, our own model), where two earlier sessions without the tool failed.]
 - **Two sessions per condition.** The spread between sessions is large (about 10 points).
+- **One agent version.** All our Astra sessions use GPT-6.2. Without the new tool it scores like GPT-6 Astra in the MIT study (section 2), but a newer version might make better use of a new tool: we do not know what GPT-6 Astra would do with it.
 - **A reduced protocol.** 16,384 tokens and 2 samples. It reproduces the published scores, but it is not identical to the papers' protocol.
 - **Direct effects only.** The attribution counts what each block writes directly into the final choice, not what it does through later blocks.
 - **Hindsight in the laptop checks of sections 4 and 5.3.** They were designed knowing Mythos's change. The agent sessions of section 6 were not.
