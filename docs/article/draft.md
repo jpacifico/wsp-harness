@@ -10,8 +10,6 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 **WSP-Harness, an open harness for weight-editing agents: same agent, same budget, and the repaired Qwen3.5-0.8B goes from 15% to 42% on MATH-500**
 
-*Jonathan Pacifico · [DATE: publication date]*
-
 ## In short
 
 Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. In November 2026, a study from MIT CSAIL showed it was possible. A week later, a report by Keyvan.ai showed that a stronger agent did much better on the same task.
@@ -312,15 +310,3 @@ A second phase is under way: new tools built on this kind of question, other mod
 - K. Hardani. *Weight-Space Programming with Claude Mythos*. Keyvan.ai research report, Zenodo, 7 November 2026. doi:10.5281/zenodo.24036187. Models: keyvan-ai/Mythos-WSP-Qwen3.5-0.8B (revision 4925d718).
 - Qwen Team. Qwen3.5-0.8B, revision 2fc0636.
 - [TODO: related work: direct logit attribution and the logit lens; steering vectors and activation addition; "Wait" as a re-thinking signal (s1); *Interpretable weight-space programming* (arXiv 2611.18114); *Weight-Space Micromachines* (papail.io); *Sketchpad* (arXiv 2611.04434).]
-
-## Glossary
-
-- **Weights**: the numbers inside a neural network, learned in training.
-- **Thinking mode**: the model writes its reasoning before answering. "Thinking enabled" or "disabled" is chosen when the model is called.
-- **Token**: the unit of text the model reads and writes (a word or part of a word). " Wait" (with its leading space) is one token.
-- **Pass**: the unit of the budget. Up to 512 generated answers, or up to 1,024 texts read without generation.
-- **Teacher forcing**: making the model read an existing text and recording what it would have predicted at each position, without generating.
-- **Direction**: a vector in the network's internal representation space. A behaviour can correspond to one direction.
-- **Removing a direction**: changing a layer's output matrix so that it can no longer write along that direction.
-- **Attention block, MLP block**: the two parts of each layer of the network. Each adds its contribution to the internal representation.
-- **Standard error**: the uncertainty of a measured score. A difference larger than about two standard errors is unlikely to be chance.

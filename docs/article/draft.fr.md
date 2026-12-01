@@ -9,8 +9,6 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 **WSP-Harness, un harnais ouvert pour les agents qui modifient des poids : même agent, même budget, et Qwen3.5-0.8B réparé passe de 15 % à 42 % sur MATH-500**
 
-*Jonathan Pacifico · [DATE : date de publication]*
-
 ## En bref
 
 Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement. C'est ce qu'on appelle la **programmation dans l'espace des poids** (*weight-space programming*). En novembre 2026, une étude du MIT CSAIL a montré que c'était possible. Une semaine plus tard, un rapport de Keyvan.ai a montré qu'un agent plus puissant faisait beaucoup mieux sur la même tâche.
@@ -311,15 +309,3 @@ Une deuxième phase est en cours : de nouveaux outils fondés sur ce type de que
 - K. Hardani. *Weight-Space Programming with Claude Mythos*. Rapport de recherche Keyvan.ai, Zenodo, 7 novembre 2026. doi:10.5281/zenodo.24036187. Modèles : keyvan-ai/Mythos-WSP-Qwen3.5-0.8B (révision 4925d718).
 - Équipe Qwen. Qwen3.5-0.8B, révision 2fc0636.
 - [À FAIRE : travaux liés : attribution directe aux logits et *logit lens* ; vecteurs de pilotage (*activation addition*) ; « Wait » comme signal de reprise (s1) ; *Interpretable weight-space programming* (arXiv 2611.18114) ; *Weight-Space Micromachines* (papail.io) ; *Sketchpad* (arXiv 2611.04434).]
-
-## Glossaire
-
-- **Poids** : les nombres à l'intérieur d'un réseau de neurones, appris pendant l'entraînement.
-- **Mode réflexion** : le modèle écrit son raisonnement avant de répondre. On choisit « réflexion activée » ou « désactivée » au moment d'appeler le modèle.
-- **Token** : l'unité de texte que le modèle lit et écrit (un mot ou un morceau de mot). « Wait », avec son espace devant, est un token.
-- **Passe** : l'unité du budget. Jusqu'à 512 réponses générées, ou jusqu'à 1 024 textes lus sans génération.
-- ***Teacher forcing*** : faire lire au modèle un texte existant et relever ce qu'il aurait prédit à chaque position, sans générer.
-- **Direction** : un vecteur de l'espace de représentation interne du réseau. Un comportement peut correspondre à une direction.
-- **Retirer une direction** : modifier la matrice de sortie d'une couche pour qu'elle ne puisse plus écrire selon cette direction.
-- **Bloc d'attention, bloc MLP** : les deux parties de chaque couche du réseau. Chacune ajoute sa contribution à la représentation interne.
-- **Erreur type** : l'incertitude d'un score mesuré. Un écart supérieur à environ deux erreurs types a peu de chances d'être dû au hasard.
