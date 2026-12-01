@@ -162,7 +162,7 @@ def check(ctx):
                        capture_output=True, text=True)
     if r.returncode != 0 or r.stdout.split() != ["True", "True"]:
         raise StepError("torch does not see a GPU with native BF16 (compute capability 8.0 or more). A T4 only emulates BF16: "
-                        "choose an A100 or an L4 in Colab (Runtime > Change runtime type).\n"
+                        "choose an A100, an H100 or an L4 in Colab (Runtime > Change runtime type).\n"
                         + r.stdout + r.stderr[-800:])
     log.info("torch: CUDA and BF16 OK")
     # Some servers compute wrong results with Triton kernels (seen on 2026-11-29: a vector addition came out wrong and
