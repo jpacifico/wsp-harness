@@ -40,7 +40,10 @@ def sandbox_invocations(work) -> list[list[str]]:
             subs.append(line.split()[0])
     flags = [["--full-auto"], ["-s", "workspace-write"], ["--sandbox", "workspace-write"]]
     out = []
-    # Codex >= 0.16x: `codex sandbox [OPTIONS] COMMAND` runs the command under the Linux sandbox
+    # Codex >= 0.14x: `codex sandbox --permission-profile NAME --cd DIR COMMAND`. The built-in profiles start with a
+    # colon; `:workspace` is the one behind `--sandbox workspace-write` (writes in DIR and the temporary folders only).
+    # A name without the colon is looked up in a `[permissions]` table of the configuration, which we do not have.
+    out.append(["codex", "sandbox", "-P", ":workspace", "-C", str(work)])
     out.append(["codex", "sandbox", "-P", "workspace-write", "-C", str(work)])
     out.append(["codex", "sandbox", "-C", str(work)])                       # default permissions
     out.append(["codex", "sandbox", "-C", str(work), "-c", 'sandbox_mode="workspace-write"'])
