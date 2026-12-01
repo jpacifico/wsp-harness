@@ -68,7 +68,8 @@ fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
 print("wrote", OUT / "math500_accuracy.png")
 
 # Thumbnail of the article (cover image on hf.co/blog and in link previews), 1200 x 648 pixels.
-# A weight matrix in blues on a dark gradient, a few edited weights glowing like sparks, the title in white.
+# Shown at about a third of its size in the blog list, next to the title: one big result, few words, large type.
+# A weight matrix in blues on a dark gradient, the edited weights glowing like sparks.
 import numpy as np
 from matplotlib.patches import FancyBboxPatch
 
@@ -82,36 +83,38 @@ c0, c1 = np.array([0x0a, 0x10, 0x2a]) / 255, np.array([0x1d, 0x2f, 0x7a]) / 255
 bg.imshow(c0 * (1 - t) + c1 * t, extent=[0, W, 0, H], origin="lower", aspect="auto")
 bg.set_xlim(0, W); bg.set_ylim(0, H)
 
-# The weight matrix: rounded cells, blue by magnitude, fading toward the title.
-nx, ny, cell, gap = 10, 11, 34, 8
-x0, y0 = W - 40 - nx * (cell + gap), (H - ny * (cell + gap)) / 2 + 4
-sparks = {(6, 7), (7, 7), (6, 6), (2, 3), (8, 2), (4, 9)}
+# The weight matrix on the right edge, fading toward the text.
+nx, ny, cell, gap = 6, 13, 38, 9
+x0, y0 = W - 30 - nx * (cell + gap) + gap, (H - ny * (cell + gap) + gap) / 2
+sparks = {(3, 9), (4, 9), (3, 8), (1, 4), (4, 2)}
 for i in range(nx):
     for j in range(ny):
         x, y = x0 + i * (cell + gap), y0 + j * (cell + gap)
-        fade = min(1.0, 0.35 + i / 5)
         if (i, j) in sparks:
             for r, a in ((3.2, 0.06), (2.3, 0.10), (1.6, 0.18)):
                 bg.add_patch(plt.Circle((x + cell / 2, y + cell / 2), cell * r / 2, color="#ffb347", alpha=a, lw=0))
             col, alpha = "#ffc14d", 1.0
         else:
             v = rng.uniform(0.15, 0.9)
-            col, alpha = plt.cm.Blues(0.35 + 0.6 * v), (0.25 + 0.55 * v) * fade
-        bg.add_patch(FancyBboxPatch((x, y), cell, cell, boxstyle="round,pad=0,rounding_size=6", fc=col, ec="none", alpha=alpha))
-# Small sparks drifting up from the edited weights.
-for _ in range(38):
+            col, alpha = plt.cm.Blues(0.35 + 0.6 * v), (0.25 + 0.55 * v) * min(1.0, 0.3 + i / 4)
+        bg.add_patch(FancyBboxPatch((x, y), cell, cell, boxstyle="round,pad=0,rounding_size=7", fc=col, ec="none", alpha=alpha))
+for _ in range(30):
     sx, sy = list(sparks)[rng.integers(len(sparks))]
     px = x0 + sx * (cell + gap) + cell / 2 + rng.normal(0, 30)
     py = y0 + sy * (cell + gap) + cell / 2 + abs(rng.normal(25, 40))
-    bg.scatter(px, py, s=rng.uniform(1, 9), color="#ffd27a", alpha=rng.uniform(0.3, 0.9), lw=0, zorder=5)
+    bg.scatter(px, py, s=rng.uniform(2, 12), color="#ffd27a", alpha=rng.uniform(0.3, 0.9), lw=0, zorder=5)
 
-# Left side: tag, title, result.
-bg.add_patch(FancyBboxPatch((64, 488), 204, 34, boxstyle="round,pad=0,rounding_size=17", fc="#ffb347", ec="none"))
-bg.text(166, 505, "WSP-Harness", ha="center", va="center", fontsize=8.5, fontweight="bold", color="#1a1300")
-bg.text(64, 455, "Fanning the Sparks\nof Weight-Space\nProgramming", ha="left", va="top", fontsize=19,
-        fontweight="bold", color="white", linespacing=1.12)
-bg.text(64, 150, "15% → 42%", ha="left", va="baseline", fontsize=19, fontweight="bold", color="#ffc14d")
-bg.text(64, 112, "Qwen3.5-0.8B on MATH-500\nsame agent, same budget", ha="left", va="top", linespacing=1.5,
-        fontsize=8, color="#c9d3f5")
+# Left: tag, what is measured, the result, how.
+L = 64
+bg.add_patch(FancyBboxPatch((L, 520), 290, 60, boxstyle="round,pad=0,rounding_size=30", fc="#ffb347", ec="none"))
+bg.text(L + 145, 550, "WSP-Harness", ha="center", va="center", fontsize=12.5, fontweight="bold", color="#1a1300")
+bg.text(L, 425, "Qwen3.5-0.8B on MATH-500", ha="left", va="baseline", fontsize=17, fontweight="bold", color="white")
+r = fig.canvas.get_renderer()
+x = L
+for txt, col in (("15%", "#aab6e0"), (" → ", "#aab6e0"), ("42%", "#ffc14d")):
+    h = bg.text(x, 240, txt, ha="left", va="baseline", fontsize=46, fontweight="bold", color=col)
+    bb = h.get_window_extent(renderer=r).transformed(bg.transData.inverted())
+    x = bb.x1
+bg.text(L, 125, "same agent, same budget", ha="left", va="baseline", fontsize=16, color="#c9d3f5")
 fig.savefig(OUT / "thumbnail.png")
 print("wrote", OUT / "thumbnail.png")
