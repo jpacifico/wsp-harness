@@ -310,4 +310,14 @@ Une deuxième phase est en cours : de nouveaux outils fondés sur ce type de que
 - R. Takehi, J. Teoh, A. Zhang, O. Khattab. *Sparks of Weight-Space Programming*. MIT CSAIL, 2 novembre 2026. https://rikiyat.github.io/blog/weight-space-programming/
 - K. Hardani. *Weight-Space Programming with Claude Mythos*. Rapport de recherche Keyvan.ai, Zenodo, 7 novembre 2026. doi:10.5281/zenodo.24036187. Modèles : keyvan-ai/Mythos-WSP-Qwen3.5-0.8B (révision 4925d718).
 - Équipe Qwen. Qwen3.5-0.8B, révision 2fc0636.
-- [À FAIRE : travaux liés : attribution directe aux logits et *logit lens* ; vecteurs de pilotage (*activation addition*) ; « Wait » comme signal de reprise (s1) ; *Interpretable weight-space programming* (arXiv 2611.18114) ; *Weight-Space Micromachines* (papail.io) ; *Sketchpad* (arXiv 2611.04434).]
+
+Travaux liés :
+
+- Y. Mehta, C. Singh, W. Xu, R. J. Antonello, A. Flinker, N. Mesgarani, M. F. Bonner, N. Jojic, J. Gao. *Interpretable weight-space programming builds transparent transformers and brain encoding models*. arXiv:2611.18114, novembre 2026.
+- D. Papailiopoulos. *Weight-Space Micromachines: Brain Implants for LLMs*. 25 novembre 2026. https://papail.io/blog/weight-space-micromachines-brain/
+- nostalgebraist. *Interpreting GPT: the logit lens*. LessWrong, 2020.
+- N. Elhage et al. *A Mathematical Framework for Transformer Circuits*. Transformer Circuits Thread, Anthropic, 2021.
+- A. Turner et al. *Steering Language Models With Activation Engineering*. arXiv:2308.10248, 2023.
+- A. Arditi et al. *Refusal in Language Models Is Mediated by a Single Direction*. NeurIPS 2024. arXiv:2406.11717.
+- N. Muennighoff et al. *s1: Simple test-time scaling*. arXiv:2501.19393, 2025.
+- S. Bubeck et al. *Sparks of Artificial General Intelligence: Early experiments with GPT-4*. Microsoft Research, arXiv:2303.12712, 2023.
