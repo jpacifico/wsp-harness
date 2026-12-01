@@ -7,7 +7,7 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 # Une IA peut-elle réparer une autre IA en modifiant ses poids ? Un harnais, un outil, et ce qui a changé quand l'agent l'a reçu
 
-*[DÉCISION : auteur, affiliation, date]*
+*Jonathan Pacifico · [DATE : date de publication]*
 
 ## En bref
 
@@ -119,7 +119,7 @@ Les résultats publiés sont reproduits à 2 points près, avec deux fois moins 
 
 Ce que nous ne pouvons pas dire, c'est ce que GPT-6 Astra lui-même ferait avec le nouvel outil (section 10).
 
-[DÉCISION : publication du code. Le dépôt est privé aujourd'hui. Un article qui présente un harnais devrait donner le lien vers le code, ou dire clairement qu'il n'est pas publié.]
+**Code.** WSP-Harness est open source, sous licence MIT : [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness).
 
 ## 3. Premier constat : plus d'outils n'ont pas aidé l'agent
 
@@ -277,26 +277,15 @@ Les deux résultats à 18 passes ne mesurent donc pas la même chose. Celui de M
 
 **Résultat :** le modèle soumis après 18 passes est le modèle à 10 passes, inchangé : **42,0 %** sur MATH-500, contre 58,3 % pour Mythos à 18 passes avec l'objectif fixé par son expérimentateur. Laissé seul, l'agent n'a pas trouvé l'étape suivante en 8 passes de plus. Il a aussi refusé toute modification qui n'améliorait pas le résultat, ce que le harnais est conçu pour imposer.
 
-## 9. Prochaine étape : demander « que se serait-il passé ? »
+## 9. La suite
 
-La session à 18 passes a montré ce que l'agent n'a pas su trouver seul. Il a étudié *comment* le modèle raisonne dans ses échecs restants, mais ne s'est jamais demandé ce qui se serait passé si le modèle avait fait autre chose à un moment donné, par exemple arrêter de réfléchir et rédiger sa réponse.
+La session à 18 passes a aussi montré ce que l'agent n'a jamais fait : il a étudié *comment* le modèle raisonne dans ses échecs restants, mais ne s'est jamais demandé ce qui se serait passé si le modèle avait fait autre chose à un moment donné, par exemple arrêter de réfléchir et rédiger sa réponse. Un test rapide sur un ordinateur portable suggère que la question mérite d'être posée : sur 30 réponses du modèle original qui finissaient en boucle, fermer la réflexion juste avant ou pendant la boucle a donné une réponse juste dans environ quatre cas sur dix.
 
-Nous avons testé cette question sur un ordinateur portable, sur 30 réponses du modèle original qui finissaient en boucle. Nous avons coupé chaque réponse à un point, fermé la réflexion à cet endroit, puis laissé le modèle rédiger sa réponse :
-
-| Point où la réflexion est fermée | Bonnes réponses |
-|---|---|
-| Juste avant que la boucle commence | 11 sur 30 (37 %) |
-| Dans la boucle | 12 sur 30 (40 %) |
-
-Les 30 réponses avaient toutes échoué quand le modèle continuait de réfléchir. Dans environ quatre cas sur dix, le modèle avait déjà la réponse quand il est parti en boucle, et n'a échoué que faute de s'arrêter. Ces taux sont des minimums : les autres essais ont été coupés par la limite de longueur de ce test pendant qu'ils rédigeaient encore leur solution.
-
-Cela a mené à un second outil, `wsp fork` : sur des textes déjà produits, il relance le modèle depuis un point choisi, après un texte imposé facultatif, et note le résultat. Sa description cite des interventions génériques (prendre un autre mot, insérer une phrase, terminer la section en cours : une liste, un bloc de code, une citation ou un bloc de raisonnement) et donne un exemple sur un autre problème. Elle ne dit ni quelle intervention essayer, ni où, ni comment faire faire au réseau.
-
-[À FAIRE : le même test sur le modèle de la session 1 (42 %), et une nouvelle session de 10 passes avec `wsp branches` et `wsp fork`.]
+Une deuxième phase est en cours : de nouveaux outils fondés sur ce type de question, d'autres modèles et d'autres défauts, et d'autres agents sur le même harnais et au même budget. Nous la présenterons dans un prochain article.
 
 ## 10. Limites
 
-- **Un modèle et une tâche.** Qwen3.5-0.8B réflexion activée, sur des maths. Le défaut est ici déclenché par un seul mot, très fréquent, ce qui convient bien à un outil qui examine les choix de mots. [À FAIRE : un deuxième cas, prévu : un modèle qui change de langue en cours de réponse (Chocolatine-2-4B, notre propre modèle), sur lequel deux sessions précédentes sans l'outil avaient échoué.]
+- **Un modèle et une tâche.** Qwen3.5-0.8B réflexion activée, sur des maths. Le défaut est ici déclenché par un seul mot, très fréquent, ce qui convient bien à un outil qui examine les choix de mots. D'autres modèles et d'autres défauts sont laissés à une phase ultérieure.
 - **Deux sessions par condition.** L'écart entre sessions est important (environ 10 points).
 - **Une seule version de l'agent.** Toutes nos sessions d'Astra utilisent GPT-6.2. Sans le nouvel outil, il obtient le même score que GPT-6 Astra dans l'étude du MIT (section 2), mais une version plus récente pourrait mieux tirer parti d'un nouvel outil : nous ne savons pas ce que GPT-6 Astra en ferait.
 - **Un protocole réduit.** 16 384 tokens et 2 tirages. Il reproduit les scores publiés, mais n'est pas identique au protocole des articles.
@@ -306,9 +295,10 @@ Cela a mené à un second outil, `wsp fork` : sur des textes déjà produits, il
 
 ## 11. Reproduire
 
-[DÉCISION : dépôt public ou non ; dépôts Hugging Face des modèles modifiés.]
+- Code : [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness) (licence MIT).
+- Le modèle modifié de la session 1 (42,0 %), avec ses scripts de modification : [À FAIRE : lien Hugging Face à la publication].
 
-- Harnais et pipeline : `python pipeline.py --config configs/qwen35_math_branches.toml all`. Sans le nouvel outil : `configs/qwen35_math.toml` et `configs/qwen35_math_basic.toml`. Réplication : `configs/qwen35_math_branches_r2.toml`. Suite à 18 passes : `configs/qwen35_math_branches_18.toml`. Session avec `wsp fork` : `configs/qwen35_math_fork.toml`.
+- Harnais et pipeline : `python pipeline.py --config configs/qwen35_math_branches.toml all`. Sans le nouvel outil : `configs/qwen35_math.toml` et `configs/qwen35_math_basic.toml`. Réplication : `configs/qwen35_math_branches_r2.toml`. Suite à 18 passes : `configs/qwen35_math_branches_18.toml`.
 - Vérifications sur ordinateur portable : `tools/analysis/` (`offline_checks.py`, `restart_checks.py`, `wait_edit.py`, `mac_generate.py`, `fork_checks.py`).
 - La modification construite à partir de la sortie de l'outil : `tools/analysis/wait_edit.py build OUT 15,19,23 ĠWait`, évaluée avec `python pipeline.py --config configs/qwen35_math.toml eval-refs`.
 

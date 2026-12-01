@@ -8,7 +8,7 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 # Can an AI repair another AI by editing its weights? A harness, a tool, and what changed when the agent got it
 
-*[DECISION: author line, affiliation, date]*
+*Jonathan Pacifico · [DATE: publication date]*
 
 ## In short
 
@@ -120,7 +120,7 @@ The published results are reproduced within 2 points with half the tokens. Note 
 
 What we cannot say is how GPT-6 Astra itself would do with the new tool (section 10).
 
-[DECISION: code availability. The repository is private today. An article that presents a harness should link the code, or say plainly that it is not released.]
+**Code.** WSP-Harness is open source, under the MIT license: [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness).
 
 ## 3. First finding: more tools did not help the agent
 
@@ -278,26 +278,15 @@ The two 18-pass results therefore do not measure the same thing. Mythos's measur
 
 **Result:** the model submitted after 18 passes is the 10-pass model, unchanged: **42.0%** on MATH-500, against 58.3% for Mythos at 18 passes with its experimenter-set goal. Left on its own, the agent did not find the next step in 8 more passes. It also refused every change that did not improve the result, which is what the harness is designed to enforce.
 
-## 9. Next: asking "what would have happened?"
+## 9. What comes next
 
-The 18-pass session showed what the agent could not find on its own. It studied *how* the model reasons in its remaining failures, but never asked what would have happened if the model had done something else at a given point, for example stopped thinking and written its answer.
+The 18-pass session also showed what the agent never did: it studied *how* the model reasons in its remaining failures, but never asked what would have happened if the model had done something else at a given point, for example stopped thinking and written its answer. A quick check on a laptop suggests the question is worth asking: on 30 answers of the original model that ended in a loop, closing the thinking just before or inside the loop gave a correct answer in about four cases out of ten.
 
-We checked that question on a laptop, on 30 answers of the original model that ended in a loop. We cut each answer at a point and closed the thinking there, then let the model write its answer:
-
-| Point where the thinking is closed | Correct answers |
-|---|---|
-| Just before the loop starts | 11 of 30 (37%) |
-| Inside the loop | 12 of 30 (40%) |
-
-All 30 answers had failed when the model went on thinking. In about four cases out of ten, the model already had the answer when it started looping, and failed only because it did not stop. These rates are lower bounds: the other attempts were cut by the length limit of this check while still writing their solution.
-
-This led to a second tool, `wsp fork`: on saved texts, it continues the model from a chosen point after an optional imposed text, and grades the result. Its description lists generic interventions (take another word, insert a phrase, end the current section: a list, a code block, a quotation or a reasoning block) and gives an example on another problem. It does not say which intervention to try, where, or how to make the network do it.
-
-[TODO: the same check on session 1's model (42%), and a new 10-pass session with `wsp branches` and `wsp fork`.]
+A second phase is under way: new tools built on this kind of question, other models and other flaws, and other agents on the same harness and budget. We will report it in a later article.
 
 ## 10. Limits
 
-- **One model and one task.** Qwen3.5-0.8B with thinking enabled, on math. The flaw here is triggered by a single, very frequent word, which suits a tool that looks at word choices. [TODO: a second case, planned: a model that switches language mid-answer (Chocolatine-2-4B, our own model), where two earlier sessions without the tool failed.]
+- **One model and one task.** Qwen3.5-0.8B with thinking enabled, on math. The flaw here is triggered by a single, very frequent word, which suits a tool that looks at word choices. Other models and other flaws are left for a later phase.
 - **Two sessions per condition.** The spread between sessions is large (about 10 points).
 - **One agent version.** All our Astra sessions use GPT-6.2. Without the new tool it scores like GPT-6 Astra in the MIT study (section 2), but a newer version might make better use of a new tool: we do not know what GPT-6 Astra would do with it.
 - **A reduced protocol.** 16,384 tokens and 2 samples. It reproduces the published scores, but it is not identical to the papers' protocol.
@@ -307,9 +296,10 @@ This led to a second tool, `wsp fork`: on saved texts, it continues the model fr
 
 ## 11. Reproduce
 
-[DECISION: public repository or not; Hugging Face repositories for the edited models.]
+- Code: [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness) (MIT license).
+- The edited model of session 1 (42.0%), with its edit scripts: [TODO: Hugging Face link at publication].
 
-- Harness and pipeline: `python pipeline.py --config configs/qwen35_math_branches.toml all`. Without the new tool: `configs/qwen35_math.toml` and `configs/qwen35_math_basic.toml`. Replication: `configs/qwen35_math_branches_r2.toml`. Continuation to 18 passes: `configs/qwen35_math_branches_18.toml`. Session with `wsp fork`: `configs/qwen35_math_fork.toml`.
+- Harness and pipeline: `python pipeline.py --config configs/qwen35_math_branches.toml all`. Without the new tool: `configs/qwen35_math.toml` and `configs/qwen35_math_basic.toml`. Replication: `configs/qwen35_math_branches_r2.toml`. Continuation to 18 passes: `configs/qwen35_math_branches_18.toml`.
 - Laptop checks: `tools/analysis/` (`offline_checks.py`, `restart_checks.py`, `wait_edit.py`, `mac_generate.py`, `fork_checks.py`).
 - The change built from the tool's output: `tools/analysis/wait_edit.py build OUT 15,19,23 ĠWait`, evaluated with `python pipeline.py --config configs/qwen35_math.toml eval-refs`.
 
