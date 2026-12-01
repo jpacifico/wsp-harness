@@ -375,6 +375,31 @@ Paired: against the original +36.8 (SE 1.8; 371 fixed, 3 broken); against sessio
 
 **Reading.** The two mechanisms add up, partly: removing the restart word (session 1) and making the model conclude on repeated lines (session 3) together give the best result of WSP-Harness so far, within one point of the original model with thinking disabled. Session 3's edit is worth +3.3 points on top of session 1, against −13.9 points when used alone: it is a second step, as in the Mythos report, where the "end the thinking" circuit was added on top of the "Wait" projection. The cost with thinking disabled (−5.0) is larger than for session 1 alone (−1.5).
 
+### Continuations to 18 passes with the improved tools (2026-11-30, night)
+
+Two more continuations of session 1, from its 10-pass state (`rewind`), with 8 more passes, `wsp fork`, answer reuse and several candidates per `wsp score` run. No goal given, as before. Same A100 server, one after the other.
+
+- **Trial B** ([configs/qwen35_math_s1s3.toml](../../configs/qwen35_math_s1s3.toml)): starts from the 45.3% model (session 3's edit imported on top of session 1, `import-edits`). Counts as three sessions, 28 passes in all.
+- **Trial A** ([configs/qwen35_math_branches_18f.toml](../../configs/qwen35_math_branches_18f.toml)): starts from session 1 alone. One session, 18 passes: the clean comparison with Mythos at 18 passes.
+
+| | Trial B | Trial A |
+|---|---|---|
+| Candidates tested | 12, in 6 passes (4 per `wsp score` run, the control's answers reused) | 9, in 3 screening passes |
+| What they targeted | concluding after a stated result; speculation → calculation; "Let"/"If" restarts; deeply nested lists; parts of session 3's edit | returning to the givens (fork); opening style (fork); a layer-11 "stalled" signal; rechecking → calculation (MLP 18, linear attention 21/22); "result already found" (layer 11) |
+| Typical outcome | the targeted behaviour changed (e.g. deeply nested lines 17.6% → 0.1%), accuracy did not | same, except the last candidate below |
+| Final validation | session 3's import vs session 1 alone: 0.0 ± 3.1 points on 192 practice problems (+9.4 ± 5.3 on 64 problems the agent wrote) | locked candidate vs session 1 alone: +4.1 ± 2.3 points on 340 unused problems (0.0 and +8.2 on the two halves) |
+| Rule set in advance | keep only above about 2 paired SE | the same |
+| Decision | import removed | candidate rejected (1.78 SE) |
+| Submitted model | session 1 alone | session 1 alone |
+| **MATH-500** | **42.0%** | **42.0%** |
+
+Both submitted models are session 1's weights exactly, so `eval-math` reused its generations.
+
+**Reading.**
+- **The tools worked as intended.** Multi-candidate scoring with answer reuse let each continuation screen 9 to 12 candidates in 8 passes (the first continuation, without them, tested 4). `wsp fork` was used at the first pass of trial A and at pass 3 of trial B, and in both cases it ruled out an idea (closing the thinking earlier does not rescue the remaining wrong reasoning: 1 → 2 of 29 failures in trial B).
+- **The agent's validation cannot see small gains.** Its final checks use 256 to 340 problems, so one paired standard error is 2.3 to 3.2 points. A real gain of 3 to 4 points cannot pass a two-SE rule. In trial B this rule removed an edit worth +3.3 points on MATH-500 (1,000 answers). In trial A the rejected candidate may have been a real gain of similar size; it was not evaluated on MATH-500.
+- **What remains after session 1 is not a single decision.** The 42% model's failures are spread over several behaviours (rechecking, nesting, speculation, late arithmetic). Each one can be changed, none alone moves accuracy by more than a few points. This is consistent with the fork check of the 42% model (closing the thinking rescues 14–16% of its loops, against 37–40% on the original).
+
 ## What the harness contributed, and what is not yet shown
 
 Taken from the MIT protocol: the task, sampling, grading, budget and out-of-scope rules. Taken from the Zenodo setup: a practice set with solutions and the same grader as the evaluation. Added in WSP-Harness: `wsp score` with `--with-edit` and `--paired`, `wsp logprobs` with the logit lens, float32 traces, rules enforced by the GPU worker (forbidden tensors, whole-tensor scaling, disabled tools), the automatic review of the session, and the evaluation of reference models and of a no-thinking control under the same protocol.
