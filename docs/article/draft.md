@@ -16,7 +16,7 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 Some AI agents can now fix a flaw in another neural network by reading its internal numbers (its *weights*) and changing a few of them by hand, without any training. This is called **weight-space programming**. The agent may run the network only a limited number of times, counted in *passes*.
 
-In November 2026, a study from MIT CSAIL showed it was possible. With a first budget of 10 passes, the GPT-6 Astra model, run as an agent through OpenAI's Codex CLI, raised the edited model from about 8% to 12.3% on competition math problems (MATH-500). A week later, a report by Keyvan.ai ran the same task at the same budget, with an agent powered by Anthropic's Claude Mythos 5.1, a model generally considered more capable: the edited model reached 32.5%. Both studies then gave their agent more passes, reaching 48.1% with 50 passes (MIT CSAIL) and 58.7% with 18 passes and a goal set by the experimenter (Keyvan.ai).
+In November 2026, a study from MIT CSAIL showed it was possible. With a first budget of 10 passes, the GPT-6 Astra model, run as an agent through OpenAI's Codex CLI, raised the edited model from about 8% to 12.3% on competition math problems (MATH-500). Five days later, a report by Keyvan.ai ran the same task at the same budget, with an agent powered by Anthropic's Claude Mythos 5.1, a model generally considered more capable: the edited model reached 32.5%. Both studies then gave their agent more passes, reaching 48.1% with 50 passes (MIT CSAIL) and 58.7% with 18 passes and a goal set by the experimenter (Keyvan.ai).
 
 **In this article, we focus on the 10-pass budget: it is the common ground on which every agent has been measured, and so where they can be compared fairly.** We built an open harness to run and measure such experiments under strict rules, and reproduced both results. We then took Astra, whose result was the lower one, in its current version (GPT-6.2), and gave the agent it powers a new analysis tool. With the harness's starting tools, the model edited by this agent reaches 13% and 15% (two sessions), close to GPT-6 Astra's result in the MIT CSAIL study. With the full harness, it reaches 32% and 42% (two sessions): as good as or better than with the agent powered by Mythos, at the same budget.
 
@@ -252,7 +252,16 @@ Comparisons on the same answers (standard error in brackets):
 - **The gain carries over to another dataset.** GSM8K is a set of grade-school word problems that the agent never saw in its test form. On it, the edited model with thinking enabled (69.3%) does better than the original model with thinking disabled (56.0%). On GSM8K, enabling thinking becomes worthwhile, whereas it hurt the original model.
 - **There may be a small cost with thinking disabled.** Neither difference is significant on its own, but both go the same way. Session 2's change shows the same pattern on MATH-500 (44.0% against 46.0%). We report it as a probable cost of a few points in a mode the change did not target.
 
-**General benchmarks are unchanged.** On ARC-Challenge, HellaSwag, WinoGrande and MMLU (LM Evaluation Harness, 300 questions per task), the edited model scores within one standard error of the original: 37.7% against 36.0%, 51.3% against 51.0%, 58.0% against 58.7%, and 49.5% for both. The change does not damage the model's general knowledge or reasoning.
+**General benchmarks are unchanged.** On four standard benchmarks (LM Evaluation Harness, 300 questions per task, 300 per subject for MMLU), the edited model scores within one standard error of the original model:
+
+| Benchmark | Original model | Edited model (session 1) |
+|---|---|---|
+| ARC-Challenge | 36.0% | 37.7% |
+| HellaSwag | 51.0% | 51.3% |
+| WinoGrande | 58.7% | 58.0% |
+| MMLU | 49.5% | 49.5% |
+
+The change does not damage the model's general knowledge or reasoning.
 
 **The small cost with thinking disabled is shared by every repair, Mythos's included.**
 

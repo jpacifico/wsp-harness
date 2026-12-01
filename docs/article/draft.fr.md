@@ -15,7 +15,7 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement : c'est la **programmation dans l'espace des poids** (*weight-space programming*). L'agent ne peut faire tourner le réseau qu'un nombre limité de fois, compté en *passes*.
 
-En novembre 2026, une étude du MIT CSAIL a montré que c'était possible. Avec un premier budget de 10 passes, le modèle GPT-6 Astra, utilisé comme agent via la CLI Codex d'OpenAI, a fait passer le modèle modifié d'environ 8 % à 12,3 % sur des problèmes de mathématiques de compétition (MATH-500). Une semaine plus tard, un rapport de Keyvan.ai a repris la même tâche, à budget égal, avec un agent animé par Claude Mythos 5.1 d'Anthropic, un modèle généralement jugé plus capable : le modèle modifié a atteint 32,5 %. Les deux études ont ensuite accordé davantage de passes à leur agent, pour atteindre 48,1 % en 50 passes (MIT CSAIL) et 58,7 % en 18 passes avec un objectif fixé par l'expérimentateur (Keyvan.ai).
+En novembre 2026, une étude du MIT CSAIL a montré que c'était possible. Avec un premier budget de 10 passes, le modèle GPT-6 Astra, utilisé comme agent via la CLI Codex d'OpenAI, a fait passer le modèle modifié d'environ 8 % à 12,3 % sur des problèmes de mathématiques de compétition (MATH-500). Cinq jours plus tard, un rapport de Keyvan.ai a repris la même tâche, à budget égal, avec un agent animé par Claude Mythos 5.1 d'Anthropic, un modèle généralement jugé plus capable : le modèle modifié a atteint 32,5 %. Les deux études ont ensuite accordé davantage de passes à leur agent, pour atteindre 48,1 % en 50 passes (MIT CSAIL) et 58,7 % en 18 passes avec un objectif fixé par l'expérimentateur (Keyvan.ai).
 
 **Dans cet article, nous nous concentrons sur le budget de 10 passes : c'est le terrain commun sur lequel tous les agents ont été mesurés, donc celui où l'on peut les comparer équitablement.** Nous avons construit un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et nous avons reproduit les deux résultats. Nous avons ensuite repris Astra, dont le résultat était le moins bon, dans sa version actuelle (GPT-6.2). L'agent qu'il anime a reçu un nouvel outil d'analyse. Avec les outils de départ du harnais, le modèle modifié par cet agent atteint 13 et 15 % (deux sessions), proche du résultat de GPT-6 Astra dans l'étude du MIT CSAIL. Avec le harnais complet, il atteint 32 et 42 % (deux sessions) : autant ou mieux qu'avec l'agent animé par Mythos, à budget égal.
 
@@ -251,7 +251,16 @@ Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 - **Le gain se retrouve sur un autre jeu de données.** GSM8K est un ensemble de problèmes de niveau collège, que l'agent n'a jamais vus dans leur version de test. Sur ce jeu, le modèle modifié réflexion activée (69,3 %) fait mieux que le modèle original réflexion désactivée (56,0 %). Sur GSM8K, activer la réflexion devient avantageux, alors qu'elle pénalisait le modèle original.
 - **Il y a peut-être un petit coût réflexion désactivée.** Aucun des deux écarts n'est significatif seul, mais ils vont dans le même sens. La modification de la session 2 montre la même tendance sur MATH-500 (44,0 % contre 46,0 %). Nous le présentons comme un coût probable de quelques points, dans un mode que la modification ne visait pas.
 
-**Les benchmarks généraux sont inchangés.** Sur ARC-Challenge, HellaSwag, WinoGrande et MMLU (LM Evaluation Harness, 300 questions par tâche), le modèle modifié reste à moins d'une erreur type de l'original : 37,7 % contre 36,0 %, 51,3 % contre 51,0 %, 58,0 % contre 58,7 %, et 49,5 % pour les deux. La modification n'abîme ni les connaissances générales ni le raisonnement du modèle.
+**Les benchmarks généraux sont inchangés.** Sur quatre benchmarks standard (LM Evaluation Harness, 300 questions par tâche, 300 par matière pour MMLU), le modèle modifié reste à moins d'une erreur type du modèle original :
+
+| Benchmark | Modèle original | Modèle modifié (session 1) |
+|---|---|---|
+| ARC-Challenge | 36,0 % | 37,7 % |
+| HellaSwag | 51,0 % | 51,3 % |
+| WinoGrande | 58,7 % | 58,0 % |
+| MMLU | 49,5 % | 49,5 % |
+
+La modification n'abîme ni les connaissances générales ni le raisonnement du modèle.
 
 **Contrôles.**
 - **Chaque étape de la modification.** La première étape seule donne 36,2 %, la modification complète 42,0 % (section 6.2).
