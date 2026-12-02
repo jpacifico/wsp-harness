@@ -705,21 +705,17 @@ def results(ctx):
 
 
 # ---------- publish ----------
-def publish(ctx):
-    """Writes the model card, then uploads the model to Hugging Face only with --yes."""
-    p, cfg, pub = ctx.paths, ctx.cfg, ctx.cfg["publish"]
-    data = read_json(p.report / "results.json")
-    if not data:
-        raise StepError("No results: run the `results` step first.")
-    m = manifest(p)
-    if data["manifest"]["fingerprint"] != m["fingerprint"]:
-        raise StepError("The results are for another version of the exported model: run the evaluations and `results` again.")
-    if m["fingerprint"] == "original":
-        log.warning("No edit kept: the exported model is the original.")
+def model_card(cfg: dict, data: dict, m: dict, harness_dir: Path) -> str:
+    """The Hugging Face model card, from the results (`results.json`), the export manifest and the [publish] section.
+    Optional [publish] keys: `agent` (display name of the agent's model), `passes_used` (when the session state also
+    counts a later continuation that kept nothing), `edit_report` (file in the harness's reports/edit/ to quote
+    instead of the last one), `card_section` (Markdown inserted after the summary)."""
+    pub = cfg["publish"]
     edits_md = "\n".join(f"{e['n']}. {e['description'] or '(no description)'} (tensors: "
                          + ", ".join(f"`{k}`" for k in e["keys"]) + f"; {e['changed']:,} weights, {e['percent']}%)"
                          for e in m["edits"]) or "No edit kept."
-    er = data.get("edit_report") or {}
+    er = (read_json(harness_dir / "reports" / "edit" / pub["edit_report"]) if pub.get("edit_report") else None) \
+        or data.get("edit_report") or {}
     expl = er.get("explanation") or er.get("explication") or ""
     sections = []
     if data.get("language"):
@@ -745,13 +741,20 @@ def publish(ctx):
                         f"{mt['settings']['max_tokens']:,} new tokens. SE: standard error over samples and over problems."
                         f"\n\n{md_table(*math_table(mt))}\n\n{pairs}")
     if data.get("lm_eval"):
-        scope = f"first {cfg['eval']['limit']} examples per task" if cfg["eval"]["limit"] else "full tasks"
-        sections.append(f"### LM Evaluation Harness ({scope})\n\n{md_table(*lm_table(data['lm_eval']))}")
+        scope = (f"first {cfg['eval']['limit']} examples per task"
+                 + (", up to that many per subject for MMLU" if any(r["metric"].startswith("mmlu") for r in data["lm_eval"]) else "")
+                 if cfg["eval"]["limit"] else "full tasks")
+        rows = [r for r in data["lm_eval"] if not r["metric"].startswith("mmlu_")]     # MMLU: the average, not 57 subjects
+        sections.append(f"### LM Evaluation Harness ({scope})\n\n{md_table(*lm_table(rows))}")
     total = sum(e["percent"] for e in m["edits"])
     base = cfg["models"]["target"]
     yaml_list = lambda xs: "".join(f"\n- {x}" for x in xs)
     extra = src_path(pub["card_section"]).read_text(encoding="utf-8").strip() + "\n\n" if pub.get("card_section") else ""
-    card = f"""---
+    agent = pub.get("agent") or cfg["astra"]["model"]
+    used = m["runs_used"]
+    passes = (f"{pub['passes_used']}" if pub.get("passes_used") is not None
+              else (f"{used.get('audit', 0)} for the audit, " if used.get("audit") else "") + f"{used.get('edit', 0)} for the edits")
+    return f"""---
 base_model: {base}
 language:{yaml_list(pub.get("languages", ["fr", "en"]))}
 license: {pub['license']}
@@ -762,17 +765,17 @@ tags:{yaml_list(pub.get("tags", ["weight-space-programming", "french"]))}
 
 # {pub['repo'].split('/')[-1]}
 
-This model is [{base}](https://huggingface.co/{base}) with **targeted weight edits**. No training, gradients or optimizer were used: an LLM agent ({cfg['astra']['model']}, through Codex) read the weights, inspected activations with a limited budget of forward passes, and wrote the edits directly, following [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/).
+This model is [{base}](https://huggingface.co/{base}) with **targeted weight edits**. No training, gradients or optimizer were used: an agent powered by {agent}, through OpenAI's Codex CLI, read the weights, ran the model in a limited number of batches (*passes*), and wrote the edits directly: weight-space programming, as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The experiment was run with [WSP-Harness](https://github.com/jpacifico/wsp-harness).
 
 - **Target:** {cfg['astra']['criterion']}
-- **Weights changed:** {m['weights_changed']:,} ({round(total, 5)}% of the model)
-- **Forward passes used:** {m['runs_used'].get('audit', 0)} for the audit, {m['runs_used'].get('edit', 0)} for the edits
+- **Weights changed:** {m['weights_changed']:,} ({total:.3g}% of the model)
+- **Passes used:** {passes} (a pass is a batch of up to {cfg['harness']['max_prompts_per_run']} generated answers or {cfg['harness']['limits'].get('logprobs_items', 1024):,} texts read by the model)
 
 {extra}## Edits
 
 {edits_md}
 
-{("Agent's explanation: " + expl + chr(10) + chr(10)) if expl else ""}## Evaluation
+{("Agent's explanation (its own words; the scores in it are on its practice problems, not the held-out evaluation): " + expl + chr(10) + chr(10)) if expl else ""}## Evaluation
 
 Original and edited models were evaluated with the same settings.
 
@@ -786,6 +789,20 @@ Original and edited models were evaluated with the same settings.
 
 This is an experimental model. The edits target one behavior and were checked on a small held-out set; other behaviors may have changed in ways these evaluations do not measure.
 """
+
+
+def publish(ctx):
+    """Writes the model card, then uploads the model to Hugging Face only with --yes."""
+    p, cfg, pub = ctx.paths, ctx.cfg, ctx.cfg["publish"]
+    data = read_json(p.report / "results.json")
+    if not data:
+        raise StepError("No results: run the `results` step first.")
+    m = manifest(p)
+    if data["manifest"]["fingerprint"] != m["fingerprint"]:
+        raise StepError("The results are for another version of the exported model: run the evaluations and `results` again.")
+    if m["fingerprint"] == "original":
+        log.warning("No edit kept: the exported model is the original.")
+    card = model_card(cfg, data, m, p.harness)
     (p.export / "README.md").write_text(card, encoding="utf-8")
     log.info("Model card written to %s:\n%s", p.export / "README.md", card)
     if not ctx.args.yes:
