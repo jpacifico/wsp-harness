@@ -302,7 +302,7 @@ Une deuxième phase est en cours : de nouveaux outils fondés sur ce type de que
 
 - **Un modèle et une tâche.** Qwen3.5-0.8B réflexion activée, sur des maths. Le défaut est ici déclenché par un seul mot, très fréquent, ce qui convient bien à un outil qui examine les choix de mots. D'autres modèles et d'autres défauts sont laissés à une phase ultérieure.
 - **Deux sessions par condition.** L'écart entre sessions est important (environ 10 points).
-- **Un seul budget avec le harnais complet.** Nos sessions indépendantes avec le harnais complet ont utilisé 10 passes ; la section 8 ne fait que prolonger l'une d'elles jusqu'à 18. Des sessions à 25 et 50 passes, les autres budgets de l'étude du MIT CSAIL, sont prévues pour le prochain article.
+- **Un seul budget avec le harnais complet.** Nos deux sessions avec le harnais complet ont utilisé 10 passes ; la section 8 ne prolonge que l'une d'elles jusqu'à 18. Des sessions à 25 et 50 passes, les autres budgets de l'étude du MIT CSAIL, sont prévues pour le prochain article.
 - **Une seule version de l'agent.** Toutes nos sessions d'Astra utilisent GPT-6.2. Sans `wsp branches`, il obtient le même score que GPT-6 Astra dans l'étude du MIT CSAIL (section 2), mais une version plus récente pourrait mieux tirer parti d'un nouvel outil : nous ne savons pas ce que GPT-6 Astra en ferait.
 - **Un protocole réduit.** 16 384 tokens et 2 tirages. Il reproduit les scores publiés, mais n'est pas identique au protocole des articles.
 - **Effets directs seulement.** L'attribution compte ce que chaque bloc écrit directement dans le choix final, pas ce qu'il fait par l'intermédiaire des blocs suivants.

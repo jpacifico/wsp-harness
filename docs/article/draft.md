@@ -303,7 +303,7 @@ A second phase is under way: new tools built on this kind of question, other mod
 
 - **One model and one task.** Qwen3.5-0.8B with thinking enabled, on math. The flaw here is triggered by a single, very frequent word, which suits a tool that looks at word choices. Other models and other flaws are left for a later phase.
 - **Two sessions per condition.** The spread between sessions is large (about 10 points).
-- **One budget with the full harness.** Our independent sessions with the full harness used 10 passes; section 8 only extends one of them to 18. Sessions at 25 and 50 passes, the other budgets of the MIT CSAIL study, are planned for the next article.
+- **One budget with the full harness.** Both our sessions with the full harness used 10 passes; section 8 extends only one of them to 18. Sessions at 25 and 50 passes, the other budgets of the MIT CSAIL study, are planned for the next article.
 - **One agent version.** All our Astra sessions use GPT-6.2. Without `wsp branches` it scores like GPT-6 Astra in the MIT CSAIL study (section 2), but a newer version might make better use of a new tool: we do not know what GPT-6 Astra would do with it.
 - **A reduced protocol.** 16,384 tokens and 2 samples. It reproduces the published scores, but it is not identical to the papers' protocol.
 - **Direct effects only.** The attribution counts what each block writes directly into the final choice, not what it does through later blocks.
