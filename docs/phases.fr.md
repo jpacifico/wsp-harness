@@ -21,7 +21,7 @@ Cette page décrit ce que fait chaque étape du pipeline, ce qu'elle produit, et
 
 ## Les outils de l'agent
 
-L'agent n'atteint le modèle que par `wsp`. Lire les poids est gratuit ; chaque passage du modèle compte dans le budget de la phase. Un passage (une *passe*) vaut au plus 512 réponses générées ou 1 024 textes lus sans génération.
+L'agent n'atteint le modèle que par `wsp`. Lire les poids est gratuit ; chaque passage du modèle compte dans le budget de la phase. Un passage (une *passe*) vaut au plus 512 réponses générées ou 1 024 textes lus sans génération. Faire tourner le modèle de toute autre façon, même sur CPU, est interdit. Une commande qui ne fait que réutiliser des réponses déjà générées pour les poids actuels (même prompt, même graine, même limite de tokens) ne fait rien tourner et n'est pas comptée.
 
 | Commande | Ce qu'elle donne | Coût |
 |---|---|---|

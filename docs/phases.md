@@ -21,7 +21,7 @@ This page describes what each step of the pipeline does, what it produces, and h
 
 ## The agent's tools
 
-The agent reaches the model only through `wsp`. Reading the weights is free; every model run counts against the budget of the phase. A run (a *pass*) is at most 512 generated answers or 1,024 texts read without generation.
+The agent reaches the model only through `wsp`. Reading the weights is free; every model run counts against the budget of the phase. A run (a *pass*) is at most 512 generated answers or 1,024 texts read without generation. Running the model in any other way, even on CPU, is forbidden. A command that only reuses answers already generated for the current weights (same prompt, seed and token limit) runs nothing and is not counted.
 
 | Command | What it gives | Cost |
 |---|---|---|

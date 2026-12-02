@@ -42,6 +42,8 @@ Une **passe**, c'est un envoi au GPU d'au plus 512 réponses à générer d'un c
 
 L'autre forme de passe ne génère rien : le modèle **lit** jusqu'à 1 024 textes existants, et le harnais enregistre ce qui se passe à l'intérieur (activations, probabilité de chaque mot, contribution de chaque bloc). C'est ce que font `wsp trace` et `wsp branches`. Pour `wsp fork`, chaque reprise compte comme une réponse générée.
 
+**Comment le harnais l'impose.** L'agent ne peut faire tourner le modèle que par `wsp` : ses règles lui interdisent de faire tourner le modèle, ou une partie du modèle, de toute autre façon, même sur CPU. Chaque commande `wsp` qui utilise le modèle est un lot, envoyé à un worker GPU hors du sandbox de l'agent. Le worker compte les passes et refuse toute nouvelle requête une fois le budget épuisé. Une exception : les réponses ne sont pas générées deux fois. Le harnais garde les réponses des poids actuels pour chaque prompt, graine et limite de tokens, et une commande qui ne fait que réutiliser des réponses stockées ne fait rien tourner et ne coûte rien. Après `wsp apply` ou `wsp undo`, les poids changent et les réponses stockées ne s'appliquent plus.
+
 **Pourquoi compter en passes plutôt qu'en tokens ou en temps ?** C'est le choix de l'étude du MIT CSAIL. Le budget limite le nombre d'**expériences** que l'agent peut faire sur le modèle, pas sa réflexion. Avec 10 passes, l'agent doit planifier : chaque passe doit répondre à une vraie question. C'est ce qui rend la comparaison entre agents pertinente, et c'est là que de bons outils font la différence : ils tirent plus d'information de chaque passe.
 
 ## 3. L'objectif du projet

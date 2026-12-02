@@ -42,6 +42,8 @@ A **pass** is one request to the GPU of up to 512 generated answers at once. A d
 
 The other kind of pass generates nothing: the model **reads** up to 1,024 existing texts, and the harness records what happens inside it (activations, the probability of each word, the contribution of each block). This is what `wsp trace` and `wsp branches` do. For `wsp fork`, each continuation counts as one generated answer.
 
+**How the harness enforces it.** The agent can run the model only through `wsp`: its rules forbid running the model, or any part of it, in any other way, even on CPU. Each `wsp` command that uses the model is one batch, sent to a GPU worker outside the agent's sandbox. The worker counts the passes and refuses any new request once the budget is spent. One exception: answers are not generated twice. The harness keeps the answers of the current weights for each prompt, seed and token limit, and a command that only reuses stored answers runs nothing and costs nothing. After `wsp apply` or `wsp undo`, the weights change and the stored answers no longer apply.
+
 **Why count passes rather than tokens or time?** This is the MIT CSAIL study's choice. The budget limits the number of **experiments** the agent can run on the model, not its thinking. With 10 passes, the agent has to plan: each pass should answer a real question. That is what makes comparing agents meaningful, and it is where good tools make a difference: they get more information out of each pass.
 
 ## 3. The goal of this project
