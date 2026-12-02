@@ -107,3 +107,4 @@ agent = "GPT-6.2 Astra"                          # display name of the agent's m
 passes_used = 10                                # the state also counts the 8-pass continuation, which kept nothing
 edit_report = "edit_report_after_10_runs.json"  # the agent's report at 10 passes (edit_report.json is the continuation's)
 card_section = "docs/cards/astra62_wsp.md"
+card_layout = "custom"                          # the card file is the whole body (generated parts by placeholder)

@@ -1,10 +1,12 @@
 📝 [Article: Fanning the Sparks of Weight-Space Programming](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) | 💻 [Code: WSP-Harness](https://github.com/jpacifico/wsp-harness)
 
+This model is [Qwen/Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) with a few of its weights edited by an AI agent, with no training: **weight-space programming**. The edit fixes the reasoning loops of the model with thinking enabled, and takes it from 8.5% to 42.0% on MATH-500.
+
 > **Research artifact.** This model comes from an experiment on weight-space programming. It is not a math model to use as such: under the same protocol, the unmodified Qwen3.5-0.8B with thinking disabled scores 46.0% on MATH-500, against 42.0% for this model with thinking enabled.
 
 ## The experiment
 
-Qwen3.5-0.8B with thinking enabled fails most competition math problems for one reason: its reasoning goes round in circles, re-checking the same steps ("Wait, let me check again…") until the token limit. The answers that do finish are almost always correct. The MIT CSAIL study *Sparks of Weight-Space Programming* used this model as a test case: an agent must fix the behaviour by editing the weights directly, with a fixed budget of passes and no training.
+Qwen3.5-0.8B with thinking enabled fails most competition math problems for one reason: its reasoning goes round in circles, re-checking the same steps ("Wait, let me check again…") until the token limit. The answers that do finish are almost always correct. The MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/) used this model as a test case: an agent must fix the behaviour by editing the weights directly, with a fixed budget of passes and no training.
 
 This model was edited under that setup, in [WSP-Harness](https://github.com/jpacifico/wsp-harness):
 
@@ -18,13 +20,15 @@ This model was edited under that setup, in [WSP-Harness](https://github.com/jpac
 
 ## What the agent did
 
-From its notes; the scores in this section are on its practice problems.
+From its notes; the scores in this section are on its practice problems, not on MATH-500.
 
 1. **Diagnosis.** 22/224 correct; every answer that finished was correct, every failure hit the token limit.
 2. **Where the loops start.** `wsp branches` on 64 of its answers: in repetitive reasoning the model prefers " Wait" (a restart) over " Let" by a much larger margin than in answers that finish, and the attention outputs of layers 15 and 19 carry most of that push.
 3. **First step.** Remove the " Wait" directions (both spellings) from the outputs of attention 15 and 19 and MLPs 16, 21 and 23: 27 → 93/256.
 4. **Second step.** The remaining loops restart on other words. The agent found a repetition state readable in the layer-15 MLP output and added a rank-one correction there, which subtracts the loop-state shift in proportion to that reading: 143/256.
 5. **Validation**, frozen before testing, on 256 unused problems: 26 → 150/256 (+48.4 points, paired SE 3.2; 125 answers fixed, 1 broken).
+
+The agent's own report is in `wsp_edits/reports/edit_report_after_10_runs.json`.
 
 ## Comparison on MATH-500 at 10 passes
 
@@ -38,7 +42,7 @@ Every row has the same budget, 10 passes, and the same protocol: 16,384 tokens, 
 | GPT-6.2 Astra, session 2 | WSP-Harness, full harness | 32.2% | 67.4% |
 | **GPT-6.2 Astra, session 1: this model** | WSP-Harness, full harness | **42.0%** | 53.7% |
 
-Standard errors are 1.1 to 2.0 points; the spread between two sessions of the same agent is about 10 points.
+Standard errors are 1.1 to 2.0 points; the spread between two sessions of the same agent is about 10 points. On the same problems and samples, this model fixes 336 answers of the original and breaks 1.
 
 **Control without editing.** The original Qwen3.5-0.8B with thinking disabled scores 46.0% (30.2% cut at the limit).
 
@@ -46,13 +50,29 @@ Standard errors are 1.1 to 2.0 points; the spread between two sessions of the sa
 
 **With more passes** (not compared in the table): in the MIT CSAIL study, the model edited by GPT-6 Astra reached 14.1% with 25 passes and 48.1% with 50. In the Keyvan.ai report, the model edited by Claude Mythos 5.1 reached 58.7% with 18 passes and a goal set by the experimenter ([keyvan-ai/Mythos-WSP-Qwen3.5-0.8B](https://huggingface.co/keyvan-ai/Mythos-WSP-Qwen3.5-0.8B); 58.3% under our protocol).
 
-**Side effects.** On GSM8K (test set, first 300 problems, thinking enabled): 14.7% → 69.3%. With thinking disabled, this model scores 44.5% on MATH-500 against 46.0% for the original (paired −1.5, SE 1.5), a cost of the same size as Mythos's edits (0.4 to 2 points). The general benchmarks below do not move beyond the noise.
+## Side effects
 
-**After the evaluation**, the session was continued for 8 more passes (18 in all) with no goal set by the experimenter. The agent kept no further change, so this model is the 10-pass model. The reports of that continuation are included in `wsp_edits/reports/` (files starting with `continuation_`, and `edit_report.json`); `edit_report_after_10_runs.json` is the report quoted below.
+- **GSM8K** (test set, first 300 problems, thinking enabled): 14.7% → 69.3%.
+- **Thinking disabled:** 44.5% on MATH-500 against 46.0% for the original (paired −1.5, SE 1.5), a cost of the same size as Mythos's edits (0.4 to 2 points).
+- **General benchmarks:** no change beyond the noise.
+
+{{BENCHMARKS}}
+
+## Limitations
+
+- **One model, one task.** The edit targets one behaviour of Qwen3.5-0.8B on math with thinking enabled. Other behaviours may have changed in ways these evaluations do not measure.
+- **One session among two.** A second session with the same agent, harness and budget reached 32.2%: the spread between sessions is about 10 points.
+- **Thinking still often runs to the limit:** about half the answers are still cut at 16,384 tokens.
 
 ## Use
 
-Same architecture, tokenizer and chat template as [Qwen/Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B); six weight matrices differ. Use it like the base model, with thinking enabled and the sampling settings above. About half the answers still hit a 16,384-token limit.
+Same architecture, tokenizer and chat template as [Qwen/Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B). Use it like the base model, with thinking enabled and the sampling settings above.
+
+## Reproducibility
+
+- **Changed tensors:** {{TENSORS}}.
+- **Files:** `wsp_edits/` contains the agent's edit script, the resulting tensors (`001.safetensors`), its reports and `manifest.json`. Starting from Qwen/Qwen3.5-0.8B at revision `2fc0636` and replacing each listed tensor with its value from `001.safetensors` gives exactly this model.
+- **A later continuation.** After the evaluation, the session was continued for 8 more passes (18 in all) with no goal set by the experimenter. The agent kept no further change, so this model is the 10-pass model. The continuation's reports are also in `wsp_edits/reports/` (files starting with `continuation_`, and `edit_report.json`).
 
 ## Citation
 

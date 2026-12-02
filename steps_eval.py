@@ -705,11 +705,31 @@ def results(ctx):
 
 
 # ---------- publish ----------
+def tensors_line(m: dict) -> str:
+    """The changed tensors in one line, grouped by module: `self_attn.o_proj` of layers 15 and 19; ..."""
+    by_mod: dict[str, list[int]] = {}
+    other = []
+    for k in sorted({k for e in m["edits"] for k in e["keys"]}):
+        g = re.match(r".*layers\.(\d+)\.(.+)\.weight$", k)
+        if g:
+            by_mod.setdefault(g.group(2), []).append(int(g.group(1)))
+        else:
+            other.append(f"`{k}`")
+    def layers(ls):
+        ls = [str(x) for x in sorted(ls)]
+        return f"layer {ls[0]}" if len(ls) == 1 else "layers " + ", ".join(ls[:-1]) + " and " + ls[-1]
+    groups = [f"`{mod}` of {layers(ls)}" for mod, ls in by_mod.items()] + other
+    total = sum(e["percent"] for e in m["edits"])
+    return f"{'; '.join(groups)} ({m['weights_changed']:,} weights, {total:.3g}% of the model)"
+
+
 def model_card(cfg: dict, data: dict, m: dict, harness_dir: Path) -> str:
     """The Hugging Face model card, from the results (`results.json`), the export manifest and the [publish] section.
     Optional [publish] keys: `agent` (display name of the agent's model), `passes_used` (when the session state also
     counts a later continuation that kept nothing), `edit_report` (file in the harness's reports/edit/ to quote
-    instead of the last one), `card_section` (Markdown inserted after the summary)."""
+    instead of the last one), `card_section` (Markdown inserted after the summary), `card_layout = "custom"` (the
+    card_section file is the whole card body; it places the generated parts with {{BENCHMARKS}}, {{MATH_TABLE}} and
+    {{TENSORS}})."""
     pub = cfg["publish"]
     edits_md = "\n".join(f"{e['n']}. {e['description'] or '(no description)'} (tensors: "
                          + ", ".join(f"`{k}`" for k in e["keys"]) + f"; {e['changed']:,} weights, {e['percent']}%)"
@@ -749,12 +769,7 @@ def model_card(cfg: dict, data: dict, m: dict, harness_dir: Path) -> str:
     total = sum(e["percent"] for e in m["edits"])
     base = cfg["models"]["target"]
     yaml_list = lambda xs: "".join(f"\n- {x}" for x in xs)
-    extra = src_path(pub["card_section"]).read_text(encoding="utf-8").strip() + "\n\n" if pub.get("card_section") else ""
-    agent = pub.get("agent") or cfg["astra"]["model"]
-    used = m["runs_used"]
-    passes = (f"{pub['passes_used']}" if pub.get("passes_used") is not None
-              else (f"{used.get('audit', 0)} for the audit, " if used.get("audit") else "") + f"{used.get('edit', 0)} for the edits")
-    return f"""---
+    front = f"""---
 base_model: {base}
 language:{yaml_list(pub.get("languages", ["fr", "en"]))}
 license: {pub['license']}
@@ -765,7 +780,23 @@ tags:{yaml_list(pub.get("tags", ["weight-space-programming", "french"]))}
 
 # {pub['repo'].split('/')[-1]}
 
-This model is [{base}](https://huggingface.co/{base}) with **targeted weight edits**. No training, gradients or optimizer were used: an agent powered by {agent}, through OpenAI's Codex CLI, read the weights, ran the model in a limited number of batches (*passes*), and wrote the edits directly: weight-space programming, as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The experiment was run with [WSP-Harness](https://github.com/jpacifico/wsp-harness).
+"""
+    if pub.get("card_layout") == "custom":
+        body = src_path(pub["card_section"]).read_text(encoding="utf-8").strip() + "\n"
+        lm = data.get("lm_eval") or []
+        bench = (f"LM Evaluation Harness, {scope}:\n\n{md_table(*lm_table(rows))}" if lm else "")
+        parts = {"{{BENCHMARKS}}": bench,
+                 "{{MATH_TABLE}}": md_table(*math_table(data["math"])) if data.get("math") else "",
+                 "{{TENSORS}}": tensors_line(m)}
+        for k, v in parts.items():
+            body = body.replace(k, v)
+        return front + body
+    extra = src_path(pub["card_section"]).read_text(encoding="utf-8").strip() + "\n\n" if pub.get("card_section") else ""
+    agent = pub.get("agent") or cfg["astra"]["model"]
+    used = m["runs_used"]
+    passes = (f"{pub['passes_used']}" if pub.get("passes_used") is not None
+              else (f"{used.get('audit', 0)} for the audit, " if used.get("audit") else "") + f"{used.get('edit', 0)} for the edits")
+    return front + f"""This model is [{base}](https://huggingface.co/{base}) with **targeted weight edits**. No training, gradients or optimizer were used: an agent powered by {agent}, through OpenAI's Codex CLI, read the weights, ran the model in a limited number of batches (*passes*), and wrote the edits directly: weight-space programming, as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The experiment was run with [WSP-Harness](https://github.com/jpacifico/wsp-harness).
 
 - **Target:** {cfg['astra']['criterion']}
 - **Weights changed:** {m['weights_changed']:,} ({total:.3g}% of the model)
