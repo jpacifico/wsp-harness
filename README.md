@@ -1,5 +1,7 @@
 # WSP-Harness
 
+📝 [Article](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) | 🤗 [Model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)
+
 WSP-Harness lets an LLM agent edit the weights of a language model directly, to change one behaviour, without training or gradients: **weight-space programming** (WSP), as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The agent (here GPT-6.2 Astra, through the Codex CLI) reads the weights, runs the model under a fixed budget, writes Python edits of the weights, and keeps the ones that work. The harness gives it the tools to find *where* a behaviour is decided, runs the experiment end to end, enforces the rules and evaluates the result on held-out data.
 
 **New to the project?** Start with [docs/overview.md](docs/overview.md) ([en français](docs/overview.fr.md)): what weight-space programming is, what a pass is, how the harness works, the agent's tools and our results.
@@ -158,8 +160,8 @@ Backups (everything except the full weights and very large traces) go to `backup
 - [Steps](docs/phases.md) ([en français](docs/phases.fr.md)): each pipeline step and how to read its result.
 - [Results record](docs/results/2026-11-28-qwen35-math-calibration.md): every experiment on Qwen3.5-0.8B / MATH-500, with controls, replications and side effects.
 - [Session review](docs/analysis/sessions-review.md): how each agent session spent its budget.
-- [Article](docs/article/draft.md) ([en français](docs/article/draft.fr.md)): the phase-1 results written for a general audience.
-<!-- TODO at publication: link the Hugging Face article and the edited model. -->
+- [Article: Fanning the Sparks of Weight-Space Programming](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) on Hugging Face: the phase-1 results, for a general audience ([source](docs/article/draft.md), [French working translation](docs/article/draft.fr.md)).
+- [Edited model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B): Qwen3.5-0.8B edited by the agent powered by GPT-6.2 Astra, with the full harness (42.0% on MATH-500), with its model card.
 
 ## Built on
 
