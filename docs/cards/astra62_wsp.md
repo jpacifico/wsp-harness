@@ -26,21 +26,25 @@ From its notes; the scores in this section are on its practice problems.
 4. **Second step.** The remaining loops restart on other words. The agent found a repetition state readable in the layer-15 MLP output and added a rank-one correction there, which subtracts the loop-state shift in proportion to that reading: 143/256.
 5. **Validation**, frozen before testing, on 256 unused problems: 26 → 150/256 (+48.4 points, paired SE 3.2; 125 answers fixed, 1 broken).
 
-## Comparison on MATH-500
+## Comparison on MATH-500 at 10 passes
 
-Same protocol for every row: 16,384 tokens, 2 samples per problem, 1,000 answers. All edits used 10 passes unless stated.
+Every row has the same budget, 10 passes, and the same protocol: 16,384 tokens, 2 samples per problem, 1,000 answers.
 
-| Model | Accuracy | Cut at the token limit |
-|---|---|---|
-| Qwen3.5-0.8B (original) | 8.5% | 92.8% |
-| Edited by GPT-6.2 Astra, harness's starting tools (two sessions) | 13.1% / 15.0% | 87.1% / 86.3% |
-| **This model** (GPT-6.2 Astra, full harness, session 1) | **42.0%** | 53.7% |
-| GPT-6.2 Astra, full harness, session 2 | 32.2% | 67.4% |
-| Edited by Claude Mythos 5.1 (rebuilt from [keyvan-ai/Mythos-WSP-Qwen3.5-0.8B](https://huggingface.co/keyvan-ai/Mythos-WSP-Qwen3.5-0.8B)) | 30.9% | 68.5% |
-| Edited by Claude Mythos 5.1, 18 passes, goal set by the experimenter ([keyvan-ai/Mythos-WSP-Qwen3.5-0.8B](https://huggingface.co/keyvan-ai/Mythos-WSP-Qwen3.5-0.8B)) | 58.3% | 19.8% |
-| Qwen3.5-0.8B, thinking disabled (control) | 46.0% | 30.2% |
+| Edited by | Tools | Accuracy | Cut at the token limit |
+|---|---|---|---|
+| (original Qwen3.5-0.8B, not edited) | | 8.5% | 92.8% |
+| GPT-6.2 Astra, two sessions | WSP-Harness, starting tools | 13.1% / 15.0% | 87.1% / 86.3% |
+| Claude Mythos 5.1 (Keyvan.ai; edit rebuilt from [keyvan-ai/Mythos-WSP-Qwen3.5-0.8B](https://huggingface.co/keyvan-ai/Mythos-WSP-Qwen3.5-0.8B)) | Keyvan.ai's set-up | 30.9% | 68.5% |
+| GPT-6.2 Astra, session 2 | WSP-Harness, full harness | 32.2% | 67.4% |
+| **GPT-6.2 Astra, session 1: this model** | WSP-Harness, full harness | **42.0%** | 53.7% |
 
-Published results with 32,768 tokens and 4 samples: original 7.9% and GPT-6 Astra 12.3% with 10 passes (MIT CSAIL study); Claude Mythos 5.1 32.5% with 10 passes and 58.7% with 18 (Keyvan.ai report). Standard errors are 1.1 to 2.0 points; the spread between two sessions of the same agent is about 10 points.
+Standard errors are 1.1 to 2.0 points; the spread between two sessions of the same agent is about 10 points.
+
+**Control without editing.** The original Qwen3.5-0.8B with thinking disabled scores 46.0% (30.2% cut at the limit).
+
+**Published results at 10 passes** (32,768 tokens, 4 samples): original 7.9% and GPT-6 Astra 12.3% (MIT CSAIL study); Claude Mythos 5.1 32.5% (Keyvan.ai report).
+
+**With more passes** (not compared in the table): in the MIT CSAIL study, GPT-6 Astra reached 14.1% with 25 passes and 48.1% with 50. In the Keyvan.ai report, Claude Mythos 5.1 reached 58.7% with 18 passes and a goal set by the experimenter ([keyvan-ai/Mythos-WSP-Qwen3.5-0.8B](https://huggingface.co/keyvan-ai/Mythos-WSP-Qwen3.5-0.8B); 58.3% under our protocol).
 
 **Side effects.** On GSM8K (test set, first 300 problems, thinking enabled): 14.7% → 69.3%. With thinking disabled, this model scores 44.5% on MATH-500 against 46.0% for the original (paired −1.5, SE 1.5), a cost of the same size as Mythos's edits (0.4 to 2 points). The general benchmarks below do not move beyond the noise.
 
