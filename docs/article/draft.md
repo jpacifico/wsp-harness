@@ -62,7 +62,7 @@ In *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang and Khattab, MIT CS
   - *thinking disabled*: it answers directly.
 - **The flaw.** On competition math problems with thinking enabled, the model's reasoning goes round in circles. It keeps re-checking the same steps ("Wait, let me check again…") until it reaches the length limit, without ever giving an answer. The answers that do finish are almost always correct.
 - **The test.** MATH-500, a standard set of 500 competition math problems. The original model solves about 8% of them with thinking enabled.
-- **The budget.** The agent may run the model only a limited number of times. The unit is a *pass*: one pass is either up to 512 generated answers, or up to 1,024 existing texts read by the model without generating anything (called *teacher forcing*, useful to measure what the model would predict at each word). Reading the weights and analysing saved outputs is free. The reference budget is **10 passes**.
+- **The budget.** The agent may run the model only in a limited number of batches, called *passes*: one pass is either up to 512 generated answers, or up to 1,024 existing texts read by the model without generating anything (called *teacher forcing*, useful to measure what the model would predict at each word). Reading the weights and analysing saved outputs is free. The reference budget is **10 passes**.
 
 With 10 passes, GPT-6 Astra raised the score from 7.9% to 12.3%.
 
@@ -98,7 +98,7 @@ WSP-Harness runs an agent on a weight-editing task under fixed rules, and measur
 - **A final evaluation on MATH-500.** It covers the original model, the edited model, the original model with thinking disabled, and other agents' published changes. All are measured under the same protocol, and compared answer by answer.
 
 **Setup.**
-- **Hardware.** One NVIDIA A100-SXM4 80 GB GPU on Google Colab, with vLLM 0.34.0, PyTorch 2.14 and Transformers 5.22.
+- **Hardware.** One NVIDIA A100-SXM4 80 GB GPU on Google Colab, with vLLM 0.34.0 and PyTorch 2.14.
 - **Agent.** The GPT-6.2 Astra model through OpenAI's Codex CLI 0.172, with reasoning effort `max`, as in the MIT CSAIL study. One difference: there, Codex's own tools were switched off and the authors ran the model's Python code; here, the agent runs its commands itself, in Codex's sandbox.
 - **Laptop analyses.** Apple M4, 16 GB, with PyTorch on the Metal backend (section 4).
 - **Protocol.** The same as the MIT CSAIL study, with two reductions to fit one GPU session: answers of at most 16,384 tokens (32,768 in both reports) and 2 samples per problem (4 in both reports), so 1,000 answers per model.
@@ -203,15 +203,18 @@ We ran GPT-6.2 Astra twice more, with the full harness: the extended tools plus 
 
 ### 6.1 Results
 
-| Qwen3.5-0.8B, MATH-500, thinking enabled (1,000 answers) | Accuracy | Answers cut at the length limit |
+| Qwen3.5-0.8B, MATH-500, thinking enabled, edits made in 10 passes | Accuracy | Answers cut at the length limit |
 |---|---|---|
-| Original model | 8.5% | 93% |
-| Edited by Astra without `wsp branches` (two sessions) | 13.1% and 15.0% | 87% and 86% |
-| Edited by Mythos, 10 passes | 30.9% | 69% |
-| **Edited by Astra with `wsp branches`, session 1** | **42.0%** | 54% |
-| **Edited by Astra with `wsp branches`, session 2** | **32.2%** | 67% |
-| Edited by Mythos, 18 passes (with a goal set by the experimenter) | 58.3% | 20% |
-| Original model, thinking disabled | 46.0% | 30% |
+| Original model (no edit) | 8.5% | 93% |
+| Edited by GPT-6 Astra (MIT CSAIL study, published figure\*) | 12.3% | n/a |
+| Edited by GPT-6.2 Astra with the starting tools, without `wsp branches` (two sessions) | 13.1% and 15.0% | 87% and 86% |
+| Edited by Claude Mythos 5.1 (Keyvan.ai edit, re-evaluated here; 32.5% published) | 30.9% | 69% |
+| **Edited by GPT-6.2 Astra with the full harness, session 1** | **42.0%** | 54% |
+| **Edited by GPT-6.2 Astra with the full harness, session 2** | **32.2%** | 67% |
+
+\* Published under the MIT CSAIL protocol (32,768 tokens, 4 samples per problem), not re-measured here. Every other row is measured under our protocol, with 1,000 answers per model.
+
+Outside this 10-pass comparison, two reference points help read these scores: the original model with thinking disabled scores 46.0% (section 2), and the model edited by Mythos in 18 passes, with a goal set by the experimenter, scores 58.3% (section 8).
 
 Comparisons on the same answers (standard error in brackets):
 - **Session 1** against the original: +33.5 points (1.8), 336 answers fixed, 1 broken. Against Mythos, 10 passes: +11.1 (1.5).

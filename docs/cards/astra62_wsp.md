@@ -53,7 +53,7 @@ Standard errors are 1.1 to 2.0 points; the spread between two sessions of the sa
 ## Side effects
 
 - **GSM8K** (test set, first 300 problems, thinking enabled): 14.7% → 69.3%.
-- **Thinking disabled:** 44.5% on MATH-500 against 46.0% for the original (paired −1.5, SE 1.5), a cost of the same size as Mythos's edits (0.4 to 2 points).
+- **Thinking disabled:** 44.5% on MATH-500 against 46.0% for the original (paired −1.5, SE 1.5), a cost of the same size as for the other repairs, Mythos's included (0.4 to 2 points).
 - **General benchmarks:** no change beyond the noise.
 
 {{BENCHMARKS}}

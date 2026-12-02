@@ -61,7 +61,7 @@ Dans *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang et Khattab, MIT C
   - *réflexion désactivée* : il répond directement.
 - **Le défaut.** Sur des problèmes de maths de compétition, réflexion activée, le raisonnement du modèle tourne en rond. Il revérifie sans cesse les mêmes étapes (« Wait, let me check again… ») jusqu'à atteindre la limite de longueur, sans jamais donner de réponse. Les réponses qui se terminent sont presque toujours justes.
 - **Le test.** MATH-500, un ensemble standard de 500 problèmes de maths de compétition. Le modèle original en résout environ 8 %, réflexion activée.
-- **Le budget.** L'agent ne peut faire tourner le modèle qu'un nombre limité de fois. L'unité est la *passe* : une passe vaut soit jusqu'à 512 réponses générées, soit jusqu'à 1 024 textes existants lus par le modèle sans rien générer (on parle de *teacher forcing* : c'est utile pour mesurer ce que le modèle aurait prédit à chaque mot). Lire les poids et analyser des sorties déjà produites est gratuit. Le budget de référence est de **10 passes**.
+- **Le budget.** L'agent ne peut faire tourner le modèle que par lots, en nombre limité, appelés *passes* : une passe vaut soit jusqu'à 512 réponses générées, soit jusqu'à 1 024 textes existants lus par le modèle sans rien générer (on parle de *teacher forcing* : c'est utile pour mesurer ce que le modèle aurait prédit à chaque mot). Lire les poids et analyser des sorties déjà produites est gratuit. Le budget de référence est de **10 passes**.
 
 Avec 10 passes, GPT-6 Astra a fait passer le score de 7,9 % à 12,3 %.
 
@@ -97,7 +97,7 @@ WSP-Harness fait travailler un agent sur une tâche de modification de poids sel
 - **Une évaluation finale sur MATH-500.** Elle porte sur le modèle original, le modèle modifié, le modèle original réflexion désactivée, et les modifications publiées par d'autres agents. Tous sont mesurés selon le même protocole et comparés réponse par réponse.
 
 **Dispositif.**
-- **Matériel.** Un GPU NVIDIA A100-SXM4 de 80 Go sur Google Colab, avec vLLM 0.34.0, PyTorch 2.14 et Transformers 5.22.
+- **Matériel.** Un GPU NVIDIA A100-SXM4 de 80 Go sur Google Colab, avec vLLM 0.34.0 et PyTorch 2.14.
 - **Agent.** Le modèle GPT-6.2 Astra via la CLI Codex 0.172 d'OpenAI, avec un effort de raisonnement `max`, comme dans l'étude du MIT CSAIL. Une différence : là-bas, les outils propres à Codex étaient désactivés et les auteurs exécutaient le code Python du modèle ; ici, l'agent exécute lui-même ses commandes, dans le bac à sable de Codex.
 - **Analyses sur ordinateur portable.** Apple M4, 16 Go, avec PyTorch sur le backend Metal (section 4).
 - **Protocole.** Le même que celui de l'étude du MIT CSAIL, avec deux réductions pour tenir dans une session GPU : des réponses d'au plus 16 384 tokens (32 768 dans les deux rapports) et 2 tirages par problème (4 dans les deux rapports), soit 1 000 réponses par modèle.
@@ -202,15 +202,18 @@ Nous avons relancé GPT-6.2 Astra deux fois, avec le harnais complet : les outil
 
 ### 6.1 Résultats
 
-| Qwen3.5-0.8B, MATH-500, réflexion activée (1 000 réponses) | Réussite | Réponses coupées à la limite de longueur |
+| Qwen3.5-0.8B, MATH-500, réflexion activée, modifications faites en 10 passes | Réussite | Réponses coupées à la limite de longueur |
 |---|---|---|
-| Modèle original | 8,5 % | 93 % |
-| Modifié par Astra sans `wsp branches` (deux sessions) | 13,1 % et 15,0 % | 87 % et 86 % |
-| Modifié par Mythos, 10 passes | 30,9 % | 69 % |
-| **Modifié par Astra avec `wsp branches`, session 1** | **42,0 %** | 54 % |
-| **Modifié par Astra avec `wsp branches`, session 2** | **32,2 %** | 67 % |
-| Modifié par Mythos, 18 passes (avec un objectif fixé par l'expérimentateur) | 58,3 % | 20 % |
-| Modèle original, réflexion désactivée | 46,0 % | 30 % |
+| Modèle original (sans modification) | 8,5 % | 93 % |
+| Modifié par GPT-6 Astra (étude du MIT CSAIL, chiffre publié\*) | 12,3 % | n/d |
+| Modifié par GPT-6.2 Astra avec les outils de départ, sans `wsp branches` (deux sessions) | 13,1 % et 15,0 % | 87 % et 86 % |
+| Modifié par Claude Mythos 5.1 (modification de Keyvan.ai, réévaluée ici ; 32,5 % publié) | 30,9 % | 69 % |
+| **Modifié par GPT-6.2 Astra avec le harnais complet, session 1** | **42,0 %** | 54 % |
+| **Modifié par GPT-6.2 Astra avec le harnais complet, session 2** | **32,2 %** | 67 % |
+
+\* Publié selon le protocole du MIT CSAIL (32 768 tokens, 4 échantillons par problème), non remesuré ici. Toutes les autres lignes sont mesurées selon notre protocole, avec 1 000 réponses par modèle.
+
+En dehors de cette comparaison à 10 passes, deux points de repère aident à lire ces scores : le modèle original avec réflexion désactivée obtient 46,0 % (section 2), et le modèle modifié par Mythos en 18 passes, avec un objectif fixé par l'expérimentateur, obtient 58,3 % (section 8).
 
 Comparaisons sur les mêmes réponses (erreur type entre parenthèses) :
 - **Session 1** face à l'original : +33,5 points (1,8), 336 réponses corrigées, 1 cassée. Face à Mythos, 10 passes : +11,1 (1,5).
