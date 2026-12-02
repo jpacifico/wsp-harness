@@ -1080,7 +1080,7 @@ def main():
                        "and the contribution of each attention and MLP block to the logit gap between them "
                        "(direct logit attribution; the contributions add up to the gap).")
     q.add_argument("texts"); q.add_argument("out", help="OUT.json; the directions go to OUT.pt")
-    q.add_argument("--next", default="", help="comma-separated tokens (e.g. ' Wait,But'): analyse the positions where the "
+    q.add_argument("--next", default="", help="comma-separated tokens, written as they appear in the text (' X,Y'): analyse the positions where the "
                    "next token is one of them, instead of the highest-entropy positions")
     q.add_argument("--share", type=float, default=0.03, help="share of the region's positions kept (highest entropy), default 0.03")
     q.add_argument("--points", type=int, default=32, help="at most N positions per text")

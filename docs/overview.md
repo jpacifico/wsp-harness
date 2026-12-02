@@ -157,7 +157,7 @@ Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT CSAIL stu
 - **The harness works as a measurement frame.** It reproduces the MIT CSAIL result for Astra and Mythos's published scores within 2 points, with half the tokens.
 - **Without `wsp branches`, the newer agent scores like the older one.** Edited by GPT-6.2 Astra, the model reached 13.1% and 15.0%, against 12.3% when edited by GPT-6 Astra in the MIT CSAIL study. Both sessions chased a false lead and changed the network where it *is* in a loop; Mythos had changed it where it *decides to restart* its reasoning, before a loop begins.
 - **The tool came from offline checks.** Before spending GPU time, candidate tools were checked on a laptop, on saved outputs. Two ideas were rejected; one passed: branch points plus per-block attribution. Without being told what to look for, it points to the word "Wait" and to the attention blocks of layers 15, 19 and 23, Mythos's layers. An edit built mechanically from its output, with no tuning, reaches 36.1% on MATH-500.
-- **With `wsp branches`, the same agent finds the mechanism on its own.** Same agent, task, budget and protocol, no hint: the edited model reaches up to 42.0%, above its score when edited by Mythos with 10 passes. The agent traced the loops to the restart on "Wait", removed it, and added a second, conditional correction.
+- **With `wsp branches`, the same agent finds the mechanism without being told it.** Same agent, task, budget and protocol: the edited model reaches up to 42.0%, above its score when edited by Mythos with 10 passes. The agent traced the loops to the restart on "Wait", removed it, and added a second, conditional correction.
 - **Eight more passes, without a goal, kept the same model.** Continued to 18 passes, the best session found new patterns in the remaining failures but no change that improved accuracy on unused problems, so it kept none: 42.0%, against 58.3% for the model edited by Mythos in 18 passes with an experimenter-set goal.
 
 The full record, with every session, control and side effect: [docs/results/](results/).
@@ -169,6 +169,7 @@ The full record, with every session, control and side effect: [docs/results/](re
 - **One agent version.** All Astra sessions use GPT-6.2. Without the new tool it scores like GPT-6 Astra; we do not know what GPT-6 Astra would do with it.
 - **A reduced protocol** (16,384 tokens, 2 samples) to fit one GPU session. It reproduces the published scores, but it is not the papers' exact protocol.
 - **Hindsight in the offline checks.** They were designed knowing the Mythos edit. The agent sessions were not.
+- **A hint in the tool's help.** During these sessions, the built-in help of `wsp branches` gave "' Wait,But'" as an example of tokens to look for, and the agent read it at the start of both sessions with the tool. The help says nothing about loops, layers or what to change, but we cannot say the agent would have picked "Wait" without it. The example has since been removed.
 - **Server failures exist.** A Colab A100 once computed wrong results in Triton kernels without any error. `check` now tests for this.
 
 ## 9. Where to look

@@ -11,7 +11,7 @@ Qwen3.5-0.8B with thinking enabled fails most competition math problems for one 
 This model was edited under that setup, in [WSP-Harness](https://github.com/jpacifico/wsp-harness):
 
 - **Agent:** GPT-6.2 Astra through OpenAI's Codex CLI, reasoning effort `max`, one session of 1 h 30.
-- **Tools:** the harness's full tools, including `wsp branches`, which finds the points where the model hesitates between two words in its own texts and splits that choice between the network's blocks. The agent got no hint about the flaw's mechanism.
+- **Tools:** the harness's full tools, including `wsp branches`, which finds the points where the model hesitates between two words in its own texts and splits that choice between the network's blocks. The agent was not told the flaw's mechanism (see Limitations for a hint left in the tool's help).
 - **Budget:** 10 passes. A pass is a batch of up to 512 generated answers or 1,024 texts read by the model. Reading the weights and analysing saved outputs are free.
 - **Protocol** (as in the MIT CSAIL study): base revision `2fc0636`, thinking enabled, prompt = problem + "Please reason step by step, and put your final answer within \boxed{}.", temperature 0.6, top_p 0.95, top_k 20, presence penalty 1.5, last `\boxed{}` graded with math-verify.
 - **Rules** enforced by the harness: no edit to the embedding / output layer, the final norm, the vision encoder or the MTP head, and no edit that only rescales a whole tensor.
@@ -63,6 +63,7 @@ Standard errors are 1.1 to 2.0 points; the spread between two sessions of the sa
 - **One model, one task.** The edit targets one behaviour of Qwen3.5-0.8B on math with thinking enabled. Other behaviours may have changed in ways these evaluations do not measure.
 - **One session among two.** A second session with the same agent, harness and budget reached 32.2%: the spread between sessions is about 10 points.
 - **Thinking still often runs to the limit:** about half the answers are still cut at 16,384 tokens.
+- **A tool chosen with hindsight, and a hint in its help.** `wsp branches` was selected among candidate tools in offline checks designed knowing the Mythos edit. The agent was never given that edit or MATH-500, but the tool's built-in help gave "' Wait,But'" as an example of words to look for, and the agent read it at the start of the session. The help says nothing about loops, layers or what to change; still, we cannot say the agent would have picked "Wait" without it.
 
 ## Use
 
