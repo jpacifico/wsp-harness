@@ -25,7 +25,7 @@ bars = [
     ("GPT-6 Astra\n(MIT CSAIL)¹", 12.3, False),
     ("GPT-6.2 Astra\nbasic tools²", 15.0, False),
     ("Claude Mythos 5.1\n(Keyvan.ai)³", 30.9, False),
-    ("GPT-6.2 Astra\n+ WSP-Harness⁴", 42.0, True),
+    ("GPT-6.2 Astra\n+ WSP-Harness\n(full)⁴", 42.0, True),
 ]
 
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "text.color": TEXT})
@@ -61,7 +61,7 @@ fig.text(0.03, 0.015,
          "protocol: 16,384 tokens, 2 samples per problem, 1,000 answers per model; standard errors 1.1 to 2.0 points.\n"
          "² Same agent and budget in WSP-Harness with its basic tools, without wsp branches (a session with the extended tools: 13.1%).\n"
          "³ Edit published by K. Hardani (Keyvan.ai), measured here under our protocol (32.5% published).\n"
-         "⁴ Best of two sessions; the other reached 32.2%.",
+         "⁴ Full harness: the extended tools plus wsp branches. Best of two sessions; the other reached 32.2%.",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
 fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.30)
 fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
