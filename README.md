@@ -174,7 +174,7 @@ Backups (everything except the full weights and very large traces) go to `backup
 ```bibtex
 @software{pacifico2026wspharness,
   author = {Pacifico, Jonathan},
-  title  = {{WSP-Harness}: an open harness for weight-editing agents},
+  title  = {{WSP-Harness}: an open harness for weight-space programming},
   year   = {2026},
   url    = {https://github.com/jpacifico/wsp-harness}
 }
