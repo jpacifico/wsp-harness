@@ -42,9 +42,9 @@ Standard errors are 1.1 to 2.0 points; the spread between two sessions of the sa
 
 **Control without editing.** The original Qwen3.5-0.8B with thinking disabled scores 46.0% (30.2% cut at the limit).
 
-**Published results at 10 passes** (32,768 tokens, 4 samples): original 7.9% and GPT-6 Astra 12.3% (MIT CSAIL study); Claude Mythos 5.1 32.5% (Keyvan.ai report).
+**Published results at 10 passes** (32,768 tokens, 4 samples): original 7.9%, edited by GPT-6 Astra 12.3% (MIT CSAIL study), edited by Claude Mythos 5.1 32.5% (Keyvan.ai report).
 
-**With more passes** (not compared in the table): in the MIT CSAIL study, GPT-6 Astra reached 14.1% with 25 passes and 48.1% with 50. In the Keyvan.ai report, Claude Mythos 5.1 reached 58.7% with 18 passes and a goal set by the experimenter ([keyvan-ai/Mythos-WSP-Qwen3.5-0.8B](https://huggingface.co/keyvan-ai/Mythos-WSP-Qwen3.5-0.8B); 58.3% under our protocol).
+**With more passes** (not compared in the table): in the MIT CSAIL study, the model edited by GPT-6 Astra reached 14.1% with 25 passes and 48.1% with 50. In the Keyvan.ai report, the model edited by Claude Mythos 5.1 reached 58.7% with 18 passes and a goal set by the experimenter ([keyvan-ai/Mythos-WSP-Qwen3.5-0.8B](https://huggingface.co/keyvan-ai/Mythos-WSP-Qwen3.5-0.8B); 58.3% under our protocol).
 
 **Side effects.** On GSM8K (test set, first 300 problems, thinking enabled): 14.7% → 69.3%. With thinking disabled, this model scores 44.5% on MATH-500 against 46.0% for the original (paired −1.5, SE 1.5), a cost of the same size as Mythos's edits (0.4 to 2 points). The general benchmarks below do not move beyond the noise.
 
