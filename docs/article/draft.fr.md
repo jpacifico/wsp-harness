@@ -13,7 +13,7 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 ## En bref
 
-Certains agents d'IA savent désormais corriger un défaut d'un autre réseau de neurones. Ils lisent ses nombres internes (ses *poids*) et en modifient quelques-uns à la main, sans aucun entraînement : c'est la **programmation dans l'espace des poids** (*weight-space programming*). L'agent ne peut faire tourner le réseau qu'un nombre limité de fois, compté en *passes*.
+Certains agents d'IA savent désormais corriger un défaut d'un autre modèle en lisant ses poids et en modifiant quelques-uns à la main, sans aucun entraînement. C'est la **programmation dans l'espace des poids** (*weight-space programming*). L'agent ne peut faire tourner le modèle qu'un nombre limité de fois, compté en *passes*.
 
 En novembre 2026, une étude du MIT CSAIL a montré que c'était possible. Avec un premier budget de 10 passes, le modèle GPT-6 Astra, utilisé comme agent via la CLI Codex d'OpenAI, a fait passer le modèle modifié d'environ 8 % à 12,3 % sur des problèmes de mathématiques de compétition (MATH-500). Cinq jours plus tard, un rapport de Keyvan.ai a repris la même tâche, à budget égal, avec un agent animé par Claude Mythos 5.1 d'Anthropic, un modèle généralement jugé plus capable : le modèle modifié a atteint 32,5 %. Les deux études ont ensuite accordé davantage de passes à leur agent, pour atteindre 48,1 % en 50 passes (MIT CSAIL) et 58,7 % en 18 passes avec un objectif fixé par l'expérimentateur (Keyvan.ai).
 
