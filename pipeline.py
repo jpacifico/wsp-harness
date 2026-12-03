@@ -64,7 +64,7 @@ STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download
          Step("edit", steps_agent.edit, costly=True), Step("review", steps_agent.review),
          Step("export", steps_eval.export), Step("eval-language", steps_eval.eval_language),
          Step("eval-tasks", steps_eval.eval_tasks), Step("eval-math", steps_eval.eval_math),
-         Step("eval-refs", steps_eval.eval_refs),
+         Step("eval-refs", steps_eval.eval_refs), Step("eval-long", steps_eval.eval_long),
          Step("fork-check", steps_eval.fork_check), Step("rewind", steps_agent.rewind), Step("import-edits", steps_agent.import_edits),
          Step("eval-lm", steps_eval.eval_lm), Step("results", steps_eval.results), Step("publish", steps_eval.publish),
          Step("archive", steps_agent.archive)]

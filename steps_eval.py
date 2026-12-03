@@ -572,6 +572,58 @@ def eval_refs(ctx):
     return eval_math(ctx, refs_only=True)
 
 
+def eval_long(ctx):
+    """The exported model, thinking mode, at another token limit and number of samples than the main evaluation:
+    for example MIT CSAIL's protocol (32,768 tokens, 4 samples on MATH-500), to measure how much the shorter limit of
+    the main evaluation lowers the scores. Configuration: [eval_long] sets, max_tokens, samples ({set: n}), original
+    (also the unedited model; default false). Results in eval_results/math_<max_tokens>/, apart from the main ones."""
+    from steps_agent import stop_worker
+    p, el = ctx.paths, ctx.cfg.get("eval_long") or {}
+    if not el.get("sets"):
+        return "skipped (no [eval_long] sets in the configuration)"
+    stop_worker(p)
+    m = manifest(p)
+    mt = int(el["max_tokens"])
+    runs = ([("original", p.original, "original")] if el.get("original") else []) + [("edited", p.export, m["fingerprint"])]
+    base = p.evals / f"math_{mt}"
+    summary = {"model_fingerprint": m["fingerprint"], "models": {}, "settings": {
+        "sampling": ctx.cfg["harness"]["sampling"], "max_tokens": mt, "samples": {},
+        "chat_template_kwargs": ctx.cfg["harness"]["chat_template_kwargs"]}}
+    done = []
+    for set_name in el["sets"]:
+        d = base / set_name
+        d.mkdir(parents=True, exist_ok=True)
+        problems = math_problems(set_name, ctx.cfg)
+        k = int((el.get("samples") or {}).get(set_name, 1))
+        summary["settings"]["samples"][set_name] = k
+        gold = {pb["pid"]: pb for pb in problems}
+        rows = [{"id": f"{pb['pid']}_s{s}", "seed": s,
+                 "prompt": pb["problem"] if pb.get("kind") == "ifeval" else pb["problem"] + "\n" + MATH_INSTRUCTION}
+                for pb in problems for s in range(k)]
+        for name, model_dir, fp in runs:
+            prompts = d / f"prompts_{name}.jsonl"
+            prompts.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+            res = generate(ctx, model_dir, name, fp, prompts, None, mt)
+            sc = []
+            for r in rows:
+                pid = r["id"].rsplit("_s", 1)[0]
+                a = res[r["id"]]
+                if gold[pid].get("kind") == "ifeval":
+                    ok, why = grade_ifeval(a["response"], gold[pid], thinking=True)
+                else:
+                    ok, why, _ = check_task(a["response"], [{"type": "math", "answer": gold[pid]["answer"]}])
+                sc.append({"id": r["id"], "pid": pid, "subject": gold[pid]["subject"], "ok": ok, "why": why,
+                           "cut": a["finish_reason"] == "length", "closed": "</think>" in a["response"],
+                           "n_tokens": a["n_tokens"]})
+            (d / f"scores_{name}.json").write_text(json.dumps(sc, ensure_ascii=False), encoding="utf-8")
+            st = summary["models"].setdefault(name, {})[set_name] = math_stats(sc)
+            log.info("%s / %s at %d tokens, %d samples: %s", set_name, name, mt, k, st)
+            done.append(f"{set_name} {name} {st['acc_pct']}% (cut {st['cut_pct']}%)")
+        (base / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    backup(ctx.cfg, p, f"eval-long-{mt}")
+    return f"{mt:,} tokens: " + "; ".join(done)
+
+
 def math_table(summary: dict):
     headers = ["set", "model", "n", "accuracy %", "SE samples", "SE problems", "cut at max_tokens %", "thinking closed %",
                "mean tokens"]

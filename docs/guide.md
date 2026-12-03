@@ -94,6 +94,7 @@ Copy the closest configuration and change what you need. The fields you will tou
 | The tools | `[harness] disabled_tools`, for example `["fork"]`, or `["score", "logprobs", "with_edit", "branches", "fork"]` for the basic tools only |
 | Parts of the model that cannot be edited | `[harness] forbidden_tensors`, `forbid_tensor_scaling` |
 | The evaluation | `[eval] math_sets` (`math500`, `gsm8k`, `ifeval`) and their `*_samples`, `control_no_thinking`, `no_thinking_models`, `mc_tasks`, `reference_models` |
+| A check at another token limit | `[eval_long] sets`, `max_tokens`, `samples`, `original`, run by the step `eval-long` (results in `eval_results/math_<max_tokens>/`, apart from the main evaluation) |
 
 Rules of thumb for a fair comparison:
 

@@ -95,6 +95,12 @@ gen_tasks = []                                  # IFEval is in math_sets (thinki
 limit = 300
 reuse_generations_from = ["/content/qwen35", "/content/qwen35_p50b"]   # the original's answers, generated once and shared: MATH-500 (28 Nov), full GSM8K and IFEval (p50b); restore these experiments first on a new server
 
+[eval_long]                                     # step eval-long: MIT CSAIL's token limit, to measure what the 16,384-token limit costs
+sets = ["math500"]
+max_tokens = 32768                              # as in the MIT CSAIL evaluation
+samples = { math500 = 2 }                       # 2 as in the main evaluation (MIT CSAIL: 4); the original is not rerun: MIT CSAIL's 7.9% at 32,768 tokens
+original = false
+
 [publish]
 repo = "jpacifico/Astra6-WSP-Qwen3.5-0.8B-10passes"
 private = true
