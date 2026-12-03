@@ -94,6 +94,48 @@ Wall-clock time depends on the hardware, the generation backend and the agent's 
   - With thinking disabled, the edit costs 4.4 points (105 answers fixed, 149 broken). This cost is larger than for session 1's edit and Mythos's (44.0% to 45.6% against 46.0%), and close to session 3's (41.1%).
   - The agent's own confirmation (52.3% on practice problems, half of them GSM8K) overestimates MATH-500. On its MATH half alone it measured 39.5%, close to the 35.7% found here.
 
+## How the harness was used, session by session
+
+For each session:
+- passes per tool;
+- candidate edits tested per pass;
+- the tool behind each step that led to the kept edit;
+- passes lost on dead ends or because of a tool.
+
+This shows *how* the harness is used, not how much it is worth. Only sessions with and without the tools measure that; so far that exists at 10 passes only (13.1% and 15.0% without `wsp branches`, 42.0% and 32.2% with it).
+
+### p50 (free stop, 27 passes)
+
+**Passes by tool:**
+
+| `score` | `trace` | `branches` | `fork` | `logprobs` | `run` |
+|---|---|---|---|---|---|
+| 11 | 9 (4 of them attention maps) | 6 | 1 | 0 | 0 |
+
+**Candidates.** 26 candidate edits were scored in 8 paired `score` passes, up to 5 per pass. The two baseline passes (17 and 23) were reused by the two confirmation passes (26 and 27), so those spent their 256 generations on the candidate alone.
+
+**From each step to the kept edit:**
+
+| Step | Passes | Tool and evidence |
+|---|---|---|
+| Diagnosis | 1 | `score`: 18/128; all failures cut at the limit, with highly repetitive endings |
+| Where the restart is decided | 4 | `branches`: at rechecking points, MLPs 23, 16 and 21 favour "Wait" over its strongest competitor |
+| Is the answer within reach? | 5 | `fork`: entering the final-response section at a reconsideration point passes 10/32, against 1/32 for simply continuing |
+| A state signal to condition on | 3, 8, 9, 18, 21 | `trace` (activations): a final-MLP signal separates a repeated line from its first occurrence (0.96 against 0.10 at matched length) and marks finished solutions |
+| Choice among candidates | 15, 20, 22, 25 | multi-candidate `score --paired`: the combined edit 013 reached 58/128; three variants of nearly equal accuracy were rejected for writing several end-of-thinking tags |
+| Confirmation | 17, 23, 26, 27 | `score --paired` on 384 reserved problems: 14.3% → 52.3% |
+
+**Dead end: copy heads, about 9 passes (a third of the budget).** These are passes 2, 6, 7, 11, 12, 13, 14 and 19, and part of 22.
+- The detour is not new: copy heads took about 28% of the budget in every earlier session ([sessions review](../analysis/sessions-review.md)).
+- Here the `trace` labelling bug made it longer. The first causal tests acted on other heads than the ones observed (passes 6 and 12).
+- The agent spent pass 19 on a layer-marker test that exposed the bug.
+
+**Not used:** `logprobs` and `run`.
+
+### p50b
+
+To be filled in when the session ends.
+
 ## A bug found by the agent: attention maps under the wrong layer labels
 
 At about pass 14, p50's notes contain a "Correction to attention localization". Astra had run the same attention trace (`wsp trace --mode attn`) twice, with two different lists of four layers. It got bit-identical tensors at the same positions in the list, under different layer labels: "the map labeled layer 15 in the first trace was returned as layer 19 in the second". It concluded that the apparent shift of its copy heads between two kinds of text proved nothing. It then checked that the other trace outputs (MLP output, attention output, residual stream) match exactly at the overlapping layers. It also planned a query-head perturbation to identify the true layers.
@@ -166,3 +208,14 @@ Token usage should go into `results.md` and be reported for every session of the
 2. **How are the extra passes spent?** Count passes used for exploration, for comparing candidate edits and for confirming them on unused problems.
 3. **Side effects at each budget:** GSM8K, IFEval, thinking-disabled controls and the four benchmarks. At 10 passes, MIT CSAIL saw gains on both GSM8K and IFEval.
 4. **Spread between sessions.** Two sessions with the same setting have differed by about 10 points (42.0% and 32.2%). With one session per budget, differences between budgets are observations, not measurements of the budget effect. They should be presented that way.
+5. **Free stop or every pass used: p50 against p50b.** Same agent, task, budget and evaluation; only the rule on the end of the session differs. Compare:
+   - **passes used:** 27 against 50;
+   - **how the passes were spent:** exploration, comparing candidates and confirmation;
+   - **the kept edit:** same mechanism or not;
+   - **held-out scores:** MATH-500, full GSM8K, IFEval, the thinking-disabled controls and the benchmarks;
+   - **the agent's own confirmation against the held-out score:** do more passes give a more reliable selection?
+   - **duration and agent tokens.**
+
+   Two cautions when reporting it:
+   - It is one session on each side, and two identical sessions have differed by about 10 points. A difference is an observation, not a measured effect of the rule.
+   - p50 also ran with the attention-label bug, which cost it a few passes. p50b ran without it.

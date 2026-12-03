@@ -24,7 +24,7 @@ The idea was shown by MIT CSAIL in [Sparks of Weight-Space Programming](https://
 
 1. **A target.** A model and a behaviour to fix (for example: "reasoning loops until the token limit on math problems").
 2. **An agent in a sandbox.** The agent can read every weight, write analysis scripts, and propose edits. It cannot train, and it cannot see the evaluation data.
-3. **A budget of model runs, counted in passes.** Running the model is what costs; reading weights and analysing saved outputs is free. The reference budget is 10 passes (see below).
+3. **A budget of model runs, counted in passes.** Only running the model counts; reading weights and analysing saved outputs is free and unlimited. The reference budget is 10 passes (see below for why).
 4. **Practice data.** Problems of the same kind as the evaluation, with their solutions and the same grader, for the agent to diagnose and test its edits.
 5. **Rules.** Some tensors are off limits (embeddings, output layer, final norm), and "global knobs" such as multiplying a whole tensor by a constant are refused.
 6. **A held-out evaluation** at the end, on data the agent never saw, against the original model and against other agents' edits.
@@ -44,6 +44,8 @@ The other kind of pass generates nothing: the model **reads** up to 1,024 existi
 
 **How the harness enforces it.** The agent can run the model only through `wsp`: its rules forbid running the model, or any part of it, in any other way, even on CPU. Each `wsp` command that uses the model is one batch, sent to a GPU worker outside the agent's sandbox. The worker counts the passes and refuses any new request once the budget is spent. One exception: answers are not generated twice. The harness keeps the answers of the current weights for each prompt, seed and token limit, and a command that only reuses stored answers runs nothing and costs nothing. After `wsp apply` or `wsp undo`, the weights change and the stored answers no longer apply.
 
+**Why a budget at all?** Not to save GPU time; that is a side benefit. With unlimited runs, an agent could try thousands of small random edits and keep whichever raised the score. That would be a blind search, close to training by trial and error, with no understanding of the network. Limiting the runs forces it to understand before acting: diagnose, locate, form a hypothesis, then test it with few tries. Running the model is the only way to see its **behaviour**, so that is the scarce resource. Reading the weights and computing on them shows no behaviour directly; it must be inferred, and that analysis is exactly what the study wants to encourage, so it is free. The budget would be the same if GPUs cost nothing.
+
 **Why count passes rather than tokens or time?** This is the MIT CSAIL study's choice. The budget limits the number of **experiments** the agent can run on the model, not its thinking. With 10 passes, the agent has to plan: each pass should answer a real question. That is what makes comparing agents meaningful, and it is where good tools make a difference: they get more information out of each pass.
 
 ## 3. The goal of this project
@@ -61,9 +63,11 @@ Taken from the MIT CSAIL study: the task, sampling, grading, budget and out-of-s
 - **Rules enforced, not just stated.** Every model run and every edit goes through a GPU worker that runs outside the agent's sandbox. It keeps the budget, refuses forbidden tensors and whole-tensor scaling, and records every edit and every tried candidate.
 - **An automatic review** of everything the agent ran and wrote (training code, reading evaluation data, bypassing the worker…).
 - **Evaluation of reference models** under our protocol (the published Mythos edits, a no-thinking control), and pairing with the original (answers fixed and broken).
-- **Tools beyond the basics**: scoring with paired comparisons, teacher-forced log-probabilities with a logit lens, and `wsp branches` (where texts hesitate and which blocks decide).
+- **Tools beyond the basics**: scoring with paired comparisons, teacher-forced log-probabilities with a logit lens, `wsp branches` (where texts hesitate and which blocks decide), and `wsp fork` (what a saved answer would have become after a different choice). Several candidate edits can be scored in one pass, and answers already generated are reused.
 - **An end-to-end pipeline** on Colab: setup, agent session, review, export, evaluation, report, optional publication. It also has backups to Google Drive, and a remote control through a private repository so the experiment can be driven from another machine.
 - **Offline checks** of candidate tools on a laptop before spending GPU time (section 7).
+
+**Why this matters.** A coding agent could write all of this itself: load the model, hook its activations, compute attributions. But under a budget every run of the model costs a pass, and an instrument written in a hurry can be wrong. With the harness, the agent starts with tested methods and spends its passes on the problem rather than on building its own instruments. The tools also suggest a method: find where a behaviour is decided, then test it causally. In our two sessions without `wsp branches`, the agent read a few directions of the network through its output vocabulary (one session found "Wait" and "But" in attention outputs of layers 15, 19 and 23). It never broke a decision down block by block at the points where the model hesitates, although `wsp trace` gave it the means to.
 
 ## 5. How it works
 

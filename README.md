@@ -4,6 +4,8 @@
 
 WSP-Harness lets an LLM agent edit the weights of a language model directly, to change one behaviour, without training or gradients: **weight-space programming** (WSP), as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The agent (here GPT-6.2 Astra, through the Codex CLI) reads the weights, runs the model under a fixed budget, writes Python edits of the weights, and keeps the ones that work. The harness gives it the tools to find *where* a behaviour is decided, runs the experiment end to end, enforces the rules and evaluates the result on held-out data.
 
+**Why a harness?** A coding agent could write its own instruments: load the model, hook its activations, compute attributions. Under a budget, every run of the model costs a pass, and an instrument written in a hurry can be wrong. The harness keeps every experiment comparable and verifiable: a counted budget, rules that hold, every edit recorded and rebuildable, and held-out evaluation the agent never sees. On top of that frame, its analysis tools are tested once and suggest a method: find where a behaviour is decided, then test it causally. With them, the agent starts with tested methods and spends its passes on the problem rather than on building its own instruments.
+
 The harness is meant for any language model and any behaviour that can be measured. You choose the model, the behaviour to change, practice data, held-out tests and a grader; nothing in the agent's tools is specific to one model or one task. Our first validated case is Qwen3.5-0.8B on competition math. We chose it because the MIT CSAIL study gives a published point of comparison. Other models, sizes and architectures come next (see [Roadmap](#roadmap)).
 
 **New to the project?** Start with [docs/overview.md](docs/overview.md) ([en français](docs/overview.fr.md)): what weight-space programming is, what a pass is, how the harness works, the agent's tools and our results.
@@ -21,6 +23,27 @@ First validated case: Qwen3.5-0.8B in thinking mode on competition math, the tas
 | **Edited by GPT-6.2 Astra + WSP-Harness, 10 passes** | **up to 42.0%** |
 
 The difference comes from a tool that locates the decision behind a failure: `wsp branches`, which shows which words and which blocks of the network decide a branch point. With the same agent, task and budget, the model edited without it reached 13.1% and 15.0% (two sessions); with it, up to 42.0%. Full record of every experiment, with controls, replications and side effects: [docs/results/2026-11-28-qwen35-math-calibration.md](docs/results/2026-11-28-qwen35-math-calibration.md). How the sessions spent their budget: [docs/analysis/sessions-review.md](docs/analysis/sessions-review.md).
+
+## Contributions
+
+The idea of weight-space programming, the task, the evaluation protocol, the budget in passes and the rules come from the MIT CSAIL study. The practice data with solutions and grader come from Keyvan.ai's setup. Direct logit attribution and counterfactual continuations are known interpretability techniques. What this project adds:
+
+1. **Analysis tools designed for an agent under a budget.**
+   - `wsp branches` turns direct logit attribution into a one-pass tool: where saved texts hesitate, between which words, and which blocks of the network decide.
+   - **With the same agent, task and budget,** sessions reached 13.1% and 15.0% without it, and 42.0% and 32.2% with it. That is two sessions on each side.
+   - `wsp fork` tests what a saved answer would have become after a different choice.
+   - **Budget-saving features:** several candidate edits are scored in one pass, and answers already generated are reused.
+   - The tools' descriptions teach a method (find where a behaviour is decided, then test it causally) without hinting at any solution.
+2. **An open harness, with rules held by the machine and edits that can be rebuilt.** MIT CSAIL published the complete logs of its runs and its evaluation code, but not the harness of its math experiment: only its Codex configuration and the sandbox of another experiment.
+   - The rules are held by the machine: the agent's sandbox is checked on every server, and a GPU worker outside its reach counts the passes and refuses forbidden edits. A written prediction is required before the first edit, and an automatic review re-reads everything the agent ran and wrote.
+   - The exported model is rebuilt from the recorded edits and shipped with them, so anyone can rebuild it from the base model.
+3. **A general and complete test bench.**
+   - Any model and any measurable behaviour, with shared graders.
+   - Paired evaluation with standard errors per problem, and reference models evaluated under the same protocol.
+   - A first form of model audit, an end-to-end pipeline and remote control.
+4. **A way to develop tools.** A candidate tool is first checked offline on saved outputs, to see whether its signal points the right way, before any GPU time is spent. Two candidate tools failed this check and were never built.
+
+**What the comparison with MIT CSAIL does and does not show.** Our sessions use GPT-6.2 Astra; MIT CSAIL's used GPT-6 Astra. The evidence that the harness matters comes from our own sessions with and without the tools, with the same agent. The gap between MIT CSAIL's 12.3% and our 42.0% mixes the effect of the harness with that of the agent model. A 10-pass session with GPT-6 Astra in our harness is planned to separate the two.
 
 ## How it works
 
@@ -176,6 +199,11 @@ Backups (everything except the full weights and very large traces) go to `backup
 
 - **More models.** Other Qwen models, then other architectures and sizes, to check that what works on Qwen3.5-0.8B carries over.
 - **A model audit.** Before any edit, find which defects of a model are worth repairing by weight edits. Each candidate defect is checked on four points: it is frequent and measurable on enough examples; the ability exists elsewhere in the model (another mode, the base model, another language); it is decided at identifiable points; and changing those decisions changes the outcome. Design draft: [docs/design/audit.md](docs/design/audit.md). Today's `audit` step is a first form of it: an agent session that rates each criterion without editing.
+- **Repair or teach?** So far, weight-space programming has removed defects: the edited Qwen3.5-0.8B could already solve these problems (46.0% with thinking disabled), and the edits stop it from looping. A planned experiment tests the boundary. The agent is asked to install something new but small and measurable, for example:
+  - an imposed answer format;
+  - a handful of invented facts.
+
+  The test is whether the change holds on held-out phrasings and leaves the rest of the model unchanged. New skills, as opposed to new rules or facts, are not expected to be within reach of a few dozen passes without training.
 - **The budget series.** Sessions at 10, 25 and 50 passes with one harness and one evaluation, to compare with all of MIT CSAIL's budgets ([journal](docs/results/2026-12-03-budget-series.md), in progress).
 
 ## Documentation
