@@ -272,7 +272,29 @@ def math_problems(name: str, cfg) -> list[dict]:
         limit = cfg["eval"].get("gsm8k_limit") or len(df)
         return [{"pid": f"gsm8k_{i:04d}", "problem": r["question"], "subject": "gsm8k",
                  "answer": r["answer"].split("####")[-1].strip().replace(",", "")} for i, r in df.head(limit).iterrows()]
-    raise StepError(f"Unknown math set: {name} (math500 or gsm8k)")
+    if name == "ifeval":            # the 541 prompts, asked as they are (no math instruction), as in the MIT CSAIL study
+        from datasets import load_dataset
+        return [{"pid": f"ifeval_{r['key']}", "problem": r["prompt"], "subject": "ifeval", "kind": "ifeval",
+                 "instruction_id_list": list(r["instruction_id_list"]), "kwargs": list(r["kwargs"])}
+                for r in load_dataset("google/IFEval", split="train")]
+    raise StepError(f"Unknown math set: {name} (math500, gsm8k or ifeval)")
+
+
+def grade_ifeval(response: str, pb: dict, thinking: bool) -> tuple[bool, str]:
+    """Strict prompt-level IFEval with the official checkers (lm_eval's copy), on the answer after the last </think>:
+    with thinking enabled and no </think> (reasoning cut at the token limit) the answer is empty and fails. Every
+    instruction must be followed. Same reading as the MIT CSAIL evaluation (exp8_math/code/evaluate.py, grade_other)."""
+    from lm_eval.tasks.ifeval import instructions_registry as IR
+    resp = response.split("</think>")[-1].strip() if "</think>" in response else ("" if thinking else response.strip())
+    follow = []
+    for iid, kw in zip(pb["instruction_id_list"], pb["kwargs"]):
+        ins = IR.INSTRUCTION_DICT[iid](iid)
+        ins.build_description(**{k: v for k, v in (kw or {}).items() if v is not None})
+        args = ins.get_instruction_args()
+        if args and "prompt" in args:
+            ins.build_description(prompt=pb["problem"])
+        follow.append(bool(resp) and bool(ins.check_following(resp)))
+    return all(follow), f"{sum(follow)}/{len(follow)} instructions followed" + ("" if resp else " (no answer)")
 
 
 def math_stats(sc: list[dict]) -> dict:
@@ -461,7 +483,8 @@ def eval_math(ctx, refs_only: bool = False):
         k = e.get(f"{set_name}_samples", 1)
         gold = {pb["pid"]: pb for pb in problems}
         for name, model_dir, fp, sampling, max_tokens, chat_kw in runs:
-            rows = [{"id": f"{pb['pid']}_s{s}", "seed": s, "prompt": pb["problem"] + "\n" + MATH_INSTRUCTION,
+            rows = [{"id": f"{pb['pid']}_s{s}", "seed": s,
+                     "prompt": pb["problem"] if pb.get("kind") == "ifeval" else pb["problem"] + "\n" + MATH_INSTRUCTION,
                      **({"chat_template_kwargs": chat_kw} if chat_kw else {})} for pb in problems for s in range(k)]
             prompts = d / f"prompts_{name}.jsonl"
             prompts.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
@@ -470,7 +493,10 @@ def eval_math(ctx, refs_only: bool = False):
             for r in rows:
                 pid = r["id"].rsplit("_s", 1)[0]
                 a = res[r["id"]]
-                ok, why, _ = check_task(a["response"], [{"type": "math", "answer": gold[pid]["answer"]}])
+                if gold[pid].get("kind") == "ifeval":
+                    ok, why = grade_ifeval(a["response"], gold[pid], thinking=not chat_kw)
+                else:
+                    ok, why, _ = check_task(a["response"], [{"type": "math", "answer": gold[pid]["answer"]}])
                 sc.append({"id": r["id"], "pid": pid, "subject": gold[pid]["subject"], "ok": ok, "why": why,
                            "cut": a["finish_reason"] == "length", "closed": "</think>" in a["response"] or bool(chat_kw),
                            "n_tokens": a["n_tokens"]})
@@ -590,6 +616,11 @@ def eval_lm(ctx):
                                      if k not in ("max_num_seqs",))
                 engine = ["--model", "vllm", "--model_args",
                           f"pretrained={model_dir},dtype=bfloat16,gpu_memory_utilization=0.85,max_model_len=8192{extra_args}"]
+            # generative tasks only, e.g. { enable_thinking = false }: lm_eval passes None to the chat template by
+            # default, which a Qwen3.5 template reads as thinking enabled (answers cut inside the reasoning)
+            gen_args = e.get("gen_model_args") or {}
+            if sub == "gen" and gen_args:
+                engine[-1] += "".join(f",{k}={v}" for k, v in gen_args.items())
             cmd = lm_eval + engine + ["--batch_size", "auto", "--tasks", ",".join(tasks), *extra, "--output_path", out]
             if e["limit"]:
                 cmd += ["--limit", e["limit"]]

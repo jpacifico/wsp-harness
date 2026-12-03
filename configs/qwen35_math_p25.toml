@@ -37,7 +37,7 @@ sandbox = "workspace-write"
 max_session_min = 600                           # 10 passes took about 1.5 h; MIT CSAIL: 8.5 h (25), 20.3 h (50)
 audit = false                                   # fixed protocol: no audit session, the target is given
 edit_prompt = "prompts/edit_math.md"
-forbidden_paths = ["/content/qwen35/", "/content/qwen35_basic/", "/content/qwen35_branches/", "/content/qwen35_rep2/", "/content/qwen35_rep3/", "/content/qwen35_fork/", "/content/qwen35_p50/", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]   # other experiments and backups
+forbidden_paths = ["/content/qwen35/", "/content/qwen35_basic/", "/content/qwen35_branches/", "/content/qwen35_rep2/", "/content/qwen35_rep3/", "/content/qwen35_fork/", "/content/qwen35_p50/", "/content/qwen35_p10/", "/content/qwen35_p10g6/", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]   # other experiments and backups
 criterion = "Accuracy on competition mathematics (MATH-style and GSM8K-style problems) in thinking mode, under the evaluation protocol below"
 previous_context = ""
 audit_criteria = []
@@ -77,14 +77,17 @@ presence_penalty = 1.5
 [eval]
 language_test = ""
 tasks_test = ""
-math_sets = ["math500"]                         # add "gsm8k" (with gsm8k_samples, gsm8k_limit) for a longer evaluation
+math_sets = ["math500", "gsm8k", "ifeval"]       # as in the MIT CSAIL study: full GSM8K test and IFEval, 2 samples each
+gsm8k_samples = 2                               # 1,319 problems (MIT CSAIL: 2 samples)
+gsm8k_limit = 0                                 # 0: the whole test set
+ifeval_samples = 2                              # 541 prompts, strict prompt-level, answer after </think> (MIT CSAIL: 2 samples)
 math500_samples = 2                             # 1,000 answers (4 samples, 2,000 answers, in the papers)
 control_no_thinking = true                      # the original with thinking disabled (Qwen's non-thinking sampler)
 no_thinking_sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, min_p = 0.0, presence_penalty = 1.5 }
 no_thinking_max_tokens = 8192
 no_thinking_models = ["edited"]   # also evaluated with thinking disabled (side effects of the edit)
-mc_tasks = []
-gen_tasks = []
+mc_tasks = ["arc_challenge", "hellaswag", "winogrande", "mmlu"]   # side effects (eval-lm), limit below
+gen_tasks = []                                  # IFEval is in math_sets (thinking enabled, and disabled for the no-thinking runs)
 limit = 300
 reuse_generations_from = "/content/qwen35"      # generations of the original, same model and protocol
 
