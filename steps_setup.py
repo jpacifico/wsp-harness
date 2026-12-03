@@ -360,6 +360,28 @@ def smoke(ctx):
     run([sys.executable, p.harness / "_trace.py", p.original, tmp / "smoke_trace.jsonl", tmp / "smoke_trace.pt", "0", "tokens",
          "resid,attn_out,mlp_out", "512"], cwd=p.harness)
     log.info("wsp trace works")
+    # Attention maps must carry the right layer labels whatever the list asked for (bug fixed 2026-12-03: in hybrid
+    # models the maps were indexed by position in the requested list). Same layer asked alone and after another one.
+    tc = json.loads((p.original / "config.json").read_text(encoding="utf-8"))
+    tc = tc.get("text_config", tc)
+    n, kinds, every = tc["num_hidden_layers"], tc.get("layer_types"), tc.get("full_attention_interval")
+    full = ([i for i, k in enumerate(kinds) if k == "full_attention"] if kinds
+            else [i for i in range(n) if (i + 1) % every == 0] if every else list(range(n)))
+    if len(full) >= 2:
+        import torch
+        a, b = full[0], full[-1]
+        maps = {}
+        for lay in (f"{b}", f"{a},{b}"):
+            out_pt = tmp / f"smoke_attn_{lay.replace(',', '_')}.pt"
+            run([sys.executable, p.harness / "_trace.py", p.original, tmp / "smoke_trace.jsonl", out_pt, lay, "attn", "", "512",
+                 "float32"], cwd=p.harness)
+            maps[lay] = torch.load(out_pt)["attention"]
+        same = torch.allclose(maps[f"{b}"][f"attn.{b}"][0], maps[f"{a},{b}"][f"attn.{b}"][0], atol=1e-3)
+        distinct = not torch.allclose(maps[f"{a},{b}"][f"attn.{a}"][0], maps[f"{a},{b}"][f"attn.{b}"][0], atol=1e-3)
+        if not (same and distinct):
+            raise StepError(f"wsp trace --mode attn: wrong layer labels (layer {b} alone and after layer {a} differ, "
+                            f"or layers {a} and {b} return the same map).")
+        log.info("wsp trace --mode attn: layer labels checked (layers %d and %d)", a, b)
     (tmp / "smoke_br.jsonl").write_text(json.dumps({"id": "b", "prompt": "What is 2 + 3?", "response": "2 + 3 = 5. Wait, let me check: 2 + 3 = 5."}))
     run([sys.executable, p.harness / "_branches.py", p.original, tmp / "smoke_br.jsonl", tmp / "smoke_br.json", tmp / "smoke_br.pt",
          "0.3", "4", "5", "512", "[]"], cwd=p.harness)

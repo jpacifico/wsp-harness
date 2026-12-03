@@ -20,9 +20,10 @@ n_layers = len(blocks)
 for L in layers:
     assert 0 <= L < n_layers, f"Layer {L} out of range (0..{n_layers - 1})"
 if mode == "attn":
-    full = [L for L in layers if hasattr(blocks[L], "self_attn")]
-    assert full == layers, (f"Attention patterns exist only for full-attention layers: "
-                            f"{[L for L in range(n_layers) if hasattr(blocks[L], 'self_attn')]}")
+    # In hybrid models (Qwen3.5: full attention every 4th layer, linear attention elsewhere) the model returns one
+    # attention map per full-attention layer of the MODEL, in layer order, not one per requested layer.
+    all_full = [L for L in range(n_layers) if hasattr(blocks[L], "self_attn")]
+    assert all(L in all_full for L in layers), f"Attention patterns exist only for full-attention layers: {all_full}"
 
 cap = {}
 def hook(key):
@@ -60,8 +61,12 @@ with torch.no_grad():
             for k, v in cap.items():
                 acts.setdefault(k, []).append(v[0].to(out_dtype).cpu())
         else:
+            assert len(o.attentions) in (n_layers, len(all_full)), \
+                f"{len(o.attentions)} attention maps for {n_layers} layers ({len(all_full)} with full attention)"
             for L in layers:
-                a = o.attentions[L] if len(o.attentions) == n_layers else o.attentions[sorted(full).index(L)]
+                # Fixed 2026-12-03: the map was taken by the layer's position in the REQUESTED list
+                # (sorted(layers).index(L)), so --layers 7,11,15,19 returned layers 3,7,11,15 under the labels 7,11,15,19.
+                a = o.attentions[L] if len(o.attentions) == n_layers else o.attentions[all_full.index(L)]
                 attn.setdefault(f"attn.{L}", []).append(a[0].to(out_dtype).cpu())
 
 res = {"ids": ids, "layers": layers, "mode": mode}
