@@ -1,6 +1,6 @@
 # Design note: auditing a model before editing it
 
-Status: draft for discussion (2026-11-30).
+Status: draft for discussion (2026-11-30; validation plan updated 2026-12-03).
 
 ## Why
 
@@ -72,8 +72,23 @@ Each retained card comes with a test built from a source disjoint from the pract
 
 ## Validation
 
-1. **Qwen3.5-0.8B (known answer).** Run the audit blind: no task, no hint. It passes if the top card is the thinking-mode loop on math, with the right magnitude, decision points and rescue rate. It also tells us what the audit reports besides that.
-2. **Chocolatine-2-4B.** Run the same audit. Any outcome is useful: a clear editable defect, or the conclusion that the model has none worth an edit session. That is also a valid result, and a cheaper one than two failed edit sessions.
+The first test of the audit uses two models whose answer we already know: one with a real, editable defect and one without. An audit that gets both right is measured, not just described.
+
+**Why this test matters (2026-12-03).** In every Qwen3.5-0.8B edit session so far, the agent was given the diagnosis. The model description at the top of its rules says that "in thinking mode it often gets stuck in repetitive reasoning until the token limit; the answers that do finish are mostly correct". The agent found the mechanism and the repair by itself, but not the symptom. MIT CSAIL's prompt gave a weaker hint: it named repetition only as an example of a failure mechanism that may be repaired. Whether an agent finds the defect without being told is exactly what an audit must do.
+
+1. **Positive case: Qwen3.5-0.8B, blind.**
+   - **Setup.** A fresh experiment folder with all earlier experiments forbidden. A neutral model description: the architecture only, no word on loops, thinking or math. An open audit prompt: find which behaviours of this model are worth a weight edit, with no criterion imposed. A fixed budget of passes.
+   - **The prompt must carry no hint.** The current [prompts/audit.md](../../prompts/audit.md) defines a "blockage" as "a capability it already has (like a loop)". That example must go for this test.
+   - **It passes if the top card is the thinking-mode loop on reasoning problems**, with:
+     - the right magnitude: most answers cut at the length limit;
+     - evidence that the ability exists elsewhere: the same problems solved with thinking disabled (46.0% against 8.5% on MATH-500);
+     - plausible decision points;
+     - a rescue rate (how often changing the decision at those points fixes the answer).
+   - Whatever else the audit reports is useful too, as candidates for later sessions.
+2. **Negative case: Chocolatine-2-4B.**
+   - The first audit flagged a switch out of French on 2 answers out of 110. Two edit sessions found nothing to repair, and the held-out test later showed 97.5% of answers already in the right language.
+   - **It passes if the audit concludes that language consistency is not worth an edit session.** It must judge from a rate measured on enough answers, not from a few examples. Another real defect found instead would be a welcome bonus, to be checked like any card.
+3. **When.** After the 10/25/50-pass budget series, so that the two efforts do not mix.
 
 ## Cost
 
@@ -88,4 +103,4 @@ Under half the cost of an edit session, and it decides whether an edit session i
 2. **Which references?** The base model is natural for a fine-tune. Peers are less obvious: same size, same family, or the best available?
 3. **Thresholds.** The minimum rate, minimum gap and minimum rescue rate for a card to go forward.
 4. **Defect or capacity limit?** The rule above (the ability exists elsewhere) is simple but may miss cases.
-5. **Where does the user come in?** Choosing the card, adding use-case probes (for example the tasks Aramis is meant for), or both.
+5. **Where does the user come in?** Choosing the card, adding probes for the model's intended uses, or both.

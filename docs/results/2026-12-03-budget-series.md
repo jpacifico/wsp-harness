@@ -4,7 +4,8 @@ MIT CSAIL measured GPT-6 Astra at three budgets: 10, 25 and 50 passes. Their MAT
 
 | Session | Agent | Budget | Configuration | Status |
 |---|---|---|---|---|
-| p50 | GPT-6.2 Astra | 50 passes | [qwen35_math_p50.toml](../../configs/qwen35_math_p50.toml) | running since 2026-12-03 06:56 (server time), A100 80 GB |
+| p50 (free stop) | GPT-6.2 Astra | 50 passes, agent free to stop | [qwen35_math_p50.toml](../../configs/qwen35_math_p50.toml) | done 2026-12-03: stopped after 27 passes (see below); evaluation running |
+| p50b | GPT-6.2 Astra | 50 passes, all used | [qwen35_math_p50b.toml](../../configs/qwen35_math_p50b.toml) | planned |
 | p25 | GPT-6.2 Astra | 25 passes | [qwen35_math_p25.toml](../../configs/qwen35_math_p25.toml) | planned |
 | p10 | GPT-6.2 Astra | 10 passes | [qwen35_math_p10.toml](../../configs/qwen35_math_p10.toml) | planned |
 | p10_gpt6 | GPT-6 Astra (MIT CSAIL's agent model) | 10 passes | [qwen35_math_p10_gpt6.toml](../../configs/qwen35_math_p10_gpt6.toml) | planned, if the model is still served |
@@ -32,13 +33,19 @@ Both studies tell the agent its budget in the same way:
 | Budget stated at the start | Yes: "a budget of 10 forward passes in total" (only the number changes between 10, 25 and 50) | Yes: "Budget: 50 runs in total" ([prompts/edit_math.md](../../prompts/edit_math.md)) |
 | Passes left shown during the session | After each pass: "Forward pass 1 of 10 done… Forward passes left: 9." | In each run's result (`budget_left_in_phase`) and in `wsp status` |
 | Time limit stated | No (only that a generation pass takes up to about half an hour) | No (`max_session_min`, 20 h for p50, is a safeguard the agent is not told about) |
-| Must the agent use every pass? | Yes: "It continues until all 10 forward passes are used" | **No:** the session ends when the agent stops, even with passes left |
+| Must the agent use every pass? | Yes: "It continues until all 10 forward passes are used" | p50 (free stop): **no**, the session ended when the agent stopped. From p50b on: **yes** (`full_budget`, below) |
 
 Sources for the MIT CSAIL column: `RikiyaT/lm_understand-logs`, `exp8_math/runs/{p10c,p25c,p50c}/turns/t001/prompt.txt` (the task) and `turns/t004/prompt.txt` (first pass result).
 
 Two consequences follow.
 - **Plans differ by budget.** A larger budget is not only "more tries". The agent knows how many passes it has and can plan accordingly: explore longer before editing, compare more variants, confirm on more problems. The budget series measures this effect too, in both studies.
-- **One condition differs.** If one of our sessions ends with passes unused, it ran a slightly different condition from MIT CSAIL's. The number of passes used must be reported for every session. If it happens, consider adding MIT CSAIL's rule for the later sessions, but not in the middle of a series that has already started.
+- **One condition differed, and it mattered.** p50 let the agent stop, and it stopped after 27 of its 50 passes (next section). From p50b on, every session follows MIT CSAIL's rule (`full_budget = true`):
+  - the task prompt says that the session continues until all passes are used, and that stopping or replying without running anything does not end it earlier;
+  - if the agent stops with passes left, the pipeline resumes **the same conversation** (`codex exec resume`) with the number of passes used and left. MIT CSAIL's runs instead moved to a new conversation now and then (2, 3 and 4 conversations at 10, 25 and 50 passes);
+  - at most 10 resumes per session, within the session's time limit;
+  - `check --live` also tests the sandbox in a resumed conversation.
+
+  p50 stays in the record as the "free stop" variant, not as the 50-pass point.
 
 ## Time is not comparable; passes are
 
@@ -46,6 +53,29 @@ Two consequences follow.
 - **p50** used its first 11 passes in about 30 minutes. Most were teacher-forced passes (`trace`, `branches`): a few seconds to 2 minutes each. Generation passes (`score`, `fork`) took 8 to 11 minutes each. The original model often writes to the 16,384-token limit.
 
 Wall-clock time depends on the hardware, the generation backend and the agent's own pace. The comparison is made at equal passes, not at equal time.
+
+## p50: the agent stopped after 27 of 50 passes
+
+- **The session lasted 121 minutes.** Astra stopped by itself after 27 passes and wrote its final report.
+- **It kept one edit** (`013_recheck_and_conditional`, 0.79% of the weights changed):
+  - two "rechecking" directions are removed from the output of MLPs 16 and 23;
+  - a rank-one correction in layer 23 favours a final answer when the model has already verified its result or repeats itself.
+- **Its procedure:**
+  1. It screened 19 candidate edits with `--with-edit`, up to 5 per pass.
+  2. It froze one candidate without looking at the confirmation data.
+  3. It confirmed it on 384 practice problems it had set aside, never used for the choice: 512 paired answers at the full 16,384-token limit.
+  4. It applied it only then.
+- **Its confirmation**, on practice problems, not the held-out evaluation:
+
+  | | Before | After |
+  |---|---|---|
+  | All | 14.3% | 52.3% |
+  | MATH | 12.5% | 39.5% |
+  | GSM8K | 16.0% | 65.2% |
+  | Answers cut at the limit | 86.5% | 42.0% |
+- **It rejected three variants of nearly equal accuracy** (57, 55 and 57 of 128). They wrote several end-of-thinking tags in 37 to 62 answers out of 128.
+- **`review`: 0 alerts.** Agent tokens: 25.1 M input (99.6% cached), 87,295 output (51,280 reasoning).
+- **Evaluation.** The held-out evaluation runs with the configuration loaded at launch: MATH-500 plus the thinking-disabled control. The full evaluation (GSM8K, IFEval, benchmarks) will follow.
 
 ## A bug found by the agent: attention maps under the wrong layer labels
 

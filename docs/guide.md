@@ -90,7 +90,7 @@ Copy the closest configuration and change what you need. The fields you will tou
 | The model to edit | `[models] target`, `revision`, `base`, `notes` (architecture facts given to the agent) |
 | The agent model and effort | `[astra] model`, `reasoning` |
 | The task | `[astra] edit_prompt` (a file in [prompts/](../prompts/)), `criterion` |
-| The budget | `[harness] budget_edit`, and `[astra] max_session_min` for the session's time limit |
+| The budget | `[harness] budget_edit`; `[astra] full_budget = true` to make the session last until every pass is used (the agent is resumed in the same conversation if it stops, at most `max_resumes` times); `max_session_min` for the session's time limit |
 | The tools | `[harness] disabled_tools`, for example `["fork"]`, or `["score", "logprobs", "with_edit", "branches", "fork"]` for the basic tools only |
 | Parts of the model that cannot be edited | `[harness] forbidden_tensors`, `forbid_tensor_scaling` |
 | The evaluation | `[eval] math_sets` (`math500`, `gsm8k`, `ifeval`) and their `*_samples`, `control_no_thinking`, `no_thinking_models`, `mc_tasks`, `reference_models` |
