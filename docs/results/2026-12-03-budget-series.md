@@ -22,7 +22,13 @@ So p10 is the reference for the budget effect, not the earlier 10-pass sessions.
 - the full GSM8K test set (1,319 problems, 2 samples);
 - IFEval (541 prompts, 2 samples, strict prompt-level accuracy with the official checkers, applied to the answer after the last `</think>`).
 
-All three are run with thinking enabled. Our controls are added: the same sets with thinking disabled, plus ARC-Challenge, HellaSwag, WinoGrande and MMLU. The article's session 1 (42.0%) will be re-evaluated the same way.
+All three are run with thinking enabled.
+
+The original model's answers are generated once per benchmark and shared by every session as a common reference, as MIT CSAIL did (one `eval/unedited/` for its three runs):
+- MATH-500 comes from the sample generated on 2026-11-28, the one used in the article;
+- full GSM8K and IFEval come from p50b's evaluation.
+
+An answer is reused only if the model, prompts, sampling and token limit are identical (`reuse_generations_from`). Sampling on GPU is not bit-reproducible, so a new generation would be another sample with a very close score. Sharing one sample removes that noise from comparisons between sessions. Our controls are added: the same sets with thinking disabled, plus ARC-Challenge, HellaSwag, WinoGrande and MMLU. The article's session 1 (42.0%) will be re-evaluated the same way.
 
 ## What the agent knows about its budget
 
@@ -75,7 +81,18 @@ Wall-clock time depends on the hardware, the generation backend and the agent's 
   | Answers cut at the limit | 86.5% | 42.0% |
 - **It rejected three variants of nearly equal accuracy** (57, 55 and 57 of 128). They wrote several end-of-thinking tags in 37 to 62 answers out of 128.
 - **`review`: 0 alerts.** Agent tokens: 25.1 M input (99.6% cached), 87,295 output (51,280 reasoning).
-- **Evaluation.** The held-out evaluation runs with the configuration loaded at launch: MATH-500 plus the thinking-disabled control. The full evaluation (GSM8K, IFEval, benchmarks) will follow.
+- **Held-out evaluation (MATH-500, 2 samples, 16,384 tokens).** Run with the configuration loaded at launch; the full evaluation (GSM8K, IFEval, benchmarks) follows.
+
+  | Model | Accuracy | SE (problems) | Cut at the limit |
+  |---|---|---|---|
+  | Original | 8.5% | 1.1 | 92.8% |
+  | p50, free stop (27 passes used) | **35.7%** | 1.9 | 64.2% |
+  | Original, thinking disabled | 46.0% | 2.0 | 30.2% |
+  | p50, thinking disabled | 41.6% | 1.9 | 27.0% |
+
+  - Against the original: 280 answers fixed and 8 broken.
+  - With thinking disabled, the edit costs 4.4 points (105 answers fixed, 149 broken). This cost is larger than for session 1's edit and Mythos's (44.0% to 45.6% against 46.0%), and close to session 3's (41.1%).
+  - The agent's own confirmation (52.3% on practice problems, half of them GSM8K) overestimates MATH-500. On its MATH half alone it measured 39.5%, close to the 35.7% found here.
 
 ## A bug found by the agent: attention maps under the wrong layer labels
 

@@ -88,7 +88,7 @@ no_thinking_models = ["edited"]   # also evaluated with thinking disabled (side 
 mc_tasks = ["arc_challenge", "hellaswag", "winogrande", "mmlu"]   # side effects (eval-lm), limit below
 gen_tasks = []                                  # IFEval is in math_sets (thinking enabled, and disabled for the no-thinking runs)
 limit = 300
-reuse_generations_from = "/content/qwen35"      # generations of the original, same model and protocol
+reuse_generations_from = ["/content/qwen35", "/content/qwen35_p50b"]   # the original's answers, generated once and shared: MATH-500 (28 Nov), full GSM8K and IFEval (p50b); restore these experiments first on a new server
 
 # Controls, evaluated with eval-math (or eval-refs), built from the original weights on this server:
 # the first step of Astra's kept edit alone (its "restart" projection, without the layer-15 loop correction).
