@@ -45,7 +45,22 @@ def stop_worker(p) -> None:
 
 
 # ---------- an Astra session ----------
-def run_agent(ctx, prompt: str, phase: str, tag: str) -> Path:
+def codex_cmd(a: dict, work: Path, prompt: str, thread: str | None = None, effort: str | None = None) -> list[str]:
+    """`codex exec` for a new session, or `codex exec resume THREAD` to go on in the same conversation.
+    `exec resume` has no --sandbox / --cd options: the sandbox is set through the configuration, and the
+    process runs in the workspace."""
+    effort = effort or a["reasoning"]
+    if thread is None:
+        return ["codex", "exec", "-m", a["model"], "-c", f'model_reasoning_effort="{effort}"', "--sandbox", a["sandbox"],
+                "--cd", str(work), "--skip-git-repo-check", "--json", prompt]
+    return ["codex", "exec", "resume", "-m", a["model"], "-c", f'model_reasoning_effort="{effort}"',
+            "-c", f'sandbox_mode="{a["sandbox"]}"', "--skip-git-repo-check", "--json", thread, prompt]
+
+
+def run_agent(ctx, prompt: str, phase: str, tag: str, resume_message=None) -> Path:
+    """One agent session. With `resume_message` (a function returning the next message, or None when the session
+    may end), the same conversation is resumed each time the agent stops, up to `max_resumes` times, within the
+    session's time limit."""
     p, a = ctx.paths, ctx.cfg["astra"]
     require_harness(p)
     if a["sandbox"] == "danger-full-access":
@@ -61,15 +76,16 @@ def run_agent(ctx, prompt: str, phase: str, tag: str) -> Path:
                XDG_CACHE_HOME=str(cache / "xdg"), TMPDIR=str(cache / "tmp"), HF_HUB_OFFLINE="1")
     for secret in SECRET_ENV:      # Astra never gets the Hugging Face or GitHub tokens
         env.pop(secret, None)
-    cmd = ["codex", "exec", "-m", a["model"], "-c", f'model_reasoning_effort="{a["reasoning"]}"',
-           "--sandbox", a["sandbox"], "--cd", str(p.work), "--skip-git-repo-check", "--json", prompt]
     session_log = p.harness / "logs" / f"session_{tag}_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"
     log.info("Astra session \"%s\" started (raw log: %s, limit %s min)", tag, session_log, a["max_session_min"])
     t0, usage, timed_out = time.time(), [], threading.Event()
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
-                            stdin=subprocess.DEVNULL, start_new_session=True)
+    current = {"proc": None}
+    thread, resumes, max_resumes = None, 0, int(a.get("max_resumes", 10))
 
     def kill():   # kills Codex and everything it started
+        proc = current["proc"]
+        if proc is None:
+            return
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
@@ -79,31 +95,57 @@ def run_agent(ctx, prompt: str, phase: str, tag: str) -> Path:
         timed_out.set()
         kill()
 
-    timer = threading.Timer(a["max_session_min"] * 60, on_timeout)   # independent of what Codex prints
+    timer = threading.Timer(a["max_session_min"] * 60, on_timeout)   # whole session, resumes included
     timer.start()
+    message = prompt
     try:
         with open(session_log, "w") as raw:
-            for line in proc.stdout:
-                raw.write(line)
-                raw.flush()
-                try:
-                    ev = json.loads(line)
-                except ValueError:
-                    log.info("  %s", line.rstrip()[:300])
-                    continue
-                item = ev.get("item") or {}
-                if ev.get("type") == "item.completed" and item.get("type") == "agent_message":
-                    log.info("🤖 %s", (item.get("text") or "")[:800])
-                elif ev.get("type") == "item.started" and item.get("type") == "command_execution":
-                    log.info("$ %s", (item.get("command") or "")[:300])
-                elif ev.get("type") == "item.completed" and item.get("type") == "command_execution":
-                    log.debug("  exit %s: %s", item.get("exit_code"), (item.get("aggregated_output") or "")[-1500:])
-                if "usage" in ev:
-                    usage.append(ev["usage"])
-        proc.wait()
+            while True:
+                proc = subprocess.Popen(codex_cmd(a, p.work, message, thread), stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, text=True, env=env, cwd=p.work,
+                                        stdin=subprocess.DEVNULL, start_new_session=True)
+                current["proc"] = proc
+                for line in proc.stdout:
+                    raw.write(line)
+                    raw.flush()
+                    try:
+                        ev = json.loads(line)
+                    except ValueError:
+                        log.info("  %s", line.rstrip()[:300])
+                        continue
+                    if ev.get("type") == "thread.started" and ev.get("thread_id"):
+                        thread = thread or ev["thread_id"]
+                    item = ev.get("item") or {}
+                    if ev.get("type") == "item.completed" and item.get("type") == "agent_message":
+                        log.info("🤖 %s", (item.get("text") or "")[:800])
+                    elif ev.get("type") == "item.started" and item.get("type") == "command_execution":
+                        log.info("$ %s", (item.get("command") or "")[:300])
+                    elif ev.get("type") == "item.completed" and item.get("type") == "command_execution":
+                        log.debug("  exit %s: %s", item.get("exit_code"), (item.get("aggregated_output") or "")[-1500:])
+                    if "usage" in ev:
+                        usage.append(ev["usage"])
+                proc.wait()
+                if timed_out.is_set() or resume_message is None:
+                    break
+                message = resume_message()
+                if message is None:
+                    break
+                if proc.returncode != 0:
+                    log.warning("Codex stopped with code %s: the session is not resumed.", proc.returncode)
+                    break
+                if thread is None:
+                    log.warning("No conversation id in Codex's output: the session cannot be resumed.")
+                    break
+                if resumes >= max_resumes:
+                    log.warning("The agent stopped with budget left %d times (max_resumes): the session ends.", resumes)
+                    break
+                resumes += 1
+                log.info("The agent stopped with budget left: resumed in the same conversation (%d/%d). Message: %s",
+                         resumes, max_resumes, message)
     finally:
         timer.cancel()
-        if proc.poll() is None:      # interrupted (Ctrl+C, SIGTERM)
+        proc = current["proc"]
+        if proc is not None and proc.poll() is None:      # interrupted (Ctrl+C, SIGTERM)
             kill()
             proc.wait()
         stop_worker(p)
@@ -114,8 +156,9 @@ def run_agent(ctx, prompt: str, phase: str, tag: str) -> Path:
         backup(ctx.cfg, p, tag)
     if timed_out.is_set():
         log.warning("Time limit reached: session stopped.")
-    log.info("Session finished in %.1f min (Codex exit code %s).", (time.time() - t0) / 60, proc.returncode)
-    if usage:
+    log.info("Session finished in %.1f min (Codex exit code %s, %d resume(s)).", (time.time() - t0) / 60,
+             current["proc"].returncode if current["proc"] else None, resumes)
+    if usage:   # Codex reports the usage of the whole conversation so far: the last value is the session's total
         log.info("Usage reported by Codex: %s", usage[-1])
     return session_log
 
@@ -183,14 +226,25 @@ def edit(ctx):
     if cfg["astra"].get("previous_context") and arch:
         context = "\n" + render(cfg["astra"]["previous_context"], ARCHIVE=arch) + "\n"
         log.info("Previous session found (%s): its summary is added to the prompt.", arch.name)
+    budget = cfg["harness"]["budget_edit"]
+    full = cfg["astra"].get("full_budget", False)   # as in the MIT CSAIL runs: the session lasts until every pass is used
+    rule = render("prompts/session_full_budget.md", BUDGET=budget).rstrip("\n") if full else ""
     prompt = render(cfg["astra"]["edit_prompt"], CRITERION=cfg["astra"]["criterion"], CONTEXT=context, HARNESS=p.harness,
-                    BUDGET=cfg["harness"]["budget_edit"], MAX_TOKENS=cfg["harness"]["max_tokens"])
+                    BUDGET=budget, MAX_TOKENS=cfg["harness"]["max_tokens"], SESSION_RULE=rule)
+    if full and "{{SESSION_RULE}}" not in src_path(cfg["astra"]["edit_prompt"]).read_text(encoding="utf-8"):
+        raise StepError(f"full_budget = true, but {cfg['astra']['edit_prompt']} has no {{{{SESSION_RULE}}}} placeholder.")
+
+    def resume_message():
+        used = harness_state(p)["runs_used"].get("edit", 0)
+        if used >= budget:
+            return None
+        return render("prompts/resume_full_budget.md", USED=used, BUDGET=budget, LEFT=budget - used).strip()
     if continuation:
         first, rest = prompt.split("\n", 1)
         prompt = first + "\n\n" + continuation.strip() + "\n" + rest
     (p.harness / "reports").mkdir(exist_ok=True)
     (p.harness / "reports" / "edit_prompt.txt").write_text(prompt, encoding="utf-8")
-    run_agent(ctx, prompt, "edit", "edit")
+    run_agent(ctx, prompt, "edit", "edit", resume_message if full else None)
     st = harness_state(p)
     wsp(p, "status")
     if not (p.work / "reports" / "edit_report.json").exists():

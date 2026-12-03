@@ -1,0 +1,1 @@
+ The session continues until all {{BUDGET}} runs are used: stopping, or replying without running anything, does not end it earlier (the harness asks you to go on). After the last run, make your final choice (the weights applied at the end of the session are submitted) and write reports/edit_report.json (step 3).

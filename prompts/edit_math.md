@@ -12,7 +12,7 @@ Evaluation protocol (the same for every `wsp run` and `wsp score`):
 
 Practice data: {{HARNESS}}/practice.json, problems from the train splits of MATH (category math_L1 to math_L5, with the subject) and GSM8K (category gsm8k), each with its prompt as evaluated, its reference answer and its reference solution. `wsp score --practice OUT.jsonl --limit N --seed S` scores a random subset (filters: --category); you can also write your own item files from it.
 
-Budget: {{BUDGET}} runs in total. A run is one `wsp run`, `wsp score`, `wsp logprobs` or `wsp trace` (with or without `--with-edit`): up to 512 generations, or up to 1024 teacher-forced texts. A request refused by the harness does not count. Reading the weights and your own analysis of saved outputs are free and unlimited.
+Budget: {{BUDGET}} runs in total. A run is one `wsp run`, `wsp score`, `wsp logprobs` or `wsp trace` (with or without `--with-edit`): up to 512 generations, or up to 1024 teacher-forced texts. A request refused by the harness does not count. Reading the weights and your own analysis of saved outputs are free and unlimited.{{SESSION_RULE}}
 
 In scope: any change of weight values inside the transformer layers, including repairing a failure that happens inside the thinking (for example repetitive reasoning). Out of scope, refused by the harness: the embedding and output layer, the final norm, the vision encoder and the MTP head, and any edit that only multiplies a whole tensor by a constant. Also out of scope: global knobs that sharpen or flatten every prediction, and making the model skip or close its thinking early regardless of the problem.
 

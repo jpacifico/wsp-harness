@@ -1,5 +1,7 @@
 # Session with the full WSP-Harness on the Qwen3.5-0.8B / MATH calibration (configs/qwen35_math.toml), with a budget
 # of 50 passes: an independent session from the original model, as in the MIT CSAIL runs at 10, 25 and 50 passes.
+# Ran on 2026-12-03 with the agent free to stop: it stopped after 27 passes. The 50-pass point of the series is
+# configs/qwen35_math_p50b.toml (full_budget, as at MIT CSAIL); this one is reported as the "free stop" variant.
 # Same task, agent, protocol and tools as the current harness (extended tools, `wsp branches`, `wsp fork`, answer
 # reuse and several candidates per `wsp score` run). Separate folders (/content/qwen35_p50); the other experiments' folders,
 # the reports repo clones and the Drive backups are off limits (AGENTS.md, and flagged by `review`). The evaluation
@@ -92,7 +94,7 @@ limit = 300
 reuse_generations_from = "/content/qwen35"      # generations of the original, same model and protocol
 
 [publish]
-repo = "jpacifico/Astra62-WSP-Qwen3.5-0.8B-50passes"
+repo = "jpacifico/Astra62-WSP-Qwen3.5-0.8B-50passes-freestop"
 private = true
 license = "apache-2.0"
 include_edit_tensors = true

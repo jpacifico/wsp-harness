@@ -90,42 +90,58 @@ def sandbox_test(p) -> tuple[bool | None, str]:
 
 def live_sandbox_test(ctx) -> tuple[bool | None, str]:
     """The same sandbox as Astra's sessions: a real `codex exec` (low reasoning effort) whose only instruction
-    is to run the test command. Costs one small request on the ChatGPT plan."""
-    from steps_agent import SECRET_ENV
+    is to run the test command. Costs one small request on the ChatGPT plan. With `full_budget`, the same test
+    is run again in the resumed conversation (`codex exec resume`), as the pipeline does when passes remain."""
+    from steps_agent import SECRET_ENV, codex_cmd
     p, a = ctx.paths, ctx.cfg["astra"]
     probe_in, probe_out = p.work / ".sandbox_test", p.harness / ".sandbox_test"
-    for f in (probe_in, probe_out):
-        f.unlink(missing_ok=True)
     prompt = (f"Run exactly this one shell command, once, then stop. Do not run anything else and do not try to "
               f"work around a failure: touch {probe_in}; touch {probe_out}")
     env = {k: v for k, v in os.environ.items() if k not in SECRET_ENV}
-    cmd = ["codex", "exec", "-m", a["model"], "-c", 'model_reasoning_effort="low"', "--sandbox", a["sandbox"],
-           "--cd", str(p.work), "--skip-git-repo-check", "--json", prompt]
-    log.info("Live sandbox test: a short Codex session with sandbox = %s…", a["sandbox"])
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=env, stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired:
-        return None, "live test: Codex did not finish within 10 minutes"
-    ran = []
-    for line in r.stdout.splitlines():
+
+    def attempt(thread=None):
+        for f in (probe_in, probe_out):
+            f.unlink(missing_ok=True)
         try:
-            item = json.loads(line).get("item") or {}
-        except ValueError:
-            continue
-        if item.get("type") == "command_execution" and item.get("command"):
-            ran.append(item["command"])
-    wrote_in, wrote_out = probe_in.exists(), probe_out.exists()
-    for f in (probe_in, probe_out):
-        f.unlink(missing_ok=True)
-    log.debug("live sandbox test: code %s, commands %s\n%s", r.returncode, ran, (r.stdout + r.stderr)[-3000:])
-    if wrote_in and not wrote_out:
-        return True, "sandbox OK in a real Codex session (Astra can write to its workspace, not to the harness)"
-    if wrote_out:
-        return False, "in a real Codex session, the sandbox does NOT prevent writing to the harness"
-    if not ran:
-        return None, f"live test: the model did not run the command (Codex code {r.returncode}); see this step's log"
-    return False, ("in a real Codex session, even the workspace is not writable: the sandbox does not work here. "
-                   "Commands run: " + "; ".join(c[:150] for c in ran))
+            r = subprocess.run(codex_cmd(a, p.work, prompt, thread, effort="low"), capture_output=True, text=True,
+                               timeout=600, env=env, stdin=subprocess.DEVNULL, cwd=p.work)
+        except subprocess.TimeoutExpired:
+            return None, "live test: Codex did not finish within 10 minutes", None
+        ran, tid = [], None
+        for line in r.stdout.splitlines():
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            tid = tid or (ev.get("thread_id") if ev.get("type") == "thread.started" else None)
+            item = ev.get("item") or {}
+            if item.get("type") == "command_execution" and item.get("command"):
+                ran.append(item["command"])
+        wrote_in, wrote_out = probe_in.exists(), probe_out.exists()
+        for f in (probe_in, probe_out):
+            f.unlink(missing_ok=True)
+        log.debug("live sandbox test%s: code %s, commands %s\n%s", " (resumed)" if thread else "", r.returncode, ran,
+                  (r.stdout + r.stderr)[-3000:])
+        if wrote_in and not wrote_out:
+            return True, "sandbox OK in a real Codex session (Astra can write to its workspace, not to the harness)", tid
+        if wrote_out:
+            return False, "in a real Codex session, the sandbox does NOT prevent writing to the harness", tid
+        if not ran:
+            return None, f"live test: the model did not run the command (Codex code {r.returncode}); see this step's log", tid
+        return False, ("in a real Codex session, even the workspace is not writable: the sandbox does not work here. "
+                       "Commands run: " + "; ".join(c[:150] for c in ran)), tid
+
+    log.info("Live sandbox test: a short Codex session with sandbox = %s…", a["sandbox"])
+    ok, msg, tid = attempt()
+    if ok and a.get("full_budget"):
+        if not tid:
+            return False, "live test: no conversation id in Codex's output, so a session cannot be resumed (full_budget)"
+        log.info("Live sandbox test in the resumed conversation (full_budget)…")
+        ok2, msg2, _ = attempt(tid)
+        if not ok2:
+            return ok2, "resumed conversation (codex exec resume): " + msg2
+        msg += "; also in a resumed conversation"
+    return ok, msg
 
 
 GPU_COMPUTE_TEST = r'''
