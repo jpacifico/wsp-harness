@@ -4,18 +4,22 @@ MIT CSAIL measured GPT-6 Astra at three budgets: 10, 25 and 50 passes. Their MAT
 
 | Session | Agent | Budget | Configuration | Status |
 |---|---|---|---|---|
-| p50 (free stop) | GPT-6.2 Astra | 50 passes, agent free to stop | [qwen35_math_p50.toml](../../configs/qwen35_math_p50.toml) | done 2026-12-03: stopped after 27 passes (see below); evaluation running |
-| p50b | GPT-6.2 Astra | 50 passes, all used | [qwen35_math_p50b.toml](../../configs/qwen35_math_p50b.toml) | planned |
-| p25 | GPT-6.2 Astra | 25 passes | [qwen35_math_p25.toml](../../configs/qwen35_math_p25.toml) | planned |
-| p10 | GPT-6.2 Astra | 10 passes | [qwen35_math_p10.toml](../../configs/qwen35_math_p10.toml) | planned |
-| p10_astra6 | GPT-6 Astra (MIT CSAIL's agent model) | 10 passes | [qwen35_math_p10_astra6.toml](../../configs/qwen35_math_p10_astra6.toml) | planned, if the model is still served |
+| p50 (free stop) | GPT-6.2 Astra | 50 passes, agent free to stop | [qwen35_math_p50.toml](../../configs/qwen35_math_p50.toml) | done 2026-12-03: stopped after 27 passes (see below); full evaluation queued |
+| p50b | GPT-6.2 Astra | 50 passes, all used | [qwen35_math_p50b.toml](../../configs/qwen35_math_p50b.toml) | done 2026-12-03 |
+| p25 | GPT-6.2 Astra | 25 passes | [qwen35_math_p25.toml](../../configs/qwen35_math_p25.toml) | queued |
+| p10 | GPT-6.2 Astra | 10 passes | [qwen35_math_p10.toml](../../configs/qwen35_math_p10.toml) | queued |
+| p10_astra6 | GPT-6 Astra (MIT CSAIL's agent model) | 10 passes | [qwen35_math_p10_astra6.toml](../../configs/qwen35_math_p10_astra6.toml) | running 2026-12-03 |
+| p25_astra6 | GPT-6 Astra | 25 passes | [qwen35_math_p25_astra6.toml](../../configs/qwen35_math_p25_astra6.toml) | prepared; run if p10_astra6 holds up on MATH-500 |
+| p50_astra6 | GPT-6 Astra | 50 passes | [qwen35_math_p50_astra6.toml](../../configs/qwen35_math_p50_astra6.toml) | prepared; first on a new 24-hour Colab session (about 11 h), if p10_astra6 holds up on MATH-500 |
 
-**Harness.** All four sessions use the current harness. It adds three things to the harness of the 10-pass sessions reported in the article (42.0% and 32.2%):
+**Two axes.** The GPT-6 Astra sessions use MIT CSAIL's agent model, so against MIT CSAIL's runs at the same budget only the harness differs. The GPT-6.2 Astra sessions at the same budgets then show the effect of the agent version under one harness.
+
+**Harness.** All sessions use the current harness. It adds three things to the harness of the 10-pass sessions reported in the article (42.0% and 32.2%):
 - `wsp fork`;
 - reuse of earlier answers and several candidates per `wsp score` (commit 2d4335a);
 - a neutral `--next` help in `wsp branches` (6d5023d).
 
-So p10 is the reference for the budget effect, not the earlier 10-pass sessions. One difference within the series: p50 ran with the attention-map labelling bug described below, while p25, p10 and p10_astra6 run with it fixed.
+So p10 is the reference for the budget effect, not the earlier 10-pass sessions. One difference within the series: p50 ran with the attention-map labelling bug described below, while the later sessions run with it fixed.
 
 **Evaluation.** The evaluation follows MIT CSAIL's:
 - MATH-500 (2 samples);
