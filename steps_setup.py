@@ -211,9 +211,18 @@ def check(ctx):
                         "then run this step again.\n" + (r.stdout + r.stderr).strip())
     log.info("Codex login: %s", (r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "OK")
     ok, msg = sandbox_test(p)
-    if ok is None and getattr(ctx.args, "live", False):
-        log.info("Codex sandbox: %s. Trying the live test.", msg)
-        ok, msg = live_sandbox_test(ctx)
+    live = getattr(ctx.args, "live", False)
+    if live and (ok is None or cfg["astra"].get("full_budget")):
+        # With full_budget the agent is resumed with `codex exec resume`: only the live test covers that case,
+        # so it runs even when `codex sandbox` already passed
+        log.info("Codex sandbox: %s. Live test%s.", msg, " (full_budget: also a resumed conversation)" if ok else "")
+        ok_live, msg_live = live_sandbox_test(ctx)
+        if ok is None or ok_live is False:
+            ok, msg = ok_live, msg_live
+        elif ok_live:
+            msg += "; live: " + msg_live
+        else:
+            log.warning("Live test not conclusive (%s): the resumed conversation's sandbox is NOT verified.", msg_live)
     elif ok is None:
         msg += ". Run `python pipeline.py check --live` to test it in a real (tiny) Codex session"
     mode = cfg["astra"]["sandbox"]
