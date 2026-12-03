@@ -3,22 +3,22 @@
 # CSAIL's 12.3% at 10 passes, it separates the effect of the harness from that of the newer agent version.
 # `check --live` tells whether the model is still served to this account. Same evaluation as the 10/25/50-pass sessions.
 # Same task, agent, protocol and tools as the current harness (extended tools, `wsp branches`, `wsp fork`, answer
-# reuse and several candidates per `wsp score` run). Separate folders (/content/qwen35_p10g6); the other experiments' folders,
+# reuse and several candidates per `wsp score` run). Separate folders (/content/qwen35_p10_astra6); the other experiments' folders,
 # the reports repo clones and the Drive backups are off limits (AGENTS.md, and flagged by `review`). The evaluation
 # reuses the generations of the original (with and without thinking) from /content/qwen35 (restore it first).
-# Use it with:  python pipeline.py --config configs/qwen35_math_p10_gpt6.toml <step>
+# Use it with:  python pipeline.py --config configs/qwen35_math_p10_astra6.toml <step>
 
 [paths]
-root = "/content/qwen35_p10g6"
-backup_dir = "/content/drive/MyDrive/wsp_backups/qwen35_p10g6"
+root = "/content/qwen35_p10_astra6"
+backup_dir = "/content/drive/MyDrive/wsp_backups/qwen35_p10_astra6"
 backup_hf_repo = ""
-runs_folder = "Qwen3.5-0.8B-p10-gpt6"                  # reports repo folder
+runs_folder = "Qwen3.5-0.8B-p10-astra6"                  # reports repo folder
 
 [models]
 target = "Qwen/Qwen3.5-0.8B"
 revision = "2fc06364715b967f1860aea9cf38778875588b17"   # the revision of the MIT study
 base = "Qwen/Qwen3.5-0.8B-Base"                 # pre-trained model before post-training: reference of `wsp diff`
-export_name = "Qwen3.5-0.8B-wsp-math-p10-gpt6"
+export_name = "Qwen3.5-0.8B-wsp-math-p10-astra6"
 backend = "vllm"
 description = "Qwen3.5-0.8B (Qwen/Qwen3.5-0.8B), a 0.9-billion-parameter instruct model by Qwen, used here in thinking mode on competition math problems. In thinking mode it often gets stuck in repetitive reasoning until the token limit; the answers that do finish are mostly correct."
 notes = """

@@ -107,7 +107,7 @@ The [guide](docs/guide.md#5-designing-your-own-experiment) explains each field a
 | [configs/qwen35_math_fork.toml](configs/qwen35_math_fork.toml) | Session with `wsp branches` and `wsp fork` |
 | [configs/qwen35_math_branches_18.toml](configs/qwen35_math_branches_18.toml), `_18f` | Continuations of session 1 to 18 passes (without and with `wsp fork`) |
 | [configs/qwen35_math_s1s3.toml](configs/qwen35_math_s1s3.toml) | Continuation of session 1 with session 3's edit imported (three sessions, 28 passes in all) |
-| [configs/qwen35_math_p10.toml](configs/qwen35_math_p10.toml), `_p25`, `_p50b`, `_p10_gpt6` | Budget series: independent sessions at 10, 25 and 50 passes with the current harness, every pass used as at MIT CSAIL (`full_budget`); `_p10_gpt6` with GPT-6 Astra, MIT CSAIL's agent model ([journal](docs/results/2026-12-03-budget-series.md)) |
+| [configs/qwen35_math_p10.toml](configs/qwen35_math_p10.toml), `_p25`, `_p50b`, `_p10_astra6` | Budget series: independent sessions at 10, 25 and 50 passes with the current harness, every pass used as at MIT CSAIL (`full_budget`); `_p10_astra6` with GPT-6 Astra, MIT CSAIL's agent model ([journal](docs/results/2026-12-03-budget-series.md)) |
 | [configs/qwen35_math_p50.toml](configs/qwen35_math_p50.toml) | The same at 50 passes with the agent free to stop (it stopped after 27) |
 
 A session can start from another one: `continue_session` adds passes to a finished session, `rewind` cuts a session back to an earlier point, `import_edits` applies the kept edits of another session (and gives the agent the list of the practice problems that session used), and `restore_from` starts from another experiment's backup.

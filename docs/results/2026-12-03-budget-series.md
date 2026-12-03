@@ -8,14 +8,14 @@ MIT CSAIL measured GPT-6 Astra at three budgets: 10, 25 and 50 passes. Their MAT
 | p50b | GPT-6.2 Astra | 50 passes, all used | [qwen35_math_p50b.toml](../../configs/qwen35_math_p50b.toml) | planned |
 | p25 | GPT-6.2 Astra | 25 passes | [qwen35_math_p25.toml](../../configs/qwen35_math_p25.toml) | planned |
 | p10 | GPT-6.2 Astra | 10 passes | [qwen35_math_p10.toml](../../configs/qwen35_math_p10.toml) | planned |
-| p10_gpt6 | GPT-6 Astra (MIT CSAIL's agent model) | 10 passes | [qwen35_math_p10_gpt6.toml](../../configs/qwen35_math_p10_gpt6.toml) | planned, if the model is still served |
+| p10_astra6 | GPT-6 Astra (MIT CSAIL's agent model) | 10 passes | [qwen35_math_p10_astra6.toml](../../configs/qwen35_math_p10_astra6.toml) | planned, if the model is still served |
 
 **Harness.** All four sessions use the current harness. It adds three things to the harness of the 10-pass sessions reported in the article (42.0% and 32.2%):
 - `wsp fork`;
 - reuse of earlier answers and several candidates per `wsp score` (commit 2d4335a);
 - a neutral `--next` help in `wsp branches` (6d5023d).
 
-So p10 is the reference for the budget effect, not the earlier 10-pass sessions. One difference within the series: p50 ran with the attention-map labelling bug described below, while p25, p10 and p10_gpt6 run with it fixed.
+So p10 is the reference for the budget effect, not the earlier 10-pass sessions. One difference within the series: p50 ran with the attention-map labelling bug described below, while p25, p10 and p10_astra6 run with it fixed.
 
 **Evaluation.** The evaluation follows MIT CSAIL's:
 - MATH-500 (2 samples);
