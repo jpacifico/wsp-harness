@@ -1,0 +1,121 @@
+# Budget series: 10, 25 and 50 passes with one harness (in progress, started 2026-12-03)
+
+MIT CSAIL measured GPT-6 Astra at three budgets: 10, 25 and 50 passes. Their MATH-500 scores were 12.3%, 14.1% and 48.1%. Our earlier sessions used only 10 passes. This series runs GPT-6.2 Astra at all three budgets, with one harness and one evaluation, so that each of our sessions has a counterpart in the MIT CSAIL study. Every session starts from the original Qwen3.5-0.8B.
+
+| Session | Agent | Budget | Configuration | Status |
+|---|---|---|---|---|
+| p50 | GPT-6.2 Astra | 50 passes | [qwen35_math_p50.toml](../../configs/qwen35_math_p50.toml) | running since 2026-12-03 06:56 (server time), A100 80 GB |
+| p25 | GPT-6.2 Astra | 25 passes | [qwen35_math_p25.toml](../../configs/qwen35_math_p25.toml) | planned |
+| p10 | GPT-6.2 Astra | 10 passes | [qwen35_math_p10.toml](../../configs/qwen35_math_p10.toml) | planned |
+| p10_gpt6 | GPT-6 Astra (MIT CSAIL's agent model) | 10 passes | [qwen35_math_p10_gpt6.toml](../../configs/qwen35_math_p10_gpt6.toml) | planned, if the model is still served |
+
+**Harness.** All four sessions use the current harness. It adds three things to the harness of the 10-pass sessions reported in the article (42.0% and 32.2%):
+- `wsp fork`;
+- reuse of earlier answers and several candidates per `wsp score` (commit 2d4335a);
+- a neutral `--next` help in `wsp branches` (6d5023d).
+
+So p10 is the reference for the budget effect, not the earlier 10-pass sessions. One difference within the series: p50 ran with the attention-map labelling bug described below, while p25, p10 and p10_gpt6 run with it fixed.
+
+**Evaluation.** The evaluation follows MIT CSAIL's:
+- MATH-500 (2 samples);
+- the full GSM8K test set (1,319 problems, 2 samples);
+- IFEval (541 prompts, 2 samples, strict prompt-level accuracy with the official checkers, applied to the answer after the last `</think>`).
+
+All three are run with thinking enabled. Our controls are added: the same sets with thinking disabled, plus ARC-Challenge, HellaSwag, WinoGrande and MMLU. The article's session 1 (42.0%) will be re-evaluated the same way.
+
+## What the agent knows about its budget
+
+Both studies tell the agent its budget in the same way:
+
+| | MIT CSAIL | WSP-Harness |
+|---|---|---|
+| Budget stated at the start | Yes: "a budget of 10 forward passes in total" (only the number changes between 10, 25 and 50) | Yes: "Budget: 50 runs in total" ([prompts/edit_math.md](../../prompts/edit_math.md)) |
+| Passes left shown during the session | After each pass: "Forward pass 1 of 10 done… Forward passes left: 9." | In each run's result (`budget_left_in_phase`) and in `wsp status` |
+| Time limit stated | No (only that a generation pass takes up to about half an hour) | No (`max_session_min`, 20 h for p50, is a safeguard the agent is not told about) |
+| Must the agent use every pass? | Yes: "It continues until all 10 forward passes are used" | **No:** the session ends when the agent stops, even with passes left |
+
+Sources for the MIT CSAIL column: `RikiyaT/lm_understand-logs`, `exp8_math/runs/{p10c,p25c,p50c}/turns/t001/prompt.txt` (the task) and `turns/t004/prompt.txt` (first pass result).
+
+Two consequences follow.
+- **Plans differ by budget.** A larger budget is not only "more tries". The agent knows how many passes it has and can plan accordingly: explore longer before editing, compare more variants, confirm on more problems. The budget series measures this effect too, in both studies.
+- **One condition differs.** If one of our sessions ends with passes unused, it ran a slightly different condition from MIT CSAIL's. The number of passes used must be reported for every session. If it happens, consider adding MIT CSAIL's rule for the later sessions, but not in the middle of a series that has already started.
+
+## Time is not comparable; passes are
+
+- **MIT CSAIL** took 11.6 h at 10 passes, 8.5 h at 25 and 20.3 h at 50. The 20.3 h include 4.7 h waiting for the provider.
+- **p50** used its first 11 passes in about 30 minutes. Most were teacher-forced passes (`trace`, `branches`): a few seconds to 2 minutes each. Generation passes (`score`, `fork`) took 8 to 11 minutes each. The original model often writes to the 16,384-token limit.
+
+Wall-clock time depends on the hardware, the generation backend and the agent's own pace. The comparison is made at equal passes, not at equal time.
+
+## A bug found by the agent: attention maps under the wrong layer labels
+
+At about pass 14, p50's notes contain a "Correction to attention localization". Astra had run the same attention trace (`wsp trace --mode attn`) twice, with two different lists of four layers. It got bit-identical tensors at the same positions in the list, under different layer labels: "the map labeled layer 15 in the first trace was returned as layer 19 in the second". It concluded that the apparent shift of its copy heads between two kinds of text proved nothing. It then checked that the other trace outputs (MLP output, attention output, residual stream) match exactly at the overlapping layers. It also planned a query-head perturbation to identify the true layers.
+
+**Its diagnosis is right.**
+- Qwen3.5-0.8B has full attention in only 6 of its 24 layers: 3, 7, 11, 15, 19 and 23. The others use linear attention, which has no attention map.
+- The model therefore returns only 6 maps.
+- [harness/_trace.py](../../harness/_trace.py) picked the map by the layer's position in the *requested* list instead of its position among the model's full-attention layers.
+- `--layers 7,11,15,19` returned layers 3, 7, 11 and 15 under the labels 7, 11, 15 and 19.
+- The code dates from 2026-11-03. On dense models every layer returns a map, so the bug only showed with hybrid models, that is, in every Qwen3.5 session.
+
+**What it affects.**
+- Only the interpretation of attention maps.
+- Edits name their tensors explicitly, so the weights changed are the ones the agent named. Passes, scores and evaluations are not affected.
+
+**Sessions that ran mislabelled attention traces:**
+
+| Session | Layers requested → layers actually shown |
+|---|---|
+| Starting tools (13.1%) | 7, 11, 15, 19 → 3, 7, 11, 15 |
+| Full harness, session 1 (42.0%) | 11, 15, 19, 23 → 3, 7, 11, 15 |
+| Full harness, session 2 (32.2%) | 7, 11, 15, 19 → 3, 7, 11, 15 |
+| Session 3, with `wsp fork` (28.1%) | 7, 15, 19, 23 → 3, 7, 11, 15 |
+| p50 | three traces: 7, 11, 15, 19 and twice 3, 15, 19, 23 |
+
+The basic-tools control (15.0%) requested 3, 7, 11 and 15, the first four, so it was not affected.
+
+Several copy-head tests acted on other heads than the ones observed. In the starting-tools session, the two copying heads seen were in fact layer 15 head 7 and layer 11 head 1. The removal and amplification tests acted on layer 19 head 7 and layer 15 head 1. The same applies to p50's first causal test (9/128 and 2/128): it acted on layers 15 and 19, chosen from maps of layers 11 and 15. The calibration journal carries dated corrections at the passages concerned.
+
+**Decision (2026-12-03).**
+- p50 runs to the end with its own copy of the harness, bug included. The agent has detected it and works around it.
+- The fix applies from p25 on: one line in `_trace.py`, plus a check in `smoke`. The check traces one layer alone and after another, and stops the step if its map changes or if two layers return the same map.
+- When the series is reported, say that p50 ran with this bug and that the agent found it by itself, from a consistency check it designed.
+
+## Agent tokens
+
+Codex reports the token usage of each session. The pipeline writes it to the `edit` step's log ("Usage reported by Codex"). It is not yet in `results.md`.
+
+| Session (10 passes unless stated) | Input tokens (cached) | Output tokens (of which reasoning) |
+|---|---|---|
+| GPT-6.2 Astra, starting tools (13.1%) | 16.9 M (99.6%) | 71,260 (44,115) |
+| GPT-6.2 Astra, starting tools, basic-tools control (15.0%) | 22.1 M (99.6%) | 67,954 (35,137) |
+| GPT-6.2 Astra, full harness, session 1 (42.0%) | 19.7 M (99.6%) | 70,006 (38,392) |
+| GPT-6.2 Astra, full harness, session 2 (32.2%) | 15.6 M (99.5%) | 70,542 (39,878) |
+| Session 1 continued from 10 to 18 passes (42.0%) | 18.6 M (99.6%) | 81,295 (43,378) |
+| MIT CSAIL, GPT-6 Astra, 10 passes | at least 1.8 M (88%) | at least 62,002 (20,072) |
+| MIT CSAIL, 25 passes | at least 2.7 M (91%) | at least 91,825 (29,338) |
+| MIT CSAIL, 50 passes | at least 5.4 M (95%) | at least 148,959 (46,836) |
+
+How the MIT CSAIL figures were computed: from `exp8_math/runs/*/turns/*/run.json`. Codex's usage accumulates within one conversation, so we took the last value of each conversation and added the conversations (2, 3 and 4). These figures are lower bounds. In p10c, turns 13 to 40 all report about the same cumulative usage (about 236,000 input tokens), so the work done in those turns is not fully counted.
+
+Reading:
+- **Output tokens are of the same order in both studies**, about 60,000 to 80,000 at 10 passes. This is what the agent writes: replies, code and reasoning.
+- **Input tokens are about ten times higher with WSP-Harness, and 99.5% cached.** The two harnesses work differently. At MIT CSAIL, each turn is one model call: the agent writes one code block, and the next turn brings its output. With WSP-Harness, the agent runs shell commands inside one Codex session, and each command is a model call that re-reads the conversation from the cache.
+
+Token usage should go into `results.md` and be reported for every session of the series.
+
+## Questions for the results
+
+1. **Does a larger budget change what the agent does, or only how well it checks it?** Three outcomes are possible:
+   - the same repair at the same score: with these tools, 10 passes already find it;
+   - the same repair, better tuned: a few points more;
+   - a different and much better repair, as at MIT CSAIL at 50 passes.
+
+   Early signs for p50 point both ways:
+   - it studies the choice between rechecking and answering (`finish_choice_*`, `fork`), as the 10-pass sessions did;
+   - it first spent passes on copy heads, a hypothesis those sessions did not pursue, and its own test refuted it.
+
+   Prior evidence: the 18-pass continuation of session 1 stayed at 42.0%.
+2. **How are the extra passes spent?** Count passes used for exploration, for comparing candidate edits and for confirming them on unused problems.
+3. **Side effects at each budget:** GSM8K, IFEval, thinking-disabled controls and the four benchmarks. At 10 passes, MIT CSAIL saw gains on both GSM8K and IFEval.
+4. **Spread between sessions.** Two sessions with the same setting have differed by about 10 points (42.0% and 32.2%). With one session per budget, differences between budgets are observations, not measurements of the budget effect. They should be presented that way.

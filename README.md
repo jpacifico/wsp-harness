@@ -4,11 +4,13 @@
 
 WSP-Harness lets an LLM agent edit the weights of a language model directly, to change one behaviour, without training or gradients: **weight-space programming** (WSP), as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The agent (here GPT-6.2 Astra, through the Codex CLI) reads the weights, runs the model under a fixed budget, writes Python edits of the weights, and keeps the ones that work. The harness gives it the tools to find *where* a behaviour is decided, runs the experiment end to end, enforces the rules and evaluates the result on held-out data.
 
+The harness is meant for any language model and any behaviour that can be measured. You choose the model, the behaviour to change, practice data, held-out tests and a grader; nothing in the agent's tools is specific to one model or one task. Our first validated case is Qwen3.5-0.8B on competition math. We chose it because the MIT CSAIL study gives a published point of comparison. Other models, sizes and architectures come next (see [Roadmap](#roadmap)).
+
 **New to the project?** Start with [docs/overview.md](docs/overview.md) ([en français](docs/overview.fr.md)): what weight-space programming is, what a pass is, how the harness works, the agent's tools and our results.
 
 ## Results so far
 
-Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT CSAIL study. Accuracy on MATH-500 (500 held-out problems never shown to the agent, 2 samples each, answers of at most 16,384 tokens, one NVIDIA A100 80 GB). Every agent session has a budget of 10 passes, as in the study.
+First validated case: Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT CSAIL study. Accuracy on MATH-500 (500 held-out problems never shown to the agent, 2 samples each, answers of at most 16,384 tokens, one NVIDIA A100 80 GB). Every agent session has a budget of 10 passes, as in the study.
 
 | Qwen3.5-0.8B | MATH-500 |
 |---|---|
@@ -58,10 +60,24 @@ On Colab, open [colab_launcher.ipynb](colab_launcher.ipynb). It gets the code on
 
 Each configuration sets `root`, the folder where its work goes (`/content/...` on Colab), so experiments never touch each other's files, state, budget or backups. Run one at a time: they share the GPU.
 
+## Your own model and behaviour
+
+One configuration file describes an experiment. To work on another model or another behaviour, you set:
+
+- **The model:** any causal language model on Hugging Face, run with vLLM, or with Transformers for architectures vLLM does not support. Add its base model as the reference for `wsp diff`, and notes on its architecture for the agent.
+- **The behaviour to change:** a criterion and a task prompt for the agent. [prompts/edit.md](prompts/edit.md) is the generic one, and [prompts/edit_math.md](prompts/edit_math.md) the math one.
+- **Practice data, held-out tests and a grader.** The graders of [harness/_checks.py](harness/_checks.py) are shared by the agent's `wsp score` and the final evaluation. Besides math answers, they cover answer language, JSON and tool calls, labels, regular expressions, word limits and bullet lists.
+- **The budget, the tools offered and the parts of the model that may not be edited.**
+
+The [guide](docs/guide.md#5-designing-your-own-experiment) explains each field and the rules for a fair comparison.
+
+**First trial on another model.** The harness was first built on Chocolatine-2-4B-Instruct, a French fine-tune of Qwen3-4B-Instruct (36 layers), to fix answers that switch out of French ([config.toml](config.toml)). The whole pipeline ran: audit, edit session, held-out language test and French benchmarks. No edit was kept. The defect turned out to be rare: 97.5% of held-out answers were already in the right language. This lesson motivates the audit on our [Roadmap](#roadmap): check that a defect is real and frequent before trying to repair it.
+
 ## Configurations
 
 | File | Experiment |
 |---|---|
+| [config.toml](config.toml) | Chocolatine-2-4B-Instruct / language consistency: the first trial, with an audit session and a 35-run edit budget |
 | [configs/qwen35_math.toml](configs/qwen35_math.toml) | Qwen3.5-0.8B / MATH, first session (extended tools, before `wsp branches`); also evaluates the reference models (original without thinking, Mythos edits, offline edit, random control, combined edits) with `eval-refs` |
 | [configs/qwen35_math_basic.toml](configs/qwen35_math_basic.toml) | Control: basic tools only (no `score`, `logprobs`, `--with-edit`, `branches`, `fork`) |
 | [configs/qwen35_math_branches.toml](configs/qwen35_math_branches.toml), `_r2`, `_r3` | Sessions with `wsp branches` (session 1 and replications), with side-effect evaluations |
@@ -154,9 +170,17 @@ Backups (everything except the full weights and very large traces) go to `backup
 | `colab_launcher.ipynb` | Launcher for Colab |
 | `remote.py`, `remote.sh`, `sync_runs.sh` | Remote control and report sync |
 
+## Roadmap
+
+- **More models.** Other Qwen models, then other architectures and sizes, to check that what works on Qwen3.5-0.8B carries over.
+- **A model audit.** Before any edit, find which defects of a model are worth repairing by weight edits. Each candidate defect is checked on four points: it is frequent and measurable on enough examples; the ability exists elsewhere in the model (another mode, the base model, another language); it is decided at identifiable points; and changing those decisions changes the outcome. Design draft: [docs/design/audit.md](docs/design/audit.md). Today's `audit` step is a first form of it: an agent session that rates each criterion without editing.
+- **The budget series.** Sessions at 10, 25 and 50 passes with one harness and one evaluation, to compare with all of MIT CSAIL's budgets ([journal](docs/results/2026-12-03-budget-series.md), in progress).
+
 ## Documentation
 
 - [Overview](docs/overview.md) ([en français](docs/overview.fr.md)): weight-space programming, passes, the harness, the agent's tools and the results, for a first read.
+- [Guide](docs/guide.md): a first experiment step by step, reading the results, designing your own experiment, and what to do when something goes wrong.
+- [Architecture](docs/architecture.md): how the harness is built: the pipeline, the agent in its sandbox and the GPU worker; the life of a `wsp` command; where the tools are; how edits are checked; which rules are enforced and how.
 - [Steps](docs/phases.md) ([en français](docs/phases.fr.md)): each pipeline step and how to read its result.
 - [Results record](docs/results/2026-11-28-qwen35-math-calibration.md): every experiment on Qwen3.5-0.8B / MATH-500, with controls, replications and side effects.
 - [Session review](docs/analysis/sessions-review.md): how each agent session spent its budget.

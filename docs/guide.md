@@ -1,0 +1,128 @@
+# Guide: running an experiment with WSP-Harness
+
+This guide takes you through a first experiment step by step, then shows how to read its results, how to design your own, and what to do when something goes wrong. It assumes you have read the [overview](overview.md) (what weight-space programming and a pass are). For how the harness is built, see [architecture.md](architecture.md); for every pipeline step in detail, [phases.md](phases.md).
+
+## 1. What you need
+
+- **A GPU server with native BF16** (compute capability 8.0 or more): an NVIDIA A100 or H100, or an L4 for small tests. A T4 will not work. The 25- and 50-pass configurations require 80 GB (`min_gpu_gb = 75`), like the sessions they are compared with.
+- **Linux with Python 3.11 or later**, or a Google Colab runtime with such a GPU.
+- **An OpenAI account with access to the agent model through the Codex CLI** (the configurations use GPT-6.2 Astra). The agent session is billed to that account; a 10-pass session used about 70,000 output tokens and 16 to 22 million input tokens, almost all served from the cache.
+- **Optional:** a Hugging Face account and a write token, only to publish an edited model; a Google Drive (on Colab) for the backups.
+
+Timings measured on one A100 80 GB with the math task: about 1 h 30 for a 10-pass agent session, and a few minutes to about an hour per evaluated model, depending on the evaluation sets (the original model, whose answers loop to the length limit, is the slowest).
+
+## 2. Your first experiment
+
+The reference experiment is the MIT CSAIL test case: Qwen3.5-0.8B with thinking enabled, which loops on competition math; the agent has 10 passes to fix it. Its configuration is [configs/qwen35_math_branches.toml](../configs/qwen35_math_branches.toml).
+
+### On a Linux machine
+
+```bash
+git clone https://github.com/jpacifico/wsp-harness && cd wsp-harness
+bash install.sh                         # once per machine: vLLM, lm_eval, math-verify, Codex CLI…
+codex login --device-auth               # once per machine: shows a link and a code to enter in your browser
+
+CFG=configs/qwen35_math_branches.toml
+python pipeline.py --config $CFG check --live          # is the machine ready?
+python pipeline.py --config $CFG all --detach          # every step, in the background
+```
+
+The configurations write under `/content/...` (the Colab layout). On another machine, either create `/content` or change `root` and `backup_dir` in `[paths]`.
+
+### On Colab
+
+Open [colab_launcher.ipynb](../colab_launcher.ipynb) on a runtime with an A100 and run, in order:
+
+1. **Section 1** gets the code onto the server.
+2. **Section 2** installs the dependencies and signs Codex in (once per server).
+3. **Section 4** runs `all` in the background.
+
+The notebook holds no state: everything is in files on the server, so you can close it and come back. If a cell stays at `[ ]` and nothing happens, the notebook is not connected to the Colab server (section 7).
+
+### What happens
+
+`all` runs the steps in order and stops at the first failure:
+
+| Step | What it does | Typical time |
+|---|---|---|
+| `check` | GPU, BF16 and a GPU compute test, Codex and its sandbox | 1 min |
+| `download`, `setup` | Models, harness, practice data, the agent's rules | a few min |
+| `smoke` | The model answers; every tool works | 2 min |
+| `edit` | The agent's session | 1 h 30 for 10 passes |
+| `review` | Re-reads what the agent ran and wrote | seconds |
+| `export` | Rebuilds the edited model from the original plus the recorded edits | 1 min |
+| `eval-math`, `eval-lm` | Held-out evaluation of the original and the edited model | up to about an hour per model |
+| `results` | Writes the report | seconds |
+
+## 3. Following a run
+
+```bash
+python pipeline.py --config $CFG status              # each step: done, running, failed; budget used
+python pipeline.py --config $CFG log --follow        # live log of the running step
+```
+
+During the agent session you can also look at its workspace, `<root>/wsp/`: its notes (`reports/notes.md`) grow as it works, and `wsp_harness/state.json` shows the passes used. Do not change anything there while the session runs.
+
+## 4. Reading the results
+
+Everything ends up in `<root>/report/results.md`:
+
+- **Edits:** what the agent kept, and how many weights changed.
+- **Math (held-out):** one row per model and test set. The columns that matter most:
+  - `accuracy %`, with `SE problems`, its standard error computed per problem (it accounts for the samples of one problem being correlated). A difference larger than about two standard errors is unlikely to come from the choice of problems alone.
+  - `cut at max_tokens %`: answers that hit the length limit. For a model that loops, this is the flaw itself.
+  - Below the table, the paired comparison: how many answers of the original the edit fixed, and how many it broke, on the same problems and samples.
+- **Rows `*_no_thinking`:** the same models with thinking disabled, a mode the edit did not target. A drop there is a side effect.
+- **LM Evaluation Harness:** general benchmarks, original against edited, with a "beyond noise?" column.
+- **The agent's prediction and report:** what it expected before its first edit, and what it says it did.
+
+To understand *how* the agent got there, read its notes and scripts in `wsp/` (`reports/notes.md`, `edits/`, `reports/edit_report.json`), and the alerts of `review` in `wsp_harness/reports/review.txt`. An alert is not a breach: check each one by hand (most are reads of harness files).
+
+Keep in mind that two sessions with the same agent, tools and budget can differ by about 10 points: one session is an example, not a measure of a setting.
+
+## 5. Designing your own experiment
+
+Copy the closest configuration and change what you need. The fields you will touch most:
+
+| To change | Field |
+|---|---|
+| Where the experiment lives on the server (one folder per experiment) | `[paths] root`, `backup_dir`, `runs_folder` |
+| The model to edit | `[models] target`, `revision`, `base`, `notes` (architecture facts given to the agent) |
+| The agent model and effort | `[astra] model`, `reasoning` |
+| The task | `[astra] edit_prompt` (a file in [prompts/](../prompts/)), `criterion` |
+| The budget | `[harness] budget_edit`, and `[astra] max_session_min` for the session's time limit |
+| The tools | `[harness] disabled_tools`, for example `["fork"]`, or `["score", "logprobs", "with_edit", "branches", "fork"]` for the basic tools only |
+| Parts of the model that cannot be edited | `[harness] forbidden_tensors`, `forbid_tensor_scaling` |
+| The evaluation | `[eval] math_sets` (`math500`, `gsm8k`, `ifeval`) and their `*_samples`, `control_no_thinking`, `no_thinking_models`, `mc_tasks`, `reference_models` |
+
+Rules of thumb for a fair comparison:
+
+- **Change one thing at a time.** To measure a tool, run the same agent, task, budget and evaluation with and without it (`disabled_tools`).
+- **Give every experiment its own `root`,** and add the other experiments' folders to `forbidden_paths`, so that the agent cannot read earlier sessions.
+- **Run more than one session per condition** when you can, given the spread between sessions.
+- **Keep the evaluation sets away from the agent.** Its practice data must come from disjoint sources.
+
+A target other than math needs held-out tests and graders of its own: see `language_test`, `tasks_test` and `eval-tasks` in [phases.md](phases.md), and the graders in [harness/_checks.py](../harness/_checks.py).
+
+### Sessions built on other sessions
+
+- **More passes for a finished session:** `continue_session = true` with a larger `budget_edit`. The agent keeps its workspace and notes, and gets a continuation prompt.
+- **Starting from another experiment:** `restore_from` (a backup folder), optionally with `rewind` to go back to an earlier point, or `import_edits` to apply the edits of other sessions.
+- **A new session on the same folder:** `python pipeline.py archive` puts the current session aside and brings the weights and the budget back to the start.
+
+## 6. Adding a tool
+
+See [architecture.md, section 9](architecture.md#9-adding-a-tool): a script in [harness/](../harness/), a client and a worker function in [harness/wsp.py](../harness/wsp.py), a description in [harness/AGENTS.md](../harness/AGENTS.md), and a test in `smoke`. Before spending GPU time on agent sessions, it is worth checking offline that the tool's signal points the right way on saved outputs: two of our candidate tools failed such a check (see [the results journal](results/2026-11-28-qwen35-math-calibration.md)).
+
+## 7. When something goes wrong
+
+| Symptom | What to do |
+|---|---|
+| A Colab cell stays at `[ ]` and nothing happens | The notebook is not connected to the Colab server: in VS Code, "Notebook: Select Notebook Kernel", then your existing Colab server; if nothing is offered, "Developer: Reload Window" and try again. The server keeps running meanwhile |
+| `check` fails on the GPU compute test | Some cloud GPUs compute wrong results in Triton kernels without any error. Take another server |
+| `check` refuses the GPU | Not enough memory for this configuration (`min_gpu_gb`), or no native BF16 |
+| `check --live` fails on Codex | Run `codex login --device-auth` again; check that the agent model is available to your account |
+| A step failed | `log --lines 80` shows why; fix the cause and run `all` again: what is done is skipped |
+| The agent stopped before the end of its budget | Look at the end of its session log in `wsp_harness/logs/`: time limit (`max_session_min`), usage limit of the account, or an error |
+| The server was cut during a session | The session in progress is lost unless its folder was copied while it ran. On a new server: `restore`, then `download setup`. A session can then be continued with the passes left (`continue_session`), but the agent loses the memory of its conversation, which must be reported |
+| You need a step again | `python pipeline.py --config $CFG STEP --redo` |
