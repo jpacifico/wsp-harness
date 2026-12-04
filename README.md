@@ -197,13 +197,13 @@ Backups (everything except the full weights and very large traces) go to `backup
 
 ## Roadmap
 
-- **More models.** Other Qwen models, then other architectures and sizes, to check that what works on Qwen3.5-0.8B carries over.
+- **More models.** Other Qwen models, then other architectures and sizes, to check that what works on Qwen3.5-0.8B carries over. First candidate: DeepSeek-R1-Distill-Qwen-1.5B, which tends to answer in English or Chinese when asked in French. Another model, another architecture and another defect, measured before any session ([design note](docs/design/deepseek-language-audit.md)).
 - **A model audit.** Before any edit, find which defects of a model are worth repairing by weight edits. Each candidate defect is checked on four points: it is frequent and measurable on enough examples; the ability exists elsewhere in the model (another mode, the base model, another language); it is decided at identifiable points; and changing those decisions changes the outcome. Design draft: [docs/design/audit.md](docs/design/audit.md). Today's `audit` step is a first form of it: an agent session that rates each criterion without editing.
 - **Repair or teach?** So far, weight-space programming has removed defects: the edited Qwen3.5-0.8B could already solve these problems (46.0% with thinking disabled), and the edits stop it from looping. A planned experiment tests the boundary. The agent is asked to install something new but small and measurable, for example:
   - an imposed answer format;
   - a handful of invented facts.
 
-  The test is whether the change holds on held-out phrasings and leaves the rest of the model unchanged. New skills, as opposed to new rules or facts, are not expected to be within reach of a few dozen passes without training.
+  The test is whether the change holds on held-out phrasings and leaves the rest of the model unchanged. New skills, as opposed to new rules or facts, are not expected to be within reach of a few dozen passes without training. Both experiments are planned, the format first ([design note](docs/design/teach-experiments.md)).
 - **A side-effect panel for the agent.** Today the agent validates its edit only on the behaviour it repairs, in the mode it repairs it in. A planned tool would let it measure, within its budget, what the edit does elsewhere:
   - the model's other modes, such as answering with thinking disabled for models that have both;
   - answers that already worked before the edit;
