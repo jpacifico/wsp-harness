@@ -95,6 +95,12 @@ gen_tasks = []                                  # IFEval is in math_sets (thinki
 limit = 300
 reuse_generations_from = "/content/qwen35"      # generations of the original, same model and protocol
 
+[eval_long]                                     # MATH-500 at MIT CSAIL's token limit (step eval-long), apart from the main evaluation
+sets = ["math500"]
+max_tokens = 32768
+samples = { math500 = 2 }
+original = false
+
 [publish]
 repo = "jpacifico/Astra62-WSP-Qwen3.5-0.8B-50passes"
 private = true
