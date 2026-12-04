@@ -204,6 +204,13 @@ Backups (everything except the full weights and very large traces) go to `backup
   - a handful of invented facts.
 
   The test is whether the change holds on held-out phrasings and leaves the rest of the model unchanged. New skills, as opposed to new rules or facts, are not expected to be within reach of a few dozen passes without training.
+- **A side-effect panel for the agent.** Today the agent validates its edit only on the behaviour it repairs, in the mode it repairs it in. A planned tool would let it measure, within its budget, what the edit does elsewhere:
+  - the model's other modes, such as answering with thinking disabled for models that have both;
+  - answers that already worked before the edit;
+  - a few unrelated tasks.
+
+  Why: the 10-pass session p10 of the budget series reached 47.4% on MATH-500 with thinking, but its edit dropped the model with thinking disabled from 46.0% to 31.9% on MATH-500 and from 56.4% to 35.2% on GSM8K. The other edits cost 0 to 4 points there. The agent had seen a warning sign (fewer correct answers among those that already finished) but had no way to measure the other mode. The tool is not specific to math: it concerns any reasoning model whose thinking can be switched off.
+- **Other GPU providers.** Today every session runs on Colab Pro+, which caps a session at 24 hours. The pipeline itself is not tied to Colab: each configuration sets its own `root`, and only the launcher notebook and the defaults of `remote.py` assume `/content`. The plan is to make the harness easy to run on RunPod, then perhaps on a large cloud provider such as Microsoft Azure. That means a ready-to-use launcher or container image, storage that survives the machine (models, backups, conversation), and no session cap forcing long budgets to be split.
 - **The budget series.** Sessions at 10, 25 and 50 passes with one harness and one evaluation, to compare with all of MIT CSAIL's budgets ([journal](docs/results/2026-12-03-budget-series.md), in progress).
 
 ## Documentation
