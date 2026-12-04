@@ -174,6 +174,47 @@ Several copy-head tests acted on other heads than the ones observed. In the star
 - The fix applies from p25 on: one line in `_trace.py`, plus a check in `smoke`. The check traces one layer alone and after another, and stops the step if its map changes or if two layers return the same map.
 - When the series is reported, say that p50 ran with this bug and that the agent found it by itself, from a consistency check it designed.
 
+## Do the tools or the instructions point the agent at this problem?
+
+Checked on 2026-12-04, on the instructions p10 received (`wsp/AGENTS.md`) and on the code of `wsp branches`, `wsp fork` and `wsp trace`.
+
+**The tools' code: no.** Nothing in it mentions "Wait", math, the answer format or the thinking block. `wsp branches` takes any texts and reports where the model hesitated, between which tokens, and which blocks decided. The agent chooses the texts and the tokens.
+
+**`wsp branches` favours one kind of repair, on any problem.** It describes a failure as a token choice at a given position and returns ready-made directions for that token. This leads the agent to remove a direction in the output of a block. On this problem the bias fits, because the loops go through a recurring word ("Wait").
+
+**Kept edits converge with the tool, and without it too, on another lever.** Checked on 2026-12-04 against each session's kept edit (`report/results.json`, the edit scripts, MIT CSAIL's final answers, Keyvan.ai's model card).
+
+| Sessions | Kept edit acts on | Where |
+|---|---|---|
+| With `wsp branches` (8): the two 10-pass sessions with `wsp branches`, the one with `wsp fork`, p50, p50b, p10, p10_astra6, p25_astra6 | the choice of the word "Wait": 7 of 8 (all but the `wsp fork` session, which moves repeated-line states) | MLPs of layers 16, 21, 22 or 23; layer 23 in 6 of the 7 |
+| Without it (6): starting tools, basic tools, MIT CSAIL at 10, 25 and 50 passes, Keyvan.ai at 10 passes | a repetition state measured from activations: 4 of 6 (starting tools, basic tools, MIT CSAIL at 10 and 50 passes); a copying head: 1 (MIT CSAIL at 25 passes); the word "Wait": 1 (Keyvan.ai, in attention) | six different sets of matrices, from layer 8 to layer 23 |
+
+- So the tool does not turn a varied search into a uniform one. It changes which lever the sessions converge on: a word choice in late MLPs, where sessions without it converge on a repetition state and place it in different layers.
+- In every session with `wsp branches`, the agent's first list of tokens for `--next` contains "Wait", and the agent wrote that list itself. The mode in which the tool picks the hesitation points was never used to find the word. The three first sessions (the two with `wsp branches` and the one with `wsp fork`) ran with a help text whose `--next` example was `' Wait,But'`; it has been neutral since p50, and the five later sessions chose the word all the same.
+- MIT CSAIL's agent considered the word at 10 passes and set it aside ("its word associations do not identify a simple 'Wait' bias"); its notes at 25 and 50 passes do not mention it.
+- A lever our sessions left aside: MIT CSAIL's 48.1% at 50 passes comes from the repetition-state lever, pushed to strength 6 on 64 columns of two MLPs. No session with WSP-Harness pushed a state lever that far once the word lever was available.
+- These are 14 sessions, one per setting. Counts are observations.
+
+**Two sentences of our instructions do point at this problem.** We wrote them knowing the problem.
+- The model description (`[model] description` in the configuration): "the answers that do finish are mostly correct".
+- The `wsp fork` section: "the answer is already within reach at some point but the model does not deliver it", and, among the typical interventions, inserting "the text that ends the current section", with a reasoning block in the list.
+
+What MIT CSAIL's message also says is not a difference: that the model is often cut at the token limit while repeating itself in its thinking.
+
+**What this changes.**
+- The main result stands, on the sessions that neither hint explains: p10_astra6 (39.9%) and p25_astra6 (36.2%).
+  - They ran with the neutral `--next` help.
+  - Their kept edit only removes the "Wait" direction: it has no "deliver the answer" component, so the `wsp fork` section does not account for it.
+  - The model description alone does not either: the sessions without `wsp branches` had the same sentence and reached 13.1% and 15.0%.
+- The first sessions with `wsp branches` (42.0% and 32.2%) are weaker evidence: their help text named "Wait" ([calibration record](2026-11-28-qwen35-math-calibration.md), correction of 2026-12-02).
+- One finding is weakened: the "stop and deliver the answer" lever (the 10-pass session with `wsp fork`, p50 and p10). It appears only in sessions that had `wsp fork`, whose section suggests the idea. Do not present it as found by the agent alone.
+- Not shown yet: that the tools help on another problem. This task is the only validated case.
+
+**Decision (2026-12-04).**
+- The instructions stay as they are until the end of the series, so that every session of the series compares like with like.
+- Report the two sentences as a limit when the series is written up.
+- After the series: one session with the same agent and budget and with neutral instructions (no hint in the model description, a `wsp fork` section without these two cases), to separate what the tools bring from what their descriptions suggest.
+
 ## Agent tokens
 
 Codex reports the token usage of each session. The pipeline writes it to the `edit` step's log ("Usage reported by Codex"). It is not yet in `results.md`.
