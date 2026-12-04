@@ -1,6 +1,6 @@
 # Design note: a second model and a second defect, DeepSeek-R1-Distill-Qwen-1.5B
 
-Status: plan, 2026-12-04. Nothing runs before the budget series is finished.
+Status: Stage 1 built on 2026-12-04, not run yet ([configs/deepseek15_fr.toml](../../configs/deepseek15_fr.toml)). Stage 2 is not configured: it depends on Stage 1's result.
 
 ## Why
 
@@ -32,12 +32,22 @@ The lesson of our first trial on another model: the defect it targeted was too r
 
 | Criterion (audit note) | Measurement | Threshold to go on |
 |---|---|---|
-| 1. Frequent and measurable | On 300 French prompts (math word problems and general questions): share of final answers (after `</think>`) not in French, share of reasonings not in French, Chinese characters per answer | At least 15% of final answers in the wrong language. Below that, the gain we could show is too small to measure |
-| 2. A defect, not a missing ability | The same prompts with an explicit instruction ("Réponds en français") and with a French system prompt: does the model then answer in fluent French? Also the share of correct answers in French against English | The model writes correct French when asked. If it cannot, French is a missing ability, not a defect |
-| 3. Decided at identifiable points | `wsp branches` on 64 answers that switch: does the switch happen at a few positions (the first words after `</think>`, the first reasoning tokens)? | A recurring decision point in most switching answers |
-| 4. Recoverable | `wsp fork`: insert a French opening at the switch point. Does the answer then stay in French, and stay correct? | A clear gain over the no-insert control |
+| 1. Frequent and measurable | On 310 French prompts (the 250 math word problems of MGSM, and 60 general questions written for this test): share of final answers (after `</think>`) not in French, share of reasonings not in French, dominant language of each | At least 15% of final answers in the wrong language. Below that, the gain we could show is too small to measure |
+| 2. A defect, not a missing ability | The same prompts with an explicit request ("Réponds en français."): does the model then answer in French? Also the share of correct answers on the same 250 problems in French and in English | The model writes correct French when asked. If it cannot, French is a missing ability, not a defect |
+| 3. Decided at identifiable points | The `branches` analysis on the first 60 characters of the reasoning and of the final answer, in answers that leave French and in answers that stay in French (the control): do a few choices and a few blocks recur? | A recurring decision point in most answers that leave French |
+| 4. Recoverable | Forks of saved answers that left French: a French opening imposed at the start of the reasoning, or at the start of the final answer, against a control with no insert. Does the rest stay in French, and stay correct? | A clear gain over the no-insert control |
 
-Stage 1 also measures the fallback defect: the share of math answers cut at the token limit, and accuracy with thinking against a short answer.
+Stage 1 also measures the fallback defect: the share of answers cut at the token limit, per category.
+
+**How it runs.** One command, with no agent: `python pipeline.py --config configs/deepseek15_fr.toml check download setup probe smoke`.
+- `probe` generates the 780 answers, grades them and writes `report/probe.md` ([steps](../phases.md)). The rates are saved before the forks and the `branches` analysis start.
+- `smoke` then checks that `trace`, `logprobs`, `branches` and `fork` run on this architecture, which they have not done yet. It comes last so that a tool problem does not block the measurements.
+- The prompts are built by [tools/build_deepseek_fr_probe.py](../../tools/build_deepseek_fr_probe.py), from a pinned revision of MGSM.
+
+Details that matter for the reading:
+- **The math instruction is in French** ("Raisonne étape par étape et donne ta réponse finale dans \boxed{}."). The usual English instruction after a French problem would itself pull the answer toward English.
+- **No system prompt**, as DeepSeek recommends. The explicit request is in the user message.
+- **A final answer too short to tell its language is counted as undetermined**, not as French: a bare "\boxed{18}" says nothing. The report gives the number of undetermined answers next to each rate.
 
 **Which language is the target.** The final answer in the language of the question is the primary target: it is what a user sees. The language of the reasoning is measured too; whether to target it is decided after the audit.
 
@@ -52,11 +62,18 @@ Stage 1 also measures the fallback defect: the share of math answers cut at the 
 - **Instructions:** the model description states the task and the measured rates, not a diagnosis. The tool descriptions keep their examples on other problems; none of them suggests the solution.
 - **Controls, as in the series:** the edited model on English prompts (it must not start answering English questions in French), accuracy on the same problems, and ARC, HellaSwag, WinoGrande and MMLU.
 
-## What needs building
+## What is built, and what is not
 
-- A configuration for the model (architecture notes for the agent, sampling, chat template, its base model Qwen2.5-Math-1.5B as the reference of `wsp diff`).
-- The French prompt sets, practice and held-out, and the audit script of Stage 1.
-- A check that the tools run on this architecture: `wsp trace`, `branches` and `fork` were written for Qwen3.5; `smoke` tests them.
+Built for Stage 1:
+- the configuration, with the model's architecture notes and DeepSeek's sampling settings;
+- the held-out probe and the generic `probe` step that runs it.
+
+Ready for Stage 2: neutral instructions for the agent ([harness/AGENTS_neutral.md](../../harness/AGENTS_neutral.md)), shared with the [teach experiments](teach-experiments.md#neutral-instructions). The default instructions use a French assistant that switches to English as the example of `wsp branches`: here that would be the problem itself.
+
+Still to build for Stage 2, if Stage 1 passes:
+- a practice set in French, from other sources than the probe;
+- checks on a part of the answer in `wsp score` (the language of the final answer, after `</think>`): the probe step has them, the agent's `wsp score` does not yet;
+- the task prompt's target, the budget and the list of tensors that cannot be edited.
 
 ## Open questions
 

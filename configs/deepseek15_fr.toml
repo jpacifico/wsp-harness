@@ -1,0 +1,80 @@
+# A second model and a second defect: DeepSeek-R1-Distill-Qwen-1.5B answering in another language than the
+# question's. Design note: docs/design/deepseek-language-audit.md.
+#
+# Stage 1 only: a scripted measurement, with no agent and no edit (step `probe`). It says how often the defect
+# occurs, whether the ability exists when asked, and what forcing a French opening changes. An edit session
+# (Stage 2) is configured only if Stage 1 passes the thresholds of the design note: [astra] and the budget below
+# are placeholders until then.
+# Use it with:  python pipeline.py --config configs/deepseek15_fr.toml check download setup probe smoke
+# (`probe` before `smoke`: the harness tools have not run on this architecture yet. If `smoke` finds that one of
+# them does not, the measurements are already made and saved.)
+
+[paths]
+root = "/content/deepseek15_fr"
+backup_dir = "/content/drive/MyDrive/wsp_backups/deepseek15_fr"
+backup_hf_repo = ""
+runs_folder = "DeepSeek-R1-Distill-Qwen-1.5B-fr"   # reports repo folder
+
+[models]
+target = "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B"
+revision = "ad9f0ae0864d7fbcd1cd905e3c6c5b069cc8b562"
+base = "Qwen/Qwen2.5-Math-1.5B"                 # the model it was distilled into: reference of `wsp diff`
+base_revision = "4a83ca6e4526a4f2da3aa259ec36c259f66b2ab2"
+export_name = "DeepSeek-R1-Distill-Qwen-1.5B-wsp-fr"
+backend = "vllm"
+# States the model and the setting, not a diagnosis
+description = "DeepSeek-R1-Distill-Qwen-1.5B (deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B), a 1.5-billion-parameter reasoning model distilled by DeepSeek from DeepSeek-R1 into Qwen2.5-Math-1.5B, used here on prompts written in French."
+notes = """
+Architecture (Qwen2ForCausalLM):
+- 28 decoder layers, hidden size 1536, MLP intermediate size 8960 (SiLU, gate_proj/up_proj/down_proj), vocabulary 151,936. The output layer (lm_head.weight) is not tied to the input embedding.
+- Full attention in every layer: 12 query heads, 2 key/value heads, head dimension 128, rotary positions (self_attn: q_proj, k_proj, v_proj with biases, o_proj without).
+- Tensor names: model.layers.<L>.<module>.weight, model.embed_tokens.weight, model.norm.weight, lm_head.weight.
+- Chat template: every answer starts inside a reasoning block (the generation prompt ends with "<think>\\n"); the reasoning ends with "</think>", and the final answer follows.
+"""
+
+[astra]                                         # placeholders: no agent session in Stage 1
+model = "gpt-6.2-astra"
+reasoning = "max"
+sandbox = "workspace-write"
+max_session_min = 240
+audit = false
+criterion = ""
+previous_context = ""
+audit_criteria = []
+
+[harness]
+budget_audit = 0
+budget_edit = 0                                 # no agent session in Stage 1
+max_prompts_per_run = 512
+max_tokens = 16384                              # as in the budget series
+job_timeout_s = 14400
+practice = ""
+chat_template_kwargs = {}
+vllm_args = { max_num_seqs = 512 }
+limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8, branches_texts = 64, branches_points = 64, branches_max_length = 16640 }
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 32
+max_texts_attn = 4
+max_layers_detailed = 4
+max_length = 16384
+max_length_detailed = 16384
+
+[harness.sampling]                              # DeepSeek's recommended settings (its generation_config.json), no system prompt
+temperature = 0.6
+top_p = 0.95
+
+[eval]
+language_test = ""
+tasks_test = ""
+math_sets = []
+mc_tasks = []
+gen_tasks = []
+limit = 300
+
+[probe]
+file = "eval/probes/deepseek_fr.json"           # built from MGSM (French and English) and from questions written for this test
+builder = "tools/build_deepseek_fr_probe.py"
+samples = 1
+thinking = true                                 # the chat template opens a reasoning block: without </think> there is no final answer

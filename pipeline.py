@@ -11,6 +11,7 @@ Steps, in order:
   download       Chocolatine and Qwen3 (skipped if already there)
   setup          install the harness (safe to run again: never resets the state)
   smoke          quick test of the original model in BF16
+  probe          scripted measurements on held-out prompts (if configured): the original, and the edited model if exported
   audit          Astra session: audit of the criteria            (costly: --redo to run it again)
   edit           Astra session: targeted weight edits            (costly: --redo to run it again)
   review         re-read Astra's commands and scripts for rule breaches
@@ -47,6 +48,7 @@ from typing import Callable
 from common import SRC, Paths, StepError, add_step_log, backup, fmt_duration, harness_state, load_config, log, now, setup_logging
 import steps_agent
 import steps_eval
+import steps_probe
 import steps_setup
 
 
@@ -59,7 +61,7 @@ class Step:
 
 
 STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download), Step("setup", steps_setup.setup),
-         Step("smoke", steps_setup.smoke), Step("audit", steps_agent.audit, costly=True,
+         Step("smoke", steps_setup.smoke), Step("probe", steps_probe.probe), Step("audit", steps_agent.audit, costly=True,
               done_if=lambda p: (p.work / "reports" / "audit.json").exists()),
          Step("edit", steps_agent.edit, costly=True), Step("review", steps_agent.review),
          Step("export", steps_eval.export), Step("eval-language", steps_eval.eval_language),
@@ -174,7 +176,8 @@ def cmd_status(ctx) -> None:
     lk = read_lock(p)
     print(f"Config: {ctx.cfg['_file']}    root: {p.root}\n")
     print(f"{'step':<15}{'status':<13}{'finished':<21}{'duration':<10}message")
-    for name in ALL + ["publish", "archive"]:
+    extra = [n for n in BY_NAME if n not in ALL and n not in ("publish", "archive") and n in s]   # e.g. probe, eval-long
+    for name in ALL + extra + ["publish", "archive"]:
         st = s.get(name, {})
         status = st.get("status", "-")
         step = BY_NAME[name]

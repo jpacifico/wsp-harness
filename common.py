@@ -43,6 +43,10 @@ def load_config(path: str | Path | None = None) -> dict:
     a.setdefault("audit", True)                      # false: no audit session (e.g. a fixed protocol to replicate)
     a.setdefault("edit_prompt", "prompts/edit.md")
     a.setdefault("forbidden_paths", [])               # other experiments on the same server, off limits for Astra
+    a.setdefault("agents_template", "harness/AGENTS.md")   # the rules and tool descriptions given to the agent
+    pr = cfg.setdefault("probe", {})                  # scripted measurements on held-out prompts (step `probe`)
+    for k, v in [("file", ""), ("builder", ""), ("samples", 1), ("thinking", False), ("profiles", {})]:
+        pr.setdefault(k, v)
     for k, v in [("practice", ""), ("practice_builder", ""), ("chat_template_kwargs", {}), ("vllm_args", {}),
                  ("forbidden_tensors", []), ("forbid_tensor_scaling", False), ("disabled_tools", []),
                  ("min_gpu_gb", 0)]:                 # min_gpu_gb: `check` refuses a smaller GPU

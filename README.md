@@ -109,6 +109,8 @@ The [guide](docs/guide.md#5-designing-your-own-experiment) explains each field a
 | [configs/qwen35_math_s1s3.toml](configs/qwen35_math_s1s3.toml) | Continuation of session 1 with session 3's edit imported (three sessions, 28 passes in all) |
 | [configs/qwen35_math_p10.toml](configs/qwen35_math_p10.toml), `_p25`, `_p50b`, `_p10_astra6`, `_p25_astra6`, `_p50_astra6` | Budget series: independent sessions at 10, 25 and 50 passes with the current harness, every pass used as at MIT CSAIL (`full_budget`); the `_astra6` sessions with GPT-6 Astra, MIT CSAIL's agent model ([journal](docs/results/2026-12-03-budget-series.md)) |
 | [configs/qwen35_math_p50.toml](configs/qwen35_math_p50.toml) | The same at 50 passes with the agent free to stop (it stopped after 27) |
+| [configs/qwen35_format.toml](configs/qwen35_format.toml) | Planned. "Repair or teach?": install an answer format in Qwen3.5-0.8B with thinking disabled, with neutral instructions; a preliminary measurement first, then a 10-pass session ([design note](docs/design/teach-experiments.md)) |
+| [configs/deepseek15_fr.toml](configs/deepseek15_fr.toml) | Planned. A second model and defect: DeepSeek-R1-Distill-Qwen-1.5B answering in another language than the question's; the scripted measurement that comes before any session ([design note](docs/design/deepseek-language-audit.md)) |
 
 A session can start from another one: `continue_session` adds passes to a finished session, `rewind` cuts a session back to an earlier point, `import_edits` applies the kept edits of another session (and gives the agent the list of the practice problems that session used), and `restore_from` starts from another experiment's backup.
 
@@ -122,6 +124,7 @@ A session can start from another one: `continue_session` adds passes to a finish
 | `download` | Target and reference models (skipped if already there) |
 | `setup` | Installs the harness and the practice data; safe to run again, it never resets the state |
 | `smoke` | Quick test of the model and of every tool |
+| `probe` | Scripted measurements on held-out prompts, with no agent: how often a behaviour occurs on the original model, and the same on the edited model once it is exported (if configured) |
 | `audit` | Agent session: scores each criterion and says whether a weight edit could help (skipped when the target is given) |
 | `edit` | Agent session: edits the weights toward the target, within the budget |
 | `review` | Re-reads the agent's commands and scripts, looking for rule breaches |

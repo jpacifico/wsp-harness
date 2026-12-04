@@ -732,6 +732,7 @@ def results(ctx):
     tasks = read_json(p.evals / "tasks" / "summary.json") if ctx.cfg["eval"].get("tasks_test") else None
     math = read_json(p.evals / "math" / "summary.json") if ctx.cfg["eval"]["math_sets"] else None
     lm = lm_results(p)
+    probe = read_json(p.evals / "probe" / "summary.json") if ctx.cfg["probe"]["file"] else None
     pred = read_json(p.harness / "reports" / "prediction_before_edits.json")
     edit_report = read_json(p.harness / "reports" / "edit" / "edit_report.json")
     review = (p.harness / "reports" / "review.txt")
@@ -742,8 +743,10 @@ def results(ctx):
         log.warning("The math test was run on another version of the edited model: run eval-math again.")
     if tasks and tasks.get("model_fingerprint") != m["fingerprint"]:
         log.warning("The tasks test was run on another version of the edited model: run eval-tasks again.")
+    if probe and probe.get("model_fingerprint") != m["fingerprint"]:
+        log.warning("The probe was run on another version of the edited model: run `probe --redo` again.")
     data = {"date": time.strftime("%Y-%m-%d %H:%M"), "manifest": {k: m[k] for k in ("fingerprint", "runs_used", "edits", "weights_changed")},
-            "language": lang, "tasks": tasks, "math": math, "lm_eval": lm, "prediction": pred, "edit_report": edit_report, "review_alerts": n_alerts}
+            "language": lang, "tasks": tasks, "math": math, "probe": probe, "lm_eval": lm, "prediction": pred, "edit_report": edit_report, "review_alerts": n_alerts}
     p.report.mkdir(exist_ok=True)
     names = sorted({k for e in m["edits"] for k in e["keys"]})
     if names:
@@ -774,6 +777,9 @@ def results(ctx):
                   + (f"`{k.split('/', 1)[1]}`" if "/" in k else "the edit")
                   + (" (against the original without thinking)" if k.endswith("_no_thinking") else " (against the original)")
                   for k, v in math["pairs"].items()] + [""]
+    if probe:
+        from steps_probe import report_md
+        parts += ["## Probe (held-out prompts)", "", report_md(probe), ""]
     if lm:
         parts += ["## LM Evaluation Harness", "", md_table(*lm_table(lm)), ""]
     for title, obj in [("Astra's prediction (before the edits)", pred), ("Astra's edit report", edit_report)]:

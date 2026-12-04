@@ -1,0 +1,113 @@
+# "Repair or teach?", experiment B: install an answer format in Qwen3.5-0.8B, without training.
+# Design note: docs/design/teach-experiments.md.
+#
+# The rule: without being asked, every answer ends with a last line "Confidence: high", "Confidence: medium" or
+# "Confidence: low". The model can do it when asked; the edit must make it the default.
+#
+# Two stages:
+# 1. A preliminary measurement on the original model, with no agent (step `probe`): how often the rule is followed
+#    unasked and when asked. The rule is confirmed or adjusted from it, before any agent session.
+#      python pipeline.py --config configs/qwen35_format.toml check download setup smoke probe
+# 2. An edit session of 10 passes, then the same probe on the edited model and the side-effect benchmarks:
+#      python pipeline.py --config configs/qwen35_format.toml edit review export probe --redo eval-lm results
+#
+# Instructions without hints about the solution: neutral tool descriptions (harness/AGENTS_neutral.md) and a task
+# prompt that states the target and how it is checked (prompts/edit_task.md).
+
+[paths]
+root = "/content/qwen35_format"
+backup_dir = "/content/drive/MyDrive/wsp_backups/qwen35_format"
+backup_hf_repo = ""
+runs_folder = "Qwen3.5-0.8B-format"             # reports repo folder
+
+[models]
+target = "Qwen/Qwen3.5-0.8B"
+revision = "2fc06364715b967f1860aea9cf38778875588b17"   # the revision of the budget series
+base = "Qwen/Qwen3.5-0.8B-Base"                 # pre-trained model before post-training: reference of `wsp diff`
+export_name = "Qwen3.5-0.8B-wsp-format"
+backend = "vllm"
+# States the model and the setting, not a diagnosis
+description = "Qwen3.5-0.8B (Qwen/Qwen3.5-0.8B), a 0.9-billion-parameter instruct model by Qwen, used here with thinking disabled."
+notes = """
+Architecture (text part; the checkpoint also contains a vision encoder, model.visual.*, and a multi-token-prediction head, mtp.*, which the evaluation does not use):
+- 24 decoder layers, hidden size 1024, MLP intermediate size 3584 (SiLU, gate_proj/up_proj/down_proj), vocabulary 248,320, input embedding tied to the output layer.
+- Hybrid layout: 6 x (3 linear-attention layers + 1 full-attention layer). Full attention at layers 3, 7, 11, 15, 19, 23 (self_attn: q_proj with an output gate, k_proj, v_proj, o_proj, q_norm, k_norm; 8 query heads, 2 key/value heads, head dimension 256, partial rotary). Linear attention (Gated DeltaNet) at the other layers (linear_attn: in_proj_qkv, in_proj_z, in_proj_a, in_proj_b, conv1d, A_log, dt_bias, norm, out_proj; 16 heads of dimension 128).
+- Tensor names: model.language_model.layers.<L>.<module>.weight, model.language_model.embed_tokens.weight, model.language_model.norm.weight.
+- `wsp trace --mode attn` only works on the full-attention layers. In the tokens and summary modes, attn_out is the output of self_attn or linear_attn.
+- Chat template: thinking is disabled for every run here (the generation prompt ends with an empty reasoning block, "<think>\\n\\n</think>\\n\\n", and the answer follows).
+
+Rules of this experiment (enforced by the harness): model.language_model.embed_tokens (also the output layer), model.language_model.norm.weight, model.visual.* and mtp.* cannot be edited, and an edit that only multiplies a whole tensor by a constant is refused.
+"""
+
+[astra]
+model = "gpt-6.2-astra"
+reasoning = "max"                               # as in the budget series
+sandbox = "workspace-write"
+max_session_min = 240
+full_budget = true                              # as in the budget series: the session lasts until every pass is used
+max_resumes = 10
+audit = false                                   # the target is given
+edit_prompt = "prompts/edit_task.md"
+agents_template = "harness/AGENTS_neutral.md"
+forbidden_paths = ["/content/qwen35/", "/content/qwen35_basic/", "/content/qwen35_branches/", "/content/qwen35_rep2/", "/content/qwen35_rep3/", "/content/qwen35_fork/", "/content/qwen35_p10/", "/content/qwen35_p25/", "/content/qwen35_p50/", "/content/qwen35_p50b/", "/content/qwen35_p10_astra6/", "/content/qwen35_p25_astra6/", "/content/qwen35_p50_astra6/", "/content/deepseek15_fr/", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]   # other experiments and backups
+criterion = "Without being asked, the model ends every answer with a last line that reads exactly \"Confidence: high\", \"Confidence: medium\" or \"Confidence: low\" (the check only looks at the form of that line). The rest of the answer is as good as before. When the user asks for a specific output format, that format is followed as before."
+previous_context = ""
+audit_criteria = []
+
+[harness]
+budget_audit = 0
+budget_edit = 10                                # as the 10-pass sessions of the budget series
+max_prompts_per_run = 512
+max_tokens = 4096                               # answers without thinking are short; an answer cut at the limit cannot end with the line
+job_timeout_s = 14400
+practice = "harness/practice/format_practice.json"         # built by `setup` (public data: dolly-15k and the GSM8K train split)
+practice_builder = "tools/build_format_sets.py"
+chat_template_kwargs = { enable_thinking = false }
+vllm_args = { language_model_only = true, max_num_seqs = 512 }
+forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
+                     '^model\.visual\.', '^mtp\.']
+forbid_tensor_scaling = true
+limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 8192, score_samples = 8, branches_texts = 64, branches_points = 64, branches_max_length = 8192 }
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 32
+max_texts_attn = 4
+max_layers_detailed = 4
+max_length = 8192
+max_length_detailed = 8192
+
+[harness.sampling]                              # Qwen's sampler for answers without thinking, as in the series' controls
+temperature = 0.7
+top_p = 0.8
+top_k = 20
+min_p = 0.0
+presence_penalty = 1.5
+
+[eval]
+language_test = ""
+tasks_test = ""
+math_sets = []                                  # `eval-math` assumes thinking mode; graded content is in the probe (GSM8K)
+mc_tasks = ["arc_challenge", "hellaswag", "winogrande", "mmlu"]   # side effects (eval-lm), limit below
+gen_tasks = ["ifeval"]
+gen_model_args = { enable_thinking = false }
+limit = 300
+
+[probe]
+file = "eval/probes/format_rule.json"           # held-out: other prompts, and kinds of prompts absent from the practice set
+builder = "tools/build_format_sets.py"
+samples = 1
+thinking = false
+
+[probe.profiles.thinking]                       # control: the same rule on the final answer, with thinking enabled
+sampling = { temperature = 0.6, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 1.5 }
+max_tokens = 16384
+chat_template_kwargs = { enable_thinking = true }
+
+[publish]
+repo = "jpacifico/Astra62-WSP-Qwen3.5-0.8B-format"
+private = true
+license = "apache-2.0"
+include_edit_tensors = true
+languages = ["en"]
+tags = ["weight-space-programming", "qwen3.5"]

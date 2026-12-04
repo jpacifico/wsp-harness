@@ -91,9 +91,11 @@ Copy the closest configuration and change what you need. The fields you will tou
 | The agent model and effort | `[astra] model`, `reasoning` |
 | The task | `[astra] edit_prompt` (a file in [prompts/](../prompts/)), `criterion` |
 | The budget | `[harness] budget_edit`; `[astra] full_budget = true` to make the session last until every pass is used (the agent is resumed in the same conversation if it stops, at most `max_resumes` times); `max_session_min` for the session's time limit |
+| The agent's rules and tool descriptions | `[astra] agents_template`: [harness/AGENTS.md](../harness/AGENTS.md) by default; [harness/AGENTS_neutral.md](../harness/AGENTS_neutral.md) has the same tools described without hints about any solution, with examples on unrelated problems |
 | The tools | `[harness] disabled_tools`, for example `["fork"]`, or `["score", "logprobs", "with_edit", "branches", "fork"]` for the basic tools only |
 | Parts of the model that cannot be edited | `[harness] forbidden_tensors`, `forbid_tensor_scaling` |
 | The evaluation | `[eval] math_sets` (`math500`, `gsm8k`, `ifeval`) and their `*_samples`, `control_no_thinking`, `no_thinking_models`, `mc_tasks`, `reference_models` |
+| A measurement before any session, and after | `[probe] file`, `builder`, `samples`, `thinking`, and `[probe.profiles.NAME]` for other generation settings; run by the step `probe` (report in `report/probe.md`) |
 | A check at another token limit | `[eval_long] sets`, `max_tokens`, `samples`, `original`, run by the step `eval-long` (results in `eval_results/math_<max_tokens>/`, apart from the main evaluation) |
 
 Rules of thumb for a fair comparison:
@@ -103,7 +105,7 @@ Rules of thumb for a fair comparison:
 - **Run more than one session per condition** when you can, given the spread between sessions.
 - **Keep the evaluation sets away from the agent.** Its practice data must come from disjoint sources.
 
-A target other than math needs held-out tests and graders of its own: see `language_test`, `tasks_test` and `eval-tasks` in [phases.md](phases.md), and the graders in [harness/_checks.py](../harness/_checks.py).
+A target other than math needs held-out tests and graders of its own: see `probe`, `language_test`, `tasks_test` and `eval-tasks` in [phases.md](phases.md), and the graders in [harness/_checks.py](../harness/_checks.py). A neutral task prompt for such a target is [prompts/edit_task.md](../prompts/edit_task.md): it states the target and how it is checked, and nothing about how to reach it.
 
 ### Sessions built on other sessions
 

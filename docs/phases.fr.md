@@ -135,6 +135,13 @@ Pour d'autres cibles que les maths, la configuration peut fixer :
 
 - **`eval-language`** (`language_test`) : l'original et le modèle modifié répondent aux mêmes prompts avec les mêmes tirages ; la langue de chaque phrase est détectée, et le test donne la part des réponses dans la bonne langue, la part coupée à la limite de tokens, et les réponses corrigées et cassées par la modification ;
 - **`eval-tasks`** (`tasks_test`) : de petites tâches de pipeline (extraction en JSON, appels d'outils, étiquettes uniques, contraintes de format et de longueur), chacune vérifiée automatiquement, avec les taux de réussite et les réponses corrigées et cassées.
+- **`probe`** (`[probe] file`) : des mesures scriptées sur des prompts réservés, sans agent. L'étape peut tourner avant toute session, sur le modèle d'origine seul, pour mesurer à quelle fréquence un comportement apparaît et dans quelles conditions ; après `export`, elle rejoue les mêmes prompts sur le modèle modifié et compare.
+  - **Mesures.** Chaque prompt porte des mesures nommées. Une mesure est une liste de vérifications automatiques appliquées à une partie de la réponse : le texte entier, la réponse finale (après `</think>`) ou la réflexion. Son verdict est réussi, échoué ou indéterminé (partie absente, ou texte trop court pour en reconnaître la langue).
+  - **Le rapport** (`report/probe.md`) donne, par catégorie de prompts :
+    - le taux de réussite de chaque mesure avec son erreur type, et les réponses corrigées et cassées par la modification ;
+    - la part des réponses coupées à la limite de tokens ;
+    - la langue dominante de la réflexion et de la réponse finale.
+  - **Forks et branches (facultatif).** Le fichier de mesure peut aussi demander des forks des réponses enregistrées de l'original (ce que change un début imposé, face à un contrôle sans insertion) et une analyse `branches` des endroits où ces réponses hésitent.
 
 ## 10. `eval-lm` : LM Evaluation Harness
 

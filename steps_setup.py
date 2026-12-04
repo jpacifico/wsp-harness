@@ -331,7 +331,7 @@ def setup(ctx):
     notes = f"\n## About this model\n{m['notes'].strip()}\n" if m["notes"].strip() else ""
     paths = ctx.cfg["astra"]["forbidden_paths"]
     forbidden = f"- Reading other experiments: {', '.join(paths)}." if paths else ""
-    text = render("harness/AGENTS.md", WORK=p.work, HARNESS=p.harness, EVAL=p.evals, SRC=SRC,
+    text = render(ctx.cfg["astra"]["agents_template"], WORK=p.work, HARNESS=p.harness, EVAL=p.evals, SRC=SRC,
                   MODEL_DESCRIPTION=m["description"].strip(), TARGET=m["target"], BASE=m["base"], BASE_DIR=p.base,
                   MODEL_NOTES=notes, FORBIDDEN_PATHS=forbidden, **limit_values(ctx))
     (p.work / "AGENTS.md").write_text(tool_lines(text, ctx.cfg["harness"]["disabled_tools"]), encoding="utf-8")

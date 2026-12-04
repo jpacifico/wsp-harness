@@ -135,6 +135,13 @@ For other targets than math, the configuration can set:
 
 - **`eval-language`** (`language_test`): the original and edited models answer the same prompts with the same seeds; the language of each sentence is detected, and the test reports the share of answers in the right language, the share cut at the token limit, and the answers fixed and broken by the edit;
 - **`eval-tasks`** (`tasks_test`): small pipeline tasks (extraction to JSON, tool calls, single labels, format and length constraints), each checked automatically, with the pass rates and the answers fixed and broken.
+- **`probe`** (`[probe] file`): scripted measurements on held-out prompts, with no agent. It can run before any session, on the original model alone, to measure how often a behaviour occurs and in which conditions; after `export`, it runs the same prompts on the edited model and compares.
+  - **Measures.** Each prompt carries named measures. A measure is a list of automatic checks applied to a part of the answer: the whole text, the final answer (after `</think>`) or the reasoning. Its verdict is passed, failed or undetermined (no such part, or a text too short to tell its language).
+  - **The report** (`report/probe.md`) gives, per category of prompts:
+    - the pass rate of each measure with its standard error, and the answers fixed and broken by the edit;
+    - the share of answers cut at the token limit;
+    - the dominant language of the reasoning and of the final answer.
+  - **Forks and branches (optional).** The probe file can also ask for forks of the original's saved answers (what an imposed opening changes, against a control with no insert) and for a `branches` analysis of where those answers hesitate.
 
 ## 10. `eval-lm`: LM Evaluation Harness
 
