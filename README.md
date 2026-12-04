@@ -109,6 +109,7 @@ The [guide](docs/guide.md#5-designing-your-own-experiment) explains each field a
 | [configs/qwen35_math_s1s3.toml](configs/qwen35_math_s1s3.toml) | Continuation of session 1 with session 3's edit imported (three sessions, 28 passes in all) |
 | [configs/qwen35_math_p10.toml](configs/qwen35_math_p10.toml), `_p25`, `_p50b`, `_p10_astra6`, `_p25_astra6`, `_p50_astra6` | Budget series: independent sessions at 10, 25 and 50 passes with the current harness, every pass used as at MIT CSAIL (`full_budget`); the `_astra6` sessions with GPT-6 Astra, MIT CSAIL's agent model ([journal](docs/results/2026-12-03-budget-series.md)) |
 | [configs/qwen35_math_p50.toml](configs/qwen35_math_p50.toml) | The same at 50 passes with the agent free to stop (it stopped after 27) |
+| [configs/qwen35_math_g1_astra6.toml](configs/qwen35_math_g1_astra6.toml) | Planned. The 50 passes of `_p50_astra6` split into 4 independent sessions of 11 passes, then a selection on practice problems no session has seen ([design note](docs/design/decision-guardrails.md)) |
 | [configs/qwen35_format.toml](configs/qwen35_format.toml) | Planned. "Repair or teach?": install an answer format in Qwen3.5-0.8B with thinking disabled, with neutral instructions; a preliminary measurement first, then a 10-pass session ([design note](docs/design/teach-experiments.md)) |
 | [configs/deepseek15_fr.toml](configs/deepseek15_fr.toml) | Planned. A second model and defect: DeepSeek-R1-Distill-Qwen-1.5B answering in another language than the question's; the scripted measurement that comes before any session ([design note](docs/design/deepseek-language-audit.md)) |
 
@@ -128,6 +129,7 @@ A session can start from another one: `continue_session` adds passes to a finish
 | `audit` | Agent session: scores each criterion and says whether a weight edit could help (skipped when the target is given) |
 | `edit` | Agent session: edits the weights toward the target, within the budget |
 | `review` | Re-reads the agent's commands and scripts, looking for rule breaches |
+| `attempts`, `select`, `eval-attempts` | With `[attempts]`: the budget split into independent sessions, the best one chosen on reserved practice problems, and the short held-out evaluation of each |
 | `export` | Rebuilds the edited model, copies it with its edits, compares it with the original |
 | `eval-language`, `eval-tasks` | Held-out language and agentic-task tests, for a target that is not math |
 | `eval-math` | Held-out math (MATH-500, GSM8K) in thinking mode, edited model and reference models |

@@ -12,6 +12,9 @@ Steps, in order:
   setup          install the harness (safe to run again: never resets the state)
   smoke          quick test of the original model in BF16
   probe          scripted measurements on held-out prompts (if configured): the original, and the edited model if exported
+  attempts       with [attempts]: the budget split into independent sessions, run one after the other
+  select         with [attempts]: the best attempt on reserved practice problems becomes the exported model
+  eval-attempts  with [attempts]: the short held-out evaluation of every attempt
   audit          Astra session: audit of the criteria            (costly: --redo to run it again)
   edit           Astra session: targeted weight edits            (costly: --redo to run it again)
   review         re-read Astra's commands and scripts for rule breaches
@@ -47,6 +50,7 @@ from typing import Callable
 
 from common import SRC, Paths, StepError, add_step_log, backup, fmt_duration, harness_state, load_config, log, now, setup_logging
 import steps_agent
+import steps_attempts
 import steps_eval
 import steps_probe
 import steps_setup
@@ -64,6 +68,8 @@ STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download
          Step("smoke", steps_setup.smoke), Step("probe", steps_probe.probe), Step("audit", steps_agent.audit, costly=True,
               done_if=lambda p: (p.work / "reports" / "audit.json").exists()),
          Step("edit", steps_agent.edit, costly=True), Step("review", steps_agent.review),
+         Step("attempts", steps_attempts.attempts, costly=True), Step("select", steps_attempts.select),
+         Step("eval-attempts", steps_attempts.eval_attempts),
          Step("export", steps_eval.export), Step("eval-language", steps_eval.eval_language),
          Step("eval-tasks", steps_eval.eval_tasks), Step("eval-math", steps_eval.eval_math),
          Step("eval-refs", steps_eval.eval_refs), Step("eval-long", steps_eval.eval_long),
@@ -199,6 +205,13 @@ def cmd_status(ctx) -> None:
         pct = round(sum(e["percent"] for e in h["edits"]), 5)
         print(f"\nHarness: phase {h['phase']}, runs used {h['runs_used']}, {len(h['edits'])} edit(s) kept ({pct}% of the weights)")
     print(f"GPU worker: {'running' if steps_agent.worker_running(p) else 'stopped'}")
+    for i, _, ap in steps_attempts.attempt_paths(ctx.cfg):
+        st = load_state(ap)["steps"]
+        line = ", ".join(f"{n} {st[n].get('status', '-')}" for n in ("edit", "review", "export", "eval-math") if n in st) or "not started"
+        if ap.harness_state.exists():
+            h = harness_state(ap)
+            line += f"; runs used {h['runs_used'].get('edit', 0)}, {len(h['edits'])} edit(s) kept"
+        print(f"Attempt a{i} ({ap.root}): {line}")
     if (p.report / "results.md").exists():
         print(f"Report: {p.report / 'results.md'}")
 
@@ -305,6 +318,9 @@ def cmd_collect(ctx, dest_root: Path) -> None:
         lines += ["Not copied:", ""] + [f"- {s}" for s in skipped]
     (dest / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     log.info("Collected %d file(s) to %s (%d not copied)", copied, dest, len(skipped))
+    for _, c, ap in steps_attempts.attempt_paths(ctx.cfg):     # each independent attempt has its own folder of reports
+        if ap.root.exists():
+            cmd_collect(SimpleNamespace(cfg=c, paths=ap, args=ctx.args), dest_root)
 
 
 def detach(argv: list[str], p) -> None:
@@ -329,8 +345,9 @@ def main(argv=None) -> int:
     ap.add_argument("--follow", action="store_true", help="log: follow the log live")
     ap.add_argument("--lines", type=int, default=60, help="log: number of lines shown")
     ap.add_argument("--to", help="collect: destination folder (the reports go to DIR/<model>/)")
+    ap.add_argument("--attempt", type=int, help="work on one independent attempt of [attempts] (used by the step `attempts`)")
     args = ap.parse_intermixed_args(argv)          # options may come anywhere, e.g. check --live download
-    cfg = load_config(args.config)
+    cfg = load_config(args.config, args.attempt)
     p = Paths(cfg)
     ctx = SimpleNamespace(cfg=cfg, paths=p, args=args, reset_steps=lambda names: reset_steps(p, names))
     if args.detach:

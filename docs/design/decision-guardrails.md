@@ -1,6 +1,6 @@
 # Design note: making a session less dependent on luck, without steering the agent
 
-Status: proposal, 2026-12-04. Nothing is built. Section 2 is an analysis of sessions already run; it used no GPU.
+Status: G1 and G2 built on 2026-12-04 and tested with simulated sessions only; not run on a GPU ([configs/qwen35_math_g1_astra6.toml](../../configs/qwen35_math_g1_astra6.toml), steps `attempts`, `select`, `eval-attempts`). G3, G4 and G5 are proposals. Section 2 is an analysis of sessions already run; it used no GPU.
 
 ## 1. The problem
 
@@ -132,8 +132,8 @@ Ordered by how much of the observed luck they address.
 
 | Guardrail | What the agent sees | Where it lives |
 |---|---|---|
-| G1. Independent attempts | Nothing. An attempt does not know that others exist | The pipeline, around the sessions |
-| G2. Validation reserve | At first, nothing: it serves G1's selection. Later, perhaps one new command, `wsp validate`, which returns counts only | The pipeline, then one tool |
+| G1. Independent attempts | Nothing new. Its list of folders it may not read includes the other attempts' folders, as it includes other experiments today | The pipeline, around the sessions |
+| G2. Validation reserve | At first, nothing but a practice set with 512 fewer problems: the reserve serves G1's selection. Later, perhaps one new command, `wsp validate`, which returns counts only | The pipeline, then one tool |
 | G3. Ledger | `wsp score` says how many of its problems are fresh or already used; `wsp status` lists the candidates measured so far and the edit files never run | Two existing tools, with more in their output |
 | G4. Statistics of a choice | `wsp score` with several candidates adds the difference between the two best, each candidate's share of first places and the gain measured on left-out problems | One existing tool, with more in its output |
 | G5. Protocol flag | One field in the result of `wsp score` when the conditions differ from the evaluation's | One existing tool |

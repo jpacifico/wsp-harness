@@ -101,6 +101,16 @@ The audit is the **diagnosis before the surgery**: which defects of a model are 
 - **What happens:** re-reads every command the agent ran and every script it wrote, looking for signs of a rule breach: training (`torch.optim`, `.grad`), running the model outside `wsp`, reading the evaluation sets or other experiments' folders, network access.
 - **Result:** a list of alerts in `wsp_harness/reports/review.txt`. **An alert is not necessarily a breach.** Reading a harness script to understand its output format triggers one, for example. Each alert has to be checked by hand.
 
+## 7b. `attempts`, `select`, `eval-attempts`: several independent sessions
+
+With `[attempts] count = k` in the configuration, the budget is split into k independent sessions instead of one ([design note](design/decision-guardrails.md)).
+
+- **`attempts`** runs the k sessions one after the other. Each is the ordinary pipeline (`download`, `setup`, `edit`, `review`, `export`) in its own folders, `<root>_a1` to `<root>_ak`, with the same instructions and tools. Its agent cannot read the other attempts' folders. A finished session is not run again.
+- **The validation reserve.** A seeded random sample of the practice set (`selection_problems`) is left out of every attempt's practice set. No agent sees it.
+- **`select`** has the original model and the model of each attempt answer the reserve, and grades the answers with the practice checks. The attempt with the highest accuracy becomes the experiment's exported model (at equal accuracy, the one that changes fewer weights). The steps after it (`eval-math`, `eval-lm`, `results`) then work on that model. `export` is skipped.
+- **`eval-attempts`** runs the short held-out evaluation (`eval_sets`) of every attempt, to see afterwards how well the selection chose. The report lists every attempt, selected or not.
+- **Counting passes.** The selection generates answers too: one pass for the original and one per attempt that kept an edit, for 512 problems. The report gives the total.
+
 ## 8. `export`: the edited model
 
 - **What happens:**

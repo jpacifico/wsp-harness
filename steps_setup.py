@@ -327,8 +327,17 @@ def setup(ctx):
         items = json.loads(src_path(practice).read_text(encoding="utf-8"))["items"]
         for it in items:
             validate_item(it)
-        shutil.copy(src_path(practice), p.harness / "practice.json")
-        log.info("Practice set: %d items (%s)", len(items), practice)
+        if ctx.cfg["attempts"].get("attempt"):       # the reserve serves the selection between attempts: never shown
+            from steps_attempts import reserve_ids
+            data = json.loads(src_path(practice).read_text(encoding="utf-8"))
+            held = reserve_ids(ctx.cfg, items)
+            data["items"] = [it for it in items if it["id"] not in held]
+            (p.harness / "practice.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            log.info("Practice set: %d items (%s), without the %d of the validation reserve", len(data["items"]),
+                     practice, len(held))
+        else:
+            shutil.copy(src_path(practice), p.harness / "practice.json")
+            log.info("Practice set: %d items (%s)", len(items), practice)
     else:
         (p.harness / "practice.json").unlink(missing_ok=True)
     m = ctx.cfg["models"]

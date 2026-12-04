@@ -59,6 +59,8 @@ def export(ctx):
     """Rebuilds the weights from the original and the recorded edits, copies the model and the edits,
     then compares the exported model with the original, tensor by tensor."""
     p, cfg = ctx.paths, ctx.cfg
+    if cfg["attempts"]["count"]:
+        return "skipped (with [attempts], the exported model is the attempt chosen by `select`)"
     require_harness(p)
     wsp(p, "rebuild")
     st = harness_state(p)
@@ -763,6 +765,9 @@ def results(ctx):
     else:
         parts.append("No edit kept: the exported model is the original.")
     parts += ["", f"Runs used: {m['runs_used']}. Review alerts: {n_alerts if n_alerts is not None else 'review not run'}.", ""]
+    if ctx.cfg["attempts"]["count"]:
+        from steps_attempts import attempts_md
+        parts += attempts_md(ctx)
     if lang:
         parts += ["## Language test", "", md_table(*language_table(lang)), ""]
         parts += [f"- `{k}` prompts: {v['fixed']} fixed, {v['broken']} broken" for k, v in lang["pairs"].items()] + [""]

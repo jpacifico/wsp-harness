@@ -101,6 +101,16 @@ L'audit est le **diagnostic avant la chirurgie** : quels défauts d'un modèle m
 - **Ce qui se passe :** relit chaque commande lancée par l'agent et chaque script qu'il a écrit, à la recherche de signes d'infraction aux règles : entraînement (`torch.optim`, `.grad`), passage du modèle hors de `wsp`, lecture des jeux d'évaluation ou des dossiers d'autres expériences, accès réseau.
 - **Résultat :** une liste d'alertes dans `wsp_harness/reports/review.txt`. **Une alerte n'est pas forcément une infraction.** Lire un script du harnais pour comprendre le format de sa sortie en déclenche une, par exemple. Chaque alerte doit être vérifiée à la main.
 
+## 7b. `attempts`, `select`, `eval-attempts` : plusieurs sessions indépendantes
+
+Avec `[attempts] count = k` dans la configuration, le budget est réparti en k sessions indépendantes au lieu d'une seule ([note de conception](design/decision-guardrails.md)).
+
+- **`attempts`** lance les k sessions l'une après l'autre. Chacune est le pipeline ordinaire (`download`, `setup`, `edit`, `review`, `export`) dans ses propres dossiers, de `<root>_a1` à `<root>_ak`, avec les mêmes consignes et les mêmes outils. Son agent ne peut pas lire les dossiers des autres tentatives. Une session terminée n'est pas relancée.
+- **La réserve de validation.** Un échantillon aléatoire du jeu d'exercices (`selection_problems`), tiré avec une graine fixe, est retiré du jeu d'exercices de chaque tentative. Aucun agent ne le voit.
+- **`select`** fait répondre le modèle d'origine et le modèle de chaque tentative aux problèmes de la réserve, et note les réponses avec les vérifications des exercices. La tentative la plus juste devient le modèle exporté de l'expérience (à justesse égale, celle qui modifie le moins de poids). Les étapes suivantes (`eval-math`, `eval-lm`, `results`) portent alors sur ce modèle. `export` est sautée.
+- **`eval-attempts`** lance l'évaluation courte sur données réservées (`eval_sets`) de chaque tentative, pour voir après coup si la sélection a bien choisi. Le rapport liste toutes les tentatives, retenues ou non.
+- **Le compte des passes.** La sélection génère elle aussi des réponses : une passe pour l'original et une par tentative ayant retenu une modification, pour 512 problèmes. Le rapport donne le total.
+
 ## 8. `export` : le modèle modifié
 
 - **Ce qui se passe :**

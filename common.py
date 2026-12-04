@@ -25,7 +25,39 @@ class StepError(Exception):
 
 
 # ---------- configuration and paths ----------
-def load_config(path: str | Path | None = None) -> dict:
+def load_config(path: str | Path | None = None, attempt: int | None = None) -> dict:
+    """The configuration of a file. With `attempt`, the configuration of that independent attempt ([attempts])."""
+    cfg = _load_config(path)
+    return attempt_config(cfg, attempt) if attempt else cfg
+
+
+def attempt_config(cfg: dict, i: int) -> dict:
+    """One of the independent attempts of [attempts]: the same experiment in its own folders, with the per-attempt
+    budget, a shorter evaluation, and the parent experiment and the other attempts off limits."""
+    import copy
+    at = cfg["attempts"]
+    if not 1 <= i <= at["count"]:
+        raise StepError(f"--attempt {i}: this configuration has {at['count']} attempt(s) ([attempts] count).")
+    c = copy.deepcopy(cfg)
+    root = cfg["paths"]["root"].rstrip("/")
+    c["paths"]["root"] = f"{root}_a{i}"
+    for k in ("backup_dir", "runs_folder"):
+        if cfg["paths"].get(k):
+            c["paths"][k] = cfg["paths"][k].rstrip("/") + (f"_a{i}" if k == "backup_dir" else f"-a{i}")
+    c["models"]["export_name"] = f"{cfg['models']['export_name']}-a{i}"
+    c["harness"]["budget_edit"] = at["budget"]
+    others = [root + "/"] + [f"{root}_a{j}/" for j in range(1, at["count"] + 1) if j != i]
+    c["astra"]["forbidden_paths"] = list(cfg["astra"]["forbidden_paths"]) + others
+    e = c["eval"]                                     # the full evaluation is for the selected attempt only
+    e["math_sets"] = [s for s in e["math_sets"] if s in at["eval_sets"]]
+    e["control_no_thinking"], e["no_thinking_models"] = False, []
+    e["mc_tasks"], e["gen_tasks"], e["tasks_test"], e["language_test"] = [], [], "", ""
+    c["probe"]["file"] = ""
+    c["attempts"] = {**at, "count": 0, "attempt": i, "of": at["count"]}
+    return c
+
+
+def _load_config(path: str | Path | None = None) -> dict:
     path = Path(path or os.environ.get("WSP_CONFIG") or SRC / "config.toml")
     if not path.is_absolute() and not path.exists():
         path = SRC / path
@@ -44,6 +76,10 @@ def load_config(path: str | Path | None = None) -> dict:
     a.setdefault("edit_prompt", "prompts/edit.md")
     a.setdefault("forbidden_paths", [])               # other experiments on the same server, off limits for Astra
     a.setdefault("agents_template", "harness/AGENTS.md")   # the rules and tool descriptions given to the agent
+    at = cfg.setdefault("attempts", {})               # the budget split into independent sessions (steps attempts, select)
+    for k, v in [("count", 0), ("budget", 0), ("selection_problems", 512), ("selection_samples", 1), ("seed", 20261204),
+                 ("eval_sets", ["math500"])]:
+        at.setdefault(k, v)
     pr = cfg.setdefault("probe", {})                  # scripted measurements on held-out prompts (step `probe`)
     for k, v in [("file", ""), ("builder", ""), ("samples", 1), ("thinking", False), ("profiles", {})]:
         pr.setdefault(k, v)
