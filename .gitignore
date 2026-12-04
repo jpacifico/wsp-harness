@@ -9,3 +9,4 @@ harness/practice/math_practice.json
 # Built from public data by tools/build_format_sets.py and tools/build_deepseek_fr_probe.py
 harness/practice/format_practice.json
 eval/probes/
+harness/practice/deepseek_fr_practice.json

@@ -17,6 +17,8 @@ All the checks of an item must pass. Check types:
   {"type": "math", "answer": "..."}          the last \\boxed{...} of the answer equals the reference answer
                                              (compared with math-verify, as in the MATH-500 evaluation)
 The strict verdict also requires raw JSON, without a Markdown code fence, where JSON is expected.
+Any check can carry "part": "answer" (only the final answer, after the last </think>; a response whose reasoning was
+never closed has no final answer and fails), "reasoning" (only the text before it) or "all" (the default).
 """
 from __future__ import annotations
 
@@ -122,10 +124,25 @@ def check_task(response: str, checks: list[dict], lang_check=None) -> tuple[bool
     return ok, why if not ok else ("JSON inside a Markdown code fence" if fenced else ""), ok and not fenced
 
 
+def response_part(response: str, part: str) -> str | None:
+    """The part of a response a check applies to: "all", "answer" (after the last </think>) or "reasoning" (before
+    it). None when the response has no such part (no </think>: the reasoning was never closed)."""
+    if part == "all":
+        return response
+    if "</think>" not in response:
+        return None if part == "answer" else response.replace("<think>", "", 1)
+    reasoning, answer = response.rsplit("</think>", 1)
+    return answer if part == "answer" else reasoning.replace("<think>", "", 1)
+
+
 def _check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, str]:
-    r = response.strip()
     for c in checks:
         kind = c.get("type")
+        part = c.get("part", "all")
+        r = response_part(response, part)
+        if r is None:
+            return False, "no final answer (the reasoning was not closed)"
+        r = r.strip()
         if kind == "json":
             obj, _ = parse_json(r)
             if obj is None:
@@ -193,6 +210,8 @@ def validate_item(it: dict) -> None:
     for c in checks:
         if not isinstance(c, dict) or c.get("type") not in known:
             raise CheckError(f"{it['id']}: unknown check {c}")
+        if c.get("part", "all") not in ("all", "answer", "reasoning"):
+            raise CheckError(f"{it['id']}: \"part\" is \"all\", \"answer\" or \"reasoning\" ({c})")
 
 
 def generation_rows(items: list[dict], samples: int) -> list[dict]:

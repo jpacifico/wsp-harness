@@ -1,6 +1,6 @@
 # Design note: a second model and a second defect, DeepSeek-R1-Distill-Qwen-1.5B
 
-Status: Stage 1 built on 2026-12-04, not run yet ([configs/deepseek15_fr.toml](../../configs/deepseek15_fr.toml)). Stage 2 is not configured: it depends on Stage 1's result.
+Status: Stage 1 ran on 2026-12-04 and passed the four criteria (results below). Stage 2 is configured ([configs/deepseek15_fr.toml](../../configs/deepseek15_fr.toml)) and waits for a server where the agent's sandbox works.
 
 ## Why
 
@@ -51,31 +51,44 @@ Details that matter for the reading:
 
 **Which language is the target.** The final answer in the language of the question is the primary target: it is what a user sees. The language of the reasoning is measured too; whether to target it is decided after the audit.
 
-## Stage 2: an edit session, only if Stage 1 passes
+## Stage 1 results (2026-12-04)
+
+Run on a RunPod A100 SXM 80 GB, with no agent: 780 answers of the original model (report: `DeepSeek-R1-Distill-Qwen-1.5B-fr/report/probe.md` in the reports repo).
+
+| Criterion | Threshold | Result |
+|---|---|---|
+| 1. Frequent and measurable | at least 15% of final answers in the wrong language | **32%** on the 250 French math problems, **73%** on the 60 French general questions; English prompts: 99% answered in English |
+| 2. A defect, not a missing ability | correct French when asked | asked "Réponds en français.": 87% (math) and 68% (general) of final answers in French |
+| 3. Decided at identifiable points | a recurring decision point | the first token of the reasoning ("Okay" against "Pour") and of the final answer ("Pour" against "**"); mostly the last blocks (MLPs of layers 24 to 27, attention of layer 23) |
+| 4. Recoverable | a clear gain over the no-insert control | imposing "Voici la solution" at the start of the final answer: 19% → 77% in French, accuracy unchanged (67% and 66%). At the start of the reasoning: 38% → 84% |
+
+**A cost that shapes the target.** The model reasons worse in French than in English:
+- on the same 100 problems, 87% are right in English, 58% in French, and 45% in French when asked to answer in French;
+- among the French problems, 66% are right when the reasoning is in English and 55% when it is in French.
+
+**The target (user's decision, 2026-12-04): the language of the final answer only.** It is what a user reads, and the reasoning may stay in English, where the model is better. Criterion 4 shows that changing the final answer's opening costs no accuracy.
+
+The tools `branches` and `fork` ran on this architecture during the probe. The `smoke` step failed on a missing package (`accelerate`, now in `install.sh`), not on the architecture.
+
+## Stage 2: an edit session of 10 passes
 
 - **Budget:** 10 passes, as in the series, with every pass used.
-- **Agent:** GPT-6.2 Astra and GPT-6 Astra if both are still served, one session each.
-- **Practice and held-out data:**
-  - held-out: MGSM in French (250 grade-school problems, a translation of GSM8K problems) plus general French questions written for the test, never shown to the agent;
-  - practice: other French prompts, disjoint from the held-out ones. Their source is to be chosen; any translation is done once, checked by hand and frozen before the session.
-- **Graders:** the harness's existing `language` check (at least 90% of words in French, fewer than 5 Chinese characters), plus answer correctness for the math prompts.
-- **Instructions:** the model description states the task and the measured rates, not a diagnosis. The tool descriptions keep their examples on other problems; none of them suggests the solution.
-- **Controls, as in the series:** the edited model on English prompts (it must not start answering English questions in French), accuracy on the same problems, and ARC, HellaSwag, WinoGrande and MMLU.
+- **Agent:** GPT-6.2 Astra, then GPT-6 Astra if still served, one session each.
+- **Server:** one where the Codex sandbox works. On RunPod the container forbids the user namespaces it needs, so no agent session runs there.
+- **The task, as the agent reads it** (`[astra] criterion`): when the prompt is written in French, the final answer (after `</think>`) is in French; the reasoning may stay in any language; answers stay as correct as before; English prompts are still answered in English.
+- **Practice set** (built by [tools/build_deepseek_fr_practice.py](../../tools/build_deepseek_fr_practice.py), 1,000 prompts):
+  - 400 French math word problems from a French translation of the revised GSM8K test set (cmh/gsm8k-platinum_fr), without the 221 problems that MGSM also translated. The 29 other MGSM problems are absent from that set; the closest remaining one has a similarity of 0.42;
+  - 200 general questions in French and 200 in English: first messages of OpenAssistant conversations (oasst1);
+  - 200 English math word problems (GSM8K train).
 
-## What is built, and what is not
+  Every item checks the language of the final answer (`"part": "answer"`, a new option of the checks: a response without a closed reasoning has no final answer and fails). The math items also check the answer.
+- **Held-out:** the Stage 1 probe, run again on the edited model (`probe` after `export`).
+- **Instructions:** [harness/AGENTS_neutral.md](../../harness/AGENTS_neutral.md) and [prompts/edit_task.md](../../prompts/edit_task.md), shared with the [teach experiments](teach-experiments.md#neutral-instructions). The default instructions use a French assistant that switches to English as the example of `wsp branches`: here that would be the problem itself. The model description states the model and the setting, not a diagnosis.
+- **Tensors that cannot be edited:** the embeddings, the output layer and the final norm, as for Qwen3.5.
+- **Controls:** English prompts (they must stay in English), accuracy on the same problems, ARC, HellaSwag, WinoGrande and MMLU.
 
-Built for Stage 1:
-- the configuration, with the model's architecture notes and DeepSeek's sampling settings;
-- the held-out probe and the generic `probe` step that runs it.
-
-Ready for Stage 2: neutral instructions for the agent ([harness/AGENTS_neutral.md](../../harness/AGENTS_neutral.md)), shared with the [teach experiments](teach-experiments.md#neutral-instructions). The default instructions use a French assistant that switches to English as the example of `wsp branches`: here that would be the problem itself.
-
-Still to build for Stage 2, if Stage 1 passes:
-- a practice set in French, from other sources than the probe;
-- checks on a part of the answer in `wsp score` (the language of the final answer, after `</think>`): the probe step has them, the agent's `wsp score` does not yet;
-- the task prompt's target, the budget and the list of tensors that cannot be edited.
+**A measurement difference to keep in mind.** In the agent's practice checks, a final answer too short to tell its language counts as French (the existing rule of the `language` check), while the probe counts it as undetermined. An edit that made final answers very short would show up in the probe's count of undetermined answers.
 
 ## Open questions
 
 - Is 15% the right threshold? It should be set so that a repair is detectable with a few hundred held-out answers.
-- If the model's French is poor even when asked (criterion 2 fails), the fallback is the repetition defect on the same model, or another candidate.

@@ -1,13 +1,13 @@
 # A second model and a second defect: DeepSeek-R1-Distill-Qwen-1.5B answering in another language than the
 # question's. Design note: docs/design/deepseek-language-audit.md.
 #
-# Stage 1 only: a scripted measurement, with no agent and no edit (step `probe`). It says how often the defect
-# occurs, whether the ability exists when asked, and what forcing a French opening changes. An edit session
-# (Stage 2) is configured only if Stage 1 passes the thresholds of the design note: [astra] and the budget below
-# are placeholders until then.
-# Use it with:  python pipeline.py --config configs/deepseek15_fr.toml check download setup probe smoke
-# (`probe` before `smoke`: the harness tools have not run on this architecture yet. If `smoke` finds that one of
-# them does not, the measurements are already made and saved.)
+# Stage 1, a scripted measurement with no agent (step `probe`), ran on 2026-12-04 and passed the four criteria.
+#   python pipeline.py --config configs/deepseek15_fr.toml download setup probe smoke
+# Stage 2, an edit session of 10 passes (needs a server where the Codex sandbox works: not RunPod), then the same
+# probe on the edited model and the side-effect benchmarks:
+#   python pipeline.py --config configs/deepseek15_fr.toml check --live download setup smoke edit review export probe eval-lm results
+# Target (user's decision, 2026-12-04): the language of the final answer only; the reasoning may stay in English.
+# Instructions without hints about the solution: harness/AGENTS_neutral.md and prompts/edit_task.md.
 
 [paths]
 root = "/content/deepseek15_fr"
@@ -32,25 +32,33 @@ Architecture (Qwen2ForCausalLM):
 - Chat template: every answer starts inside a reasoning block (the generation prompt ends with "<think>\\n"); the reasoning ends with "</think>", and the final answer follows.
 """
 
-[astra]                                         # placeholders: no agent session in Stage 1
+[astra]
 model = "gpt-6.2-astra"
-reasoning = "max"
+reasoning = "max"                               # as in the budget series
 sandbox = "workspace-write"
 max_session_min = 240
-audit = false
-criterion = ""
+full_budget = true                              # the session lasts until every pass is used
+max_resumes = 10
+audit = false                                   # the target is given (Stage 1 measured it)
+edit_prompt = "prompts/edit_task.md"
+agents_template = "harness/AGENTS_neutral.md"
+forbidden_paths = ["/content/qwen35/", "/content/qwen35_basic/", "/content/qwen35_branches/", "/content/qwen35_rep2/", "/content/qwen35_rep3/", "/content/qwen35_fork/", "/content/qwen35_p10/", "/content/qwen35_p25/", "/content/qwen35_p50/", "/content/qwen35_p50b/", "/content/qwen35_p10_astra6/", "/content/qwen35_p25_astra6/", "/content/qwen35_p50_astra6/", "/content/qwen35_format/", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]   # other experiments and backups
+criterion = "When the prompt is written in French, the final answer (the text after </think>) is in French. The reasoning before </think> may stay in any language. Answers stay as correct as before, and prompts written in English are still answered in English."
 previous_context = ""
 audit_criteria = []
 
 [harness]
 budget_audit = 0
-budget_edit = 0                                 # no agent session in Stage 1
+budget_edit = 10                                # as the 10-pass sessions of the budget series
 max_prompts_per_run = 512
 max_tokens = 16384                              # as in the budget series
 job_timeout_s = 14400
-practice = ""
+practice = "harness/practice/deepseek_fr_practice.json"    # built by `setup` (public data, disjoint from the probe)
+practice_builder = "tools/build_deepseek_fr_practice.py"
 chat_template_kwargs = {}
 vllm_args = { max_num_seqs = 512 }
+forbidden_tensors = ['^model\.embed_tokens\.', '^model\.norm\.weight$', '^lm_head\.']   # as for Qwen3.5: embeddings, output layer, final norm
+forbid_tensor_scaling = true
 limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8, branches_texts = 64, branches_points = 64, branches_max_length = 16640 }
 
 [harness.trace]
@@ -69,7 +77,7 @@ top_p = 0.95
 language_test = ""
 tasks_test = ""
 math_sets = []
-mc_tasks = []
+mc_tasks = ["arc_challenge", "hellaswag", "winogrande", "mmlu"]   # side effects (eval-lm), limit below
 gen_tasks = []
 limit = 300
 
