@@ -25,15 +25,17 @@ class StepError(Exception):
 
 
 # ---------- configuration and paths ----------
-def load_config(path: str | Path | None = None, attempt: int | None = None) -> dict:
-    """The configuration of a file. With `attempt`, the configuration of that independent attempt ([attempts])."""
+def load_config(path: str | Path | None = None, attempt: int | None = None, deepen: bool = False) -> dict:
+    """The configuration of a file. With `attempt`, the configuration of that independent attempt ([attempts]);
+    with `deepen` as well, of its continuation after the selection."""
     cfg = _load_config(path)
-    return attempt_config(cfg, attempt) if attempt else cfg
+    return attempt_config(cfg, attempt, deepen) if attempt else cfg
 
 
-def attempt_config(cfg: dict, i: int) -> dict:
+def attempt_config(cfg: dict, i: int, deepen: bool = False) -> dict:
     """One of the independent attempts of [attempts]: the same experiment in its own folders, with the per-attempt
-    budget, a shorter evaluation, and the parent experiment and the other attempts off limits."""
+    budget, a shorter evaluation, and the parent experiment and the other attempts off limits.
+    deepen: the same attempt continued in place with [attempts] deepen_passes more passes (step `deepen`)."""
     import copy
     at = cfg["attempts"]
     if not 1 <= i <= at["count"]:
@@ -45,7 +47,10 @@ def attempt_config(cfg: dict, i: int) -> dict:
         if cfg["paths"].get(k):
             c["paths"][k] = cfg["paths"][k].rstrip("/") + (f"_a{i}" if k == "backup_dir" else f"-a{i}")
     c["models"]["export_name"] = f"{cfg['models']['export_name']}-a{i}"
-    c["harness"]["budget_edit"] = at["budget"]
+    c["harness"]["budget_edit"] = at["budget"] + (at["deepen_passes"] if deepen else 0)
+    if deepen:                                        # the session goes on in the same workspace, with its notes
+        c["astra"]["continue_session"] = True
+        c["astra"]["continue_context"] = at["deepen_prompt"]
     others = [root + "/"] + [f"{root}_a{j}/" for j in range(1, at["count"] + 1) if j != i]
     c["astra"]["forbidden_paths"] = list(cfg["astra"]["forbidden_paths"]) + others
     e = c["eval"]                                     # the full evaluation is for the selected attempt only
@@ -78,7 +83,7 @@ def _load_config(path: str | Path | None = None) -> dict:
     a.setdefault("agents_template", "harness/AGENTS.md")   # the rules and tool descriptions given to the agent
     at = cfg.setdefault("attempts", {})               # the budget split into independent sessions (steps attempts, select)
     for k, v in [("count", 0), ("budget", 0), ("selection_problems", 512), ("selection_samples", 1), ("seed", 20261204),
-                 ("eval_sets", ["math500"])]:
+                 ("eval_sets", ["math500"]), ("deepen_passes", 0), ("deepen_prompt", "prompts/continue_session.md")]:
         at.setdefault(k, v)
     pr = cfg.setdefault("probe", {})                  # scripted measurements on held-out prompts (step `probe`)
     for k, v in [("file", ""), ("builder", ""), ("samples", 1), ("thinking", False), ("profiles", {})]:

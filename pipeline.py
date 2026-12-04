@@ -15,6 +15,7 @@ Steps, in order:
   attempts       with [attempts]: the budget split into independent sessions, run one after the other
   select         with [attempts]: the best attempt on reserved practice problems becomes the exported model
   eval-attempts  with [attempts]: the short held-out evaluation of every attempt
+  deepen         with [attempts] deepen_passes: the selected attempt goes on for more passes, evaluated apart
   audit          Astra session: audit of the criteria            (costly: --redo to run it again)
   edit           Astra session: targeted weight edits            (costly: --redo to run it again)
   review         re-read Astra's commands and scripts for rule breaches
@@ -69,7 +70,7 @@ STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download
               done_if=lambda p: (p.work / "reports" / "audit.json").exists()),
          Step("edit", steps_agent.edit, costly=True), Step("review", steps_agent.review),
          Step("attempts", steps_attempts.attempts, costly=True), Step("select", steps_attempts.select),
-         Step("eval-attempts", steps_attempts.eval_attempts),
+         Step("eval-attempts", steps_attempts.eval_attempts), Step("deepen", steps_attempts.deepen, costly=True),
          Step("export", steps_eval.export), Step("eval-language", steps_eval.eval_language),
          Step("eval-tasks", steps_eval.eval_tasks), Step("eval-math", steps_eval.eval_math),
          Step("eval-refs", steps_eval.eval_refs), Step("eval-long", steps_eval.eval_long),
@@ -346,8 +347,9 @@ def main(argv=None) -> int:
     ap.add_argument("--lines", type=int, default=60, help="log: number of lines shown")
     ap.add_argument("--to", help="collect: destination folder (the reports go to DIR/<model>/)")
     ap.add_argument("--attempt", type=int, help="work on one independent attempt of [attempts] (used by the step `attempts`)")
+    ap.add_argument("--deepen", action="store_true", help="with --attempt: the attempt's continuation (used by the step `deepen`)")
     args = ap.parse_intermixed_args(argv)          # options may come anywhere, e.g. check --live download
-    cfg = load_config(args.config, args.attempt)
+    cfg = load_config(args.config, args.attempt, args.deepen)
     p = Paths(cfg)
     ctx = SimpleNamespace(cfg=cfg, paths=p, args=args, reset_steps=lambda names: reset_steps(p, names))
     if args.detach:

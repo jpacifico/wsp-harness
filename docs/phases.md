@@ -110,6 +110,7 @@ With `[attempts] count = k` in the configuration, the budget is split into k ind
 - **`select`** has the original model and the model of each attempt answer the reserve, and grades the answers with the practice checks. The attempt with the highest accuracy becomes the experiment's exported model (at equal accuracy, the one that changes fewer weights). The steps after it (`eval-math`, `eval-lm`, `results`) then work on that model. `export` is skipped.
 - **`eval-attempts`** runs the short held-out evaluation (`eval_sets`) of every attempt, to see afterwards how well the selection chose. The report lists every attempt, selected or not.
 - **Counting passes.** The selection generates answers too: one pass for the original and one per attempt that kept an edit, for 512 problems. The report gives the total.
+- **`deepen`** (optional, `deepen_passes`): after the selection, the selected attempt's session goes on in its own workspace for that many more passes, then its model gets the short held-out evaluation. The experiment's exported model and its evaluation stay those of the selection; the report gives the deepened model's scores next to them.
 
 ## 8. `export`: the edited model
 

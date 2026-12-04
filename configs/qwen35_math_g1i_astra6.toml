@@ -3,7 +3,7 @@
 # candidates and the flag on shortened tests (guardrails G3, G4, G5 of docs/design/decision-guardrails.md).
 # Run after qwen35_math_g1_astra6: its four sessions against that run's four show whether the information helps,
 # and whether it costs anything (fewer hypotheses explored, more passes spent repeating measurements).
-# Use it with:  python pipeline.py --config configs/qwen35_math_g1i_astra6.toml check --live download setup attempts select eval-attempts eval-math eval-lm results
+# Use it with:  python pipeline.py --config configs/qwen35_math_g1i_astra6.toml check --live download setup attempts select eval-attempts eval-math eval-lm results deepen results
 
 [paths]
 root = "/content/qwen35_g1i_astra6"
@@ -99,6 +99,7 @@ budget = 11                                     # passes per attempt: 4 x 11 + 5
 selection_problems = 512                        # practice problems kept away from every attempt, one answer each
 selection_samples = 1
 eval_sets = ["math500"]                         # held-out evaluation of every attempt; the selected one gets the full evaluation
+deepen_passes = 12                              # step `deepen`: the selected attempt then goes on for 12 passes, evaluated apart (61 passes in all)
 
 [eval_long]                                     # MATH-500 at MIT CSAIL's token limit (step eval-long), apart from the main evaluation
 sets = ["math500"]

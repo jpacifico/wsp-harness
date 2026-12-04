@@ -110,6 +110,7 @@ Avec `[attempts] count = k` dans la configuration, le budget est réparti en k s
 - **`select`** fait répondre le modèle d'origine et le modèle de chaque tentative aux problèmes de la réserve, et note les réponses avec les vérifications des exercices. La tentative la plus juste devient le modèle exporté de l'expérience (à justesse égale, celle qui modifie le moins de poids). Les étapes suivantes (`eval-math`, `eval-lm`, `results`) portent alors sur ce modèle. `export` est sautée.
 - **`eval-attempts`** lance l'évaluation courte sur données réservées (`eval_sets`) de chaque tentative, pour voir après coup si la sélection a bien choisi. Le rapport liste toutes les tentatives, retenues ou non.
 - **Le compte des passes.** La sélection génère elle aussi des réponses : une passe pour l'original et une par tentative ayant retenu une modification, pour 512 problèmes. Le rapport donne le total.
+- **`deepen`** (facultatif, `deepen_passes`) : après la sélection, la session de la tentative retenue se poursuit dans son propre espace de travail pour ce nombre de passes en plus, puis son modèle reçoit l'évaluation courte sur données réservées. Le modèle exporté de l'expérience et son évaluation restent ceux de la sélection ; le rapport donne les scores du modèle approfondi à côté.
 
 ## 8. `export` : le modèle modifié
 

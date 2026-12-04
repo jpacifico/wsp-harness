@@ -228,6 +228,7 @@ Backups (everything except the full weights and very large traces) go to `backup
 - [Steps](docs/phases.md) ([en français](docs/phases.fr.md)): each pipeline step and how to read its result.
 - [Results record](docs/results/2026-11-28-qwen35-math-calibration.md): every experiment on Qwen3.5-0.8B / MATH-500, with controls, replications and side effects.
 - [Session review](docs/analysis/sessions-review.md): how each agent session spent its budget.
+- [What is left to repair](docs/analysis/remaining-failures.md): the failures of the edited models; the edits remove the word the loops went through, and the remaining loops run on other words.
 - [Article: Fanning the Sparks of Weight-Space Programming](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) on Hugging Face: the phase-1 results, for a general audience ([source](docs/article/draft.md), [French working translation](docs/article/draft.fr.md)).
 - [Edited model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B): Qwen3.5-0.8B edited by the agent powered by GPT-6.2 Astra, with the full harness (42.0% on MATH-500), with its model card.
 

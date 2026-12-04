@@ -59,8 +59,8 @@ def reserve_items(cfg: dict) -> list[dict]:
 
 
 # ---------- the attempts ----------
-def sub_pipeline(cfg: dict, i: int, steps: list[str]) -> None:
-    run([sys.executable, SRC / "pipeline.py", "--config", cfg["_file"], "--attempt", str(i), *steps], cwd=SRC)
+def sub_pipeline(cfg: dict, i: int, steps: list[str], extra: tuple = ()) -> None:
+    run([sys.executable, SRC / "pipeline.py", "--config", cfg["_file"], "--attempt", str(i), *extra, *steps], cwd=SRC)
 
 
 def attempts(ctx):
@@ -168,6 +168,48 @@ def select(ctx):
     return f"attempt {winner} selected: {w['acc']}% on the reserve (original {acc0}%), gain {w['gain']:+} ± {w['gain_se']}"
 
 
+# ---------- deepening: the selected attempt goes on ----------
+def deepen(ctx):
+    """After the selection, the selected attempt's session continues in its own workspace for [attempts]
+    deepen_passes more passes (a new conversation that starts from its notes and its edited weights). Its model is
+    then evaluated on the attempts' short held-out sets, apart from the selected model of the first stage: the
+    experiment's exported model and its evaluation do not change."""
+    from steps_eval import manifest, read_json
+    cfg, p = ctx.cfg, ctx.paths
+    require_attempts(cfg)
+    extra = cfg["attempts"]["deepen_passes"]
+    if not extra:
+        return "skipped (no [attempts] deepen_passes in the configuration)"
+    sel = read_json(p.evals / "selection" / "selection.json")
+    if not sel:
+        raise StepError("No selection yet: run the `select` step first.")
+    i = sel["selected"]
+    _, _, ap = next(x for x in attempt_paths(cfg) if x[0] == i)
+    before = manifest(ap)
+    for d in (ap.evals / "math", ap.report):          # the first stage's evaluation and report of that attempt are kept
+        kept = d.with_name(d.name + "_stage1")
+        if d.exists() and not kept.exists():
+            shutil.copytree(d, kept)
+    log.info("Deepening: attempt %d continues for %d more passes (%s)", i, extra, ap.root)
+    sub_pipeline(cfg, i, ["setup", "edit", "review", "export"], extra=("--deepen", "--redo"))
+    after = manifest(ap)
+    changed = after["fingerprint"] != before["fingerprint"]
+    if changed:
+        sub_pipeline(cfg, i, ["eval-math", "results"], extra=("--deepen", "--redo"))
+    held = lambda path: {k: v["acc_pct"] for k, v in ((read_json(path) or {}).get("models", {}).get("edited") or {}).items()}
+    out = {"attempt": i, "passes": extra, "runs_used": after["runs_used"].get("edit", 0), "model_changed": changed,
+           "weights_changed": {"before": before["weights_changed"], "after": after["weights_changed"]},
+           "edits": {"before": len(before["edits"]), "after": len(after["edits"])},
+           "held_out": {"before": held(ap.evals / "math_stage1" / "summary.json") or held(p.evals / "math" / "summary.json"),
+                        "after": held(ap.evals / "math" / "summary.json")}}
+    (p.evals / "selection" / "deepening.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    backup(cfg, p, "deepen")
+    if not changed:
+        return f"attempt {i}: {extra} more passes, no change kept (same model as after the first stage)"
+    return (f"attempt {i}: {extra} more passes; held-out " + ", ".join(
+        f"{k} {out['held_out']['before'].get(k, '?')}% -> {v}%" for k, v in out["held_out"]["after"].items()))
+
+
 # ---------- reporting ----------
 def selection_table(sel: dict, held_out: dict | None = None):
     headers = ["attempt", "runs", "weights changed", "reserve accuracy %", "±", "gain", "± (paired)", "fixed", "broken",
@@ -201,4 +243,17 @@ def attempts_md(ctx) -> list[str]:
             f"then a selection that took {b['selection_passes']} generation passes on {sel['reserve']['problems']} practice "
             f"problems that no attempt had seen. Original model on the reserve: {sel['original']['acc']}% ± {sel['original']['se']}. "
             f"Rule: {sel['rule']}. The evaluations below are those of attempt a{sel['selected']}.", "",
-            md_table(*selection_table(sel, held)), ""]
+            md_table(*selection_table(sel, held)), ""] + deepening_md(read_json(p.evals / "selection" / "deepening.json"))
+
+
+def deepening_md(d: dict | None) -> list[str]:
+    if not d:
+        return []
+    if not d["model_changed"]:
+        return [f"**Deepening.** Attempt a{d['attempt']} went on for {d['passes']} more passes and kept no further change.", ""]
+    b, a = d["held_out"]["before"], d["held_out"]["after"]
+    scores = "; ".join(f"{k}: {b.get(k, '?')}% before, {v}% after" for k, v in a.items())
+    return [f"**Deepening (apart from the result above).** Attempt a{d['attempt']} went on for {d['passes']} more passes "
+            f"({d['runs_used']} runs in all, {d['edits']['after']} edit(s) kept, {d['weights_changed']['after']:,} weights changed "
+            f"against {d['weights_changed']['before']:,}). Held-out, {scores}. The exported model and the evaluations of "
+            "this report are those of the first stage.", ""]

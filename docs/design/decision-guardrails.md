@@ -2,7 +2,7 @@
 
 **Names.** *Multi-Start* is the protocol of independent attempts followed by an honest selection (G1 and G2 below). *Guardrails* are the three kinds of optional information in the agent's results (G3, G4, G5). A session is "Multi-Start, with or without guardrails".
 
-Status: G1 and G2 built on 2026-12-04 and tested with simulated sessions only; not run on a GPU ([configs/qwen35_math_g1_astra6.toml](../../configs/qwen35_math_g1_astra6.toml), steps `attempts`, `select`, `eval-attempts`). G3, G4 and G5 are built too, as optional information in `wsp score` and `wsp status`, switched on by `[harness] guardrails` and off by default ([configs/qwen35_math_g1i_astra6.toml](../../configs/qwen35_math_g1i_astra6.toml)); `wsp validate` is not built. Section 2 is an analysis of sessions already run; it used no GPU.
+Status: G1 and G2 built on 2026-12-04 and tested with simulated sessions only; not run on a GPU ([configs/qwen35_math_g1_astra6.toml](../../configs/qwen35_math_g1_astra6.toml), steps `attempts`, `select`, `eval-attempts`). G3, G4 and G5 are built too, as optional information in `wsp score` and `wsp status`, switched on by `[harness] guardrails` and off by default ([configs/qwen35_math_g1i_astra6.toml](../../configs/qwen35_math_g1i_astra6.toml)); `wsp validate` is not built. The step `deepen` (the selected attempt goes on for more passes, evaluated apart) is built. Section 2 is an analysis of sessions already run; it used no GPU.
 
 ## 1. The problem
 
@@ -129,6 +129,16 @@ Ordered by how much of the observed luck they address.
 **What.** A `wsp score` result run with a shorter token limit or fewer samples than the evaluation says so in one field: "screening conditions: 8,192 tokens against 16,384 in the evaluation".
 
 **Why.** 2.3. The agent chooses these conditions knowingly; the flag keeps the difference visible when it reads the result later, next to full-protocol results.
+
+### After the first repair: deepening
+
+Multi-Start and the guardrails make the first repair more regular. They do not help to go beyond it, and no session of the series did: the 18-pass continuation of an earlier session stayed at its 10-pass score, p25_astra6's further edits failed, and p50b ended where p10 did.
+
+[What is left to repair](../analysis/remaining-failures.md) shows why. The edits remove the word the loops went through ("Wait"), and the loops that remain run on other words: "Let" for p50_astra6, "Thus" and "Therefore" for p50b. About 16 points stay within reach on MATH-500, on problems the model solves with thinking disabled.
+
+**A step to observe it, built: `deepen`.** After the selection, the selected attempt's session goes on in its own workspace for `[attempts] deepen_passes` more passes (12 in the test configurations), with its notes, its edited weights and the same tools. Its model is evaluated apart: the result of Multi-Start (49 passes) is fixed before the deepening starts, and the deepened model (61 passes) is reported as an extension.
+
+**What it is expected to show.** Probably little, as the earlier continuation did: the tools show word choices, and the remaining failures are no longer a matter of one word. That outcome would confirm that a second repair needs something new. Two additions are proposed in the analysis, neither built: a report of what changed in the text between the current weights and a candidate (no model run), and a contrast of the blocks' activity between two sets of positions chosen by the agent.
 
 ## 5. What changes for the agent
 
