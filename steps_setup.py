@@ -189,7 +189,11 @@ def check(ctx):
     log.info("torch: CUDA and BF16 OK")
     # Some servers compute wrong results with Triton kernels (seen on 2026-11-29: a vector addition came out wrong and
     # vLLM's Gated DeltaNet kernels crashed with "illegal memory access"). Checked here in a few seconds.
-    r = subprocess.run([sys.executable, "-c", GPU_COMPUTE_TEST], capture_output=True, text=True, timeout=600)
+    # From a file: recent Triton versions read the kernel's source and refuse code given with `python -c`
+    test = p.harness / "tmp" / "gpu_compute_test.py"
+    test.parent.mkdir(parents=True, exist_ok=True)
+    test.write_text(GPU_COMPUTE_TEST, encoding="utf-8")
+    r = subprocess.run([sys.executable, str(test)], capture_output=True, text=True, timeout=600)
     if r.returncode != 0 or "COMPUTE_OK" not in r.stdout:
         raise StepError("This server computes wrong results on the GPU (Triton or matrix product test): vLLM and the "
                         "traces cannot work on it. Delete this runtime and take another server.\n"
