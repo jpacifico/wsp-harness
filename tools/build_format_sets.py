@@ -83,9 +83,10 @@ def rule(lenient: bool = True) -> dict:
 def build(dolly: list[dict], gsm_train: list[dict], gsm_test: list[dict]) -> tuple[dict, dict]:
     """dolly: rows {"instruction", "context", "category"}; gsm_*: rows {"question", "answer"} (answer ends with "#### N")."""
     rng = random.Random(SEED)
-    by_kind = {}
+    by_kind, texts = {}, set()
     for i, r in enumerate(dolly):
-        if usable(r):
+        if usable(r) and dolly_prompt(r) not in texts:  # dolly has a few repeated instructions: each prompt is used once
+            texts.add(dolly_prompt(r))
             by_kind.setdefault(r["category"], []).append((i, r))
     for rows in by_kind.values():
         rng.shuffle(rows)
@@ -178,8 +179,8 @@ def build(dolly: list[dict], gsm_train: list[dict], gsm_test: list[dict]) -> tup
                  "the rule when the prompt asks for it; user_*: an explicit format request, which must still be followed; "
                  "thinking: the rule on the final answer with thinking enabled.",
         "items": items}
-    seen = {it["prompt"] for it in practice}
-    assert not any(it["prompt"] in seen for it in items), "A probe prompt is also in the practice set."
+    prompts = [it["prompt"] for it in practice + items]
+    assert len(prompts) == len(set(prompts)), "A prompt appears twice (in a set, or in both)."
     return practice_file, probe_file
 
 
