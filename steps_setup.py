@@ -265,14 +265,16 @@ def download(ctx):
 
 
 # ---------- setup ----------
-def tool_lines(text: str, disabled: list[str]) -> str:
-    """Drops the lines of AGENTS.md tagged with a disabled tool ([[tool:score]]...) and removes the tags."""
+def tool_lines(text: str, disabled: list[str], guardrails: list[str] = ()) -> str:
+    """Drops the lines of AGENTS.md tagged with a disabled tool ([[tool:score]]...) or with a guardrail that is not
+    switched on ([[guard:ledger]]...), and removes the tags."""
     out = []
     for line in text.splitlines():
         tags = re.findall(r" ?\[\[tool:(\w+)\]\]", line)
-        if any(t in disabled for t in tags):
+        guards = re.findall(r" ?\[\[guard:(\w+)\]\]", line)
+        if any(t in disabled for t in tags) or any(g not in guardrails for g in guards):
             continue
-        out.append(re.sub(r" ?\[\[tool:\w+\]\]", "", line))
+        out.append(re.sub(r" ?\[\[(?:tool|guard):\w+\]\]", "", line))
     return "\n".join(out) + "\n"
 
 
@@ -303,7 +305,8 @@ def harness_config(ctx) -> dict:
             "forbidden_tensors": h["forbidden_tensors"],
             "forbid_tensor_scaling": h["forbid_tensor_scaling"],
             "limits": h["limits"],
-            "disabled_tools": h["disabled_tools"]}
+            "disabled_tools": h["disabled_tools"],
+            "guardrails": h["guardrails"]}
 
 
 def setup(ctx):
@@ -347,7 +350,8 @@ def setup(ctx):
     text = render(ctx.cfg["astra"]["agents_template"], WORK=p.work, HARNESS=p.harness, EVAL=p.evals, SRC=SRC,
                   MODEL_DESCRIPTION=m["description"].strip(), TARGET=m["target"], BASE=m["base"], BASE_DIR=p.base,
                   MODEL_NOTES=notes, FORBIDDEN_PATHS=forbidden, **limit_values(ctx))
-    (p.work / "AGENTS.md").write_text(tool_lines(text, ctx.cfg["harness"]["disabled_tools"]), encoding="utf-8")
+    (p.work / "AGENTS.md").write_text(tool_lines(text, ctx.cfg["harness"]["disabled_tools"], ctx.cfg["harness"]["guardrails"]),
+                                      encoding="utf-8")
     if not p.harness_state.exists():
         with open(p.harness_state, "w") as f:
             json.dump(fresh_harness_state(), f, indent=2)

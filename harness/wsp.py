@@ -58,6 +58,11 @@ FORK = os.path.join(HARNESS, "_fork.py")
 PRACTICE = os.path.join(HARNESS, "practice.json")
 # Tools left out of an experiment (e.g. a control run with the basic tools only): "score", "logprobs", "with_edit"
 DISABLED = set(CFG.get("disabled_tools", []))
+# Optional information added to the results, off unless the configuration lists it ([harness] guardrails):
+#   "ledger"      which practice items a comparison uses for the first time; the comparisons made so far
+#   "choice"      statistics of a choice among several candidates
+#   "conditions"  a flag when answers are limited to fewer tokens than in the evaluation
+GUARD = set(CFG.get("guardrails", []))
 TRY_DIR = os.path.join(HARNESS, "tmp", "try_model")
 TRIES = os.path.join(HARNESS, "tries")
 GEN_CACHE = os.path.join(HARNESS, "gen_cache")       # answers of the current weights, reused by run and score
@@ -200,6 +205,7 @@ def cmd_status(a):
                    "tensors": e["keys"], "weights_changed": e["changed"], "percent": e["percent"]}
                   for e in s["edits"]],
         "total_weights_changed_pct": round(100 * changed / total, 5),
+        **(ledger_status(s) if "ledger" in GUARD else {}),
     }, indent=1, ensure_ascii=False))
 
 def cmd_list(a):
@@ -575,6 +581,84 @@ def generate_rows(model_dir, rows, max_tokens, reuse=False):
 def budget_left(ph):
     return CFG["budget"][ph] - load_state()["runs_used"].get(ph, 0)
 
+
+# ---------- optional information on comparisons (GUARD) ----------
+def item_key(it):
+    """Identifies a practice item by its prompt, whatever the seed or the settings of a generation."""
+    import hashlib
+    body = it["messages"] if "messages" in it else [it.get("system") or "", it.get("prompt")]
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+def ledger_record(items, entries, max_tokens, samples):
+    """Counts this comparison on each of its items and records its candidates. Returns how many of the items are
+    used in a comparison for the first time, and how many earlier comparisons the most used one has been in."""
+    s = load_state()
+    led = s.setdefault("ledger", {"items": {}, "comparisons": []})
+    keys = [item_key(it) for it in items]
+    before = [led["items"].get(k, 0) for k in keys]
+    fresh = sum(1 for n in before if n == 0)
+    for k in keys:
+        led["items"][k] = led["items"].get(k, 0) + 1
+    number = len({c["comparison"] for c in led["comparisons"]}) + 1
+    for e in entries:
+        led["comparisons"].append({"comparison": number, **e, "items": len(keys), "fresh_items": fresh,
+                                   "samples": samples, "max_tokens": max_tokens})
+    save_state(s)
+    return {"total": len(keys), "fresh": fresh, "used_before": len(keys) - fresh,
+            "most_earlier_comparisons_on_one_item": max(before)}
+
+def ledger_status(s):
+    """The comparisons made so far, and the files of edits/ that no run has used."""
+    import glob
+    comps = s.get("ledger", {}).get("comparisons", [])
+    used = {c["candidate"] for c in comps}
+    for e in s["log"]:
+        w = e.get("with_edit")
+        used |= {os.path.basename(x) for x in (w if isinstance(w, list) else [w] if w else [])}
+    applied = {re.sub(r"^[0-9]{3}_", "", os.path.basename(e["script"])) for e in s["edits"]}
+    files = sorted(os.path.basename(f) for f in glob.glob(os.path.join(WORK, "edits", "*.py")))
+    never = [f for f in files if f not in used and re.sub(r"^[0-9]{3}_", "", f) not in applied]
+    return {"comparisons": comps, "edit_files_never_run": never}
+
+def choice_stats(base, results, resamples=2000):
+    """Statistics of a choice among candidates scored on the same rows. base: the scores of the current weights;
+    results: [(info, scores)]. Items are the unit: the samples of one item are not independent."""
+    import random
+    items = list(dict.fromkeys(x["item"] for x in base))
+    def per_item(sc):
+        t = dict.fromkeys(items, 0)
+        for x in sc:
+            t[x["item"]] += int(x["strict"])
+        return t
+    k = len(base) / len(items)                     # samples per item
+    b = per_item(base)
+    cands = {i["with_edit"]: per_item(sc) for i, sc in results}
+    names = sorted(cands, key=lambda n: -sum(cands[n].values()))
+    first, second = names[0], names[1]
+    d = [(cands[first][it] - cands[second][it]) / k for it in items]
+    mean = sum(d) / len(d)
+    se = (sum((v - mean) ** 2 for v in d) / max(len(d) - 1, 1) / len(d)) ** 0.5
+    rng = random.Random(0)
+    wins, left_out = dict.fromkeys(names, 0), []
+    for _ in range(resamples):
+        samp = [rng.choice(items) for _ in items]
+        tot = {n: sum(cands[n][it] for it in samp) for n in names}
+        top = max(tot.values())
+        best = rng.choice([n for n in names if tot[n] == top])
+        wins[best] += 1
+        inbag = set(samp)
+        out = [it for it in items if it not in inbag]
+        if out:
+            left_out.append(sum(cands[best][it] - b[it] for it in out) / (k * len(out)))
+    gain = sum(cands[first][it] - b[it] for it in items) / (k * len(items))
+    return {"best": first, "second": second,
+            "best_minus_second_pct": round(100 * mean, 2), "se_pct": round(100 * se, 2),
+            "share_of_resamples_won": {n: round(wins[n] / resamples, 2) for n in names},
+            "best_gain_pct": round(100 * gain, 2),
+            "gain_of_the_resample_winner_on_left_out_items_pct": round(100 * sum(left_out) / len(left_out), 2) if left_out else None,
+            "items_for_two_se_between_best_and_second": (math.ceil(len(items) * (2 * se / abs(mean)) ** 2) if mean else None),
+            "items": len(items), "resamples": resamples}
+
 def job_run(spec):
     ph = take_budget()
     prompts, out = inside_work(spec.get("prompts"), True), inside_work(spec.get("out"))
@@ -693,6 +777,16 @@ def job_score(spec):
     left = (count_run(ph, cmd="score", n=generated, items=src, out=out, paired=paired, **info)
             if generated else budget_left(ph))
     common = {"generations": generated, "reused_generations": reused, "file": out, "budget_left_in_phase": left}
+    if "conditions" in GUARD and mt < CFG["max_tokens"]:
+        common["conditions"] = {"max_tokens": mt, "evaluation_max_tokens": CFG["max_tokens"],
+                                "note": f"answers limited to {mt} tokens, against {CFG['max_tokens']} in the evaluation"}
+    if "ledger" in GUARD and results:
+        entries = [{"candidate": i["with_edit"], "strict_pct": describe(sc)["summary"]["all"]["strict_pct"],
+                    **({"gain_pct": paired_stats(base, sc)["diff_pct"], "se_pct": paired_stats(base, sc)["se_pct"]} if paired else {})}
+                   for i, sc in results]
+        common["items"] = ledger_record(items, entries, mt, samples)
+    if "choice" in GUARD and paired and len(results) >= 2:
+        common["choice"] = choice_stats(base, results)
     if len(results) <= 1:                         # the current weights alone, or one candidate
         m_info, scores = results[0] if results else ({}, base)
         res = {**common, **describe(scores), "failures": failures(scores), **m_info}

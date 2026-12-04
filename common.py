@@ -84,7 +84,7 @@ def _load_config(path: str | Path | None = None) -> dict:
     for k, v in [("file", ""), ("builder", ""), ("samples", 1), ("thinking", False), ("profiles", {})]:
         pr.setdefault(k, v)
     for k, v in [("practice", ""), ("practice_builder", ""), ("chat_template_kwargs", {}), ("vllm_args", {}),
-                 ("forbidden_tensors", []), ("forbid_tensor_scaling", False), ("disabled_tools", []),
+                 ("forbidden_tensors", []), ("forbid_tensor_scaling", False), ("disabled_tools", []), ("guardrails", []),
                  ("min_gpu_gb", 0)]:                 # min_gpu_gb: `check` refuses a smaller GPU
         h.setdefault(k, v)
     h["limits"] = {**HARNESS_LIMITS, **h.get("limits", {})}

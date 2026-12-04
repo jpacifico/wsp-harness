@@ -1,6 +1,6 @@
 # Design note: making a session less dependent on luck, without steering the agent
 
-Status: G1 and G2 built on 2026-12-04 and tested with simulated sessions only; not run on a GPU ([configs/qwen35_math_g1_astra6.toml](../../configs/qwen35_math_g1_astra6.toml), steps `attempts`, `select`, `eval-attempts`). G3, G4 and G5 are proposals. Section 2 is an analysis of sessions already run; it used no GPU.
+Status: G1 and G2 built on 2026-12-04 and tested with simulated sessions only; not run on a GPU ([configs/qwen35_math_g1_astra6.toml](../../configs/qwen35_math_g1_astra6.toml), steps `attempts`, `select`, `eval-attempts`). G3, G4 and G5 are built too, as optional information in `wsp score` and `wsp status`, switched on by `[harness] guardrails` and off by default ([configs/qwen35_math_g1i_astra6.toml](../../configs/qwen35_math_g1i_astra6.toml)); `wsp validate` is not built. Section 2 is an analysis of sessions already run; it used no GPU.
 
 ## 1. The problem
 
@@ -120,7 +120,7 @@ Ordered by how much of the observed luck they address.
 
 **Why.** 2.3: the agents compute some of these by hand, in different ways, and sometimes not at all.
 
-**Limit, measured.** On p50_astra6's data these numbers say "not separated" and lower the estimate by 4 points, where the real inflation was 11 (2.4). G4 improves the reading of one comparison. It does not replace fresh problems.
+**Limit, measured.** Run on p50_astra6's saved results (passes 32 and 33), the tool's own code returns: best minus second +2.3 ± 3.9, the best candidate first in 63% of the resamples, a gain of +25.2 on left-out problems against +28.1 measured, and 1,430 problems needed to separate the two best. So these numbers say "not separated" and lower the estimate by 3 points, where the real inflation was 11 (2.4). G4 improves the reading of one comparison. It does not replace fresh problems.
 
 ### G5. A flag when a test is not the evaluation's protocol
 
