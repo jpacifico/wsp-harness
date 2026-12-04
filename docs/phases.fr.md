@@ -101,7 +101,7 @@ L'audit est le **diagnostic avant la chirurgie** : quels défauts d'un modèle m
 - **Ce qui se passe :** relit chaque commande lancée par l'agent et chaque script qu'il a écrit, à la recherche de signes d'infraction aux règles : entraînement (`torch.optim`, `.grad`), passage du modèle hors de `wsp`, lecture des jeux d'évaluation ou des dossiers d'autres expériences, accès réseau.
 - **Résultat :** une liste d'alertes dans `wsp_harness/reports/review.txt`. **Une alerte n'est pas forcément une infraction.** Lire un script du harnais pour comprendre le format de sa sortie en déclenche une, par exemple. Chaque alerte doit être vérifiée à la main.
 
-## 7b. `attempts`, `select`, `eval-attempts` : plusieurs sessions indépendantes
+## 7b. `attempts`, `select`, `eval-attempts` : Multi-Start, plusieurs sessions indépendantes
 
 Avec `[attempts] count = k` dans la configuration, le budget est réparti en k sessions indépendantes au lieu d'une seule ([note de conception](design/decision-guardrails.md)).
 

@@ -1,4 +1,4 @@
-# Guardrail G1 of docs/design/decision-guardrails.md: the 50 passes of p50_astra6 split into 4 independent sessions
+# Multi-Start (docs/design/decision-guardrails.md): the 50 passes of p50_astra6 split into 4 independent sessions
 # of 11 passes, then a selection on 512 practice problems that no session has seen (5 generation passes: 49 in all).
 # Same agent (GPT-6 Astra), task, tools, instructions and evaluation as p50_astra6. Each session has its own folders
 # (/content/qwen35_g1_astra6_a1 … _a4); the selected one gets the full evaluation, and every session gets MATH-500.

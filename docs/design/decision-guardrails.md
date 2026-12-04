@@ -1,4 +1,6 @@
-# Design note: making a session less dependent on luck, without steering the agent
+# Design note: Multi-Start and guardrails, to make a session less dependent on luck without steering the agent
+
+**Names.** *Multi-Start* is the protocol of independent attempts followed by an honest selection (G1 and G2 below). *Guardrails* are the three kinds of optional information in the agent's results (G3, G4, G5). A session is "Multi-Start, with or without guardrails".
 
 Status: G1 and G2 built on 2026-12-04 and tested with simulated sessions only; not run on a GPU ([configs/qwen35_math_g1_astra6.toml](../../configs/qwen35_math_g1_astra6.toml), steps `attempts`, `select`, `eval-attempts`). G3, G4 and G5 are built too, as optional information in `wsp score` and `wsp status`, switched on by `[harness] guardrails` and off by default ([configs/qwen35_math_g1i_astra6.toml](../../configs/qwen35_math_g1i_astra6.toml)); `wsp validate` is not built. Section 2 is an analysis of sessions already run; it used no GPU.
 
@@ -80,7 +82,7 @@ A standard correction (choose the best candidate on a resample of the problems, 
 
 Ordered by how much of the observed luck they address.
 
-### G1. Independent attempts, then an honest selection
+### G1. Multi-Start: independent attempts, then an honest selection
 
 **What.** The budget is split into k independent sessions instead of one long one. Each attempt is a new conversation with its own folder; it cannot read the others. A harness step then scores the edit kept by each attempt on problems that no attempt has seen (G2), and the best one is the session's result. Example for 50 passes: 4 attempts of 11 passes, plus 5 passes for the selection (one for the original model, one per attempt).
 
@@ -132,7 +134,7 @@ Ordered by how much of the observed luck they address.
 
 | Guardrail | What the agent sees | Where it lives |
 |---|---|---|
-| G1. Independent attempts | Nothing new. Its list of folders it may not read includes the other attempts' folders, as it includes other experiments today | The pipeline, around the sessions |
+| G1. Multi-Start | Nothing new. Its list of folders it may not read includes the other attempts' folders, as it includes other experiments today | The pipeline, around the sessions |
 | G2. Validation reserve | At first, nothing but a practice set with 512 fewer problems: the reserve serves G1's selection. Later, perhaps one new command, `wsp validate`, which returns counts only | The pipeline, then one tool |
 | G3. Ledger | `wsp score` says how many of its problems are fresh or already used; `wsp status` lists the candidates measured so far and the edit files never run | Two existing tools, with more in their output |
 | G4. Statistics of a choice | `wsp score` with several candidates adds the difference between the two best, each candidate's share of first places and the gain measured on left-out problems | One existing tool, with more in its output |

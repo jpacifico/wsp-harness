@@ -1,4 +1,4 @@
-"""Independent attempts and an honest selection (docs/design/decision-guardrails.md, guardrails G1 and G2).
+"""Multi-Start: independent attempts and an honest selection (docs/design/decision-guardrails.md, G1 and G2).
 
 With [attempts] count = k in the configuration, the budget is split into k independent sessions instead of one:
   attempts       runs the k sessions one after the other, each in its own folders (<root>_a1 … <root>_ak)

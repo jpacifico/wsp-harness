@@ -1,4 +1,4 @@
-# The protocol of configs/qwen35_math_g1_astra6.toml (4 independent sessions of 11 passes, then a selection), with the
+# Multi-Start with guardrails: the protocol of configs/qwen35_math_g1_astra6.toml (4 independent sessions of 11 passes, then a selection), with the
 # optional information switched on in the agent's tools: the ledger of comparisons, the statistics of a choice among
 # candidates and the flag on shortened tests (guardrails G3, G4, G5 of docs/design/decision-guardrails.md).
 # Run after qwen35_math_g1_astra6: its four sessions against that run's four show whether the information helps,

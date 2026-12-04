@@ -101,7 +101,7 @@ The audit is the **diagnosis before the surgery**: which defects of a model are 
 - **What happens:** re-reads every command the agent ran and every script it wrote, looking for signs of a rule breach: training (`torch.optim`, `.grad`), running the model outside `wsp`, reading the evaluation sets or other experiments' folders, network access.
 - **Result:** a list of alerts in `wsp_harness/reports/review.txt`. **An alert is not necessarily a breach.** Reading a harness script to understand its output format triggers one, for example. Each alert has to be checked by hand.
 
-## 7b. `attempts`, `select`, `eval-attempts`: several independent sessions
+## 7b. `attempts`, `select`, `eval-attempts`: Multi-Start, several independent sessions
 
 With `[attempts] count = k` in the configuration, the budget is split into k independent sessions instead of one ([design note](design/decision-guardrails.md)).
 
