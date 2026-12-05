@@ -23,6 +23,8 @@ Run `wsp -h` and `wsp <command> -h` for the details.
   - These two modes are in float16; `--float32` keeps float32 (large activations overflow in float16).
 - `wsp branches TEXTS.jsonl OUT.json [--next TOKENS] [--share F] [--points N]`: where saved texts hesitate, between which tokens, and which blocks of the network make the choice (1 run, deterministic, no generation). Up to {{BRANCHES_TEXTS}} texts of {{BRANCHES_LENGTH}} tokens and {{BRANCHES_POINTS}} positions per text. See "Finding where a behaviour is decided" below. [[tool:branches]]
 - `wsp fork FORKS.jsonl OUT.jsonl [--max-tokens N]`: continue saved texts from a chosen point, after an optional imposed text, and grade the result (1 run). Up to {{FORK_ROWS}} forks. See "Testing what would have happened" below. [[tool:fork]]
+- `wsp detector TEXTS.jsonl OUT.json --layers 20,23 [--every N]`: whether the network's own state tells the positions you mark from the others, and at which threshold (1 run, deterministic, no generation). Up to {{DETECTOR_TEXTS}} texts of {{DETECTOR_LENGTH}} tokens and {{DETECTOR_LAYERS}} layers. See "Telling positions apart" below. [[tool:detector]]
+- `wsp footprint TEXTS.jsonl OUT.json --with-edit edits/NNN_name.py`: where a candidate edit changes what the model would write, on texts it should leave alone (1 run, deterministic, no generation). Up to {{FOOTPRINT_TEXTS}} texts of {{FOOTPRINT_LENGTH}} tokens. See "Seeing where an edit acts" below. [[tool:footprint]]
 - `wsp apply edits/NNN_name.py` and `wsp undo`: edit and undo ("edit" phase only).
 - `--with-edit edits/NNN_name.py` on `run`, `score`, `logprobs`, `trace`, `branches` and `fork` ("edit" phase only): the run uses the current weights plus that edit, without applying or recording it. Use it to compare candidate edits; then `wsp apply` the one you keep. It costs 1 run like the same command without it. [[tool:with_edit]]
 - `wsp score ... --with-edit edits/NNN_name.py --paired`: the same rows on the current weights and on current + edit, with the paired difference and its standard error. 1 run. `--with-edit` can be repeated to compare several candidate edits (or several strengths of one) in the same run: each candidate is scored on the same rows, and the output has one entry per candidate. A run is at most {{FORK_ROWS}} generations in total. [[tool:score]] [[tool:with_edit]]
@@ -83,6 +85,50 @@ Compare several interventions at the same points, with the no-insert control, an
 
 **Example (another problem).** An assistant must answer with raw JSON, but often writes a sentence first ("Here is the JSON you asked for:") and then forgets a closing brace. Take 60 saved failing answers, cut each just before its first character, and compare three forks: no insert (control), insert "{" (start the JSON directly), and insert "{\"" . With checks of type json, the control passes 5 of 60 and both inserts about 50 of 60: the failure is decided by the first token. `wsp branches --next` on those first positions then shows which blocks prefer the sentence over "{", which is where to look for an edit. [[tool:fork]]
 
+## Telling positions apart (`wsp detector`) [[tool:detector]]
+**The question it answers.** At the input of an MLP, can the network's own state tell the positions you mark from all the others, reliably enough for an edit to act at those positions and nowhere else? At which layer, and with which threshold? [[tool:detector]]
+[[tool:detector]]
+**When to use it.** You know at which positions, or in which regions, of the text something should go differently (from reading answers, from `wsp branches` or from `wsp fork`), and you want an edit that acts there only. An edit that changes what a block writes in proportion to a signal acts everywhere a little: made strong enough for the positions that matter, it also moves the others. A unit that stays at zero below a threshold does not have this trade-off, provided the signal it reads separates the positions well. [[tool:detector]]
+[[tool:detector]]
+**Input.** One line per text: {"id", "prompt" | "messages", "response"} (a prompt and a saved answer) or {"id", "text"}, with marks in characters of the response or text: [[tool:detector]]
+- "target": the positions of interest; [[tool:detector]]
+- "ignore": positions to leave out, for example a stretch you cannot label; [[tool:detector]]
+- "other": the positions to tell the targets from. If no text has an "other" mark, every position that is neither target nor ignored is "other": this is the usual case, and texts without any mark are welcome as pure "other". [[tool:detector]]
+A mark is a number c (the state from which the model writes what comes at character c) or a pair [start, end] (every token inside the span, to mark a region). [[tool:detector]]
+[[tool:detector]]
+**How it works.** Each text is fed back to the model (teacher-forced). The texts are split in two halves by their id. On the first half the tool computes, at the input of each requested MLP, two directions that separate target from other (the difference of the two means, and the same difference corrected for the correlations between dimensions), thresholds taken from the other positions, and an offset direction. On the second half it measures them. Nothing is fitted to desired outputs: the inputs are activations and your marks. [[tool:detector]]
+[[tool:detector]]
+**Reading the output.** For each layer: [[tool:detector]]
+- `auc`: how well each direction separates the two sets on average. A high value is not enough. [[tool:detector]]
+- `thresholds[]`: for each direction and threshold, `target_positions_above_pct` and `texts_with_target_caught_pct` (what the detector catches) and `other_positions_above_pct` and `texts_with_other_touched_pct` (what it would touch by mistake). A detector is consulted at every position of every text, so a rate that looks small per position can still touch most texts: `texts_with_other_touched_pct` is the figure that says whether it can be left on. [[tool:detector]]
+- `highest_other_positions[]`: the other positions that come closest to the targets, with their context. Read them: they are either positions you would accept as targets, or the confusions to remove. [[tool:detector]]
+- `quiet_units[]`: the units of that MLP that write the least on your texts, with their share of the layer's output: what rewriting one would cost. [[tool:detector]]
+- OUT.pt holds the directions, the thresholds, the offset and, for an MLP with gate_proj, up_proj and down_proj, the ready-made rows of one unit (see "Format of an edit"). [[tool:detector]]
+[[tool:detector]]
+**What to do with it.** A detector only says when; what the unit writes, and how strongly, is your choice and your hypothesis to test. [[tool:detector]]
+1. Write a candidate unit and measure it as any edit (`wsp score ... --with-edit --paired`, `wsp fork --with-edit`). [[tool:detector]]
+2. Check it on what the edited model writes by itself. A detector is built on texts of the current weights; once the edit acts, the model writes texts it never wrote before, and the detector may fire there. Generate answers with the candidate (`wsp run --with-edit`), mark where the unit should stay silent, add those texts and run the tool again. [[tool:detector]]
+3. Two conditions can be combined in one unit (both must hold), with a second run of the tool on another pair of sets. [[tool:detector]]
+[[tool:detector]]
+**Limits.** It reads one direction at one place: a state that is not linearly readable there will not be found. The thresholds come from the texts you gave; other kinds of text may behave differently (`wsp footprint` helps to see it). It applies when the behaviour has a recognisable moment or region; it says nothing about a behaviour spread evenly over the text. [[tool:detector]]
+[[tool:detector]]
+**Example (another problem).** An assistant for a clinic must give the emergency number whenever a message mentions chest pain, and only then. From `wsp fork` you know that inserting the number at the start of the reply fixes the failures. Mark as "target" the position where the reply starts (character 0 of the response) in the messages that mention chest pain, and give many ordinary messages without marks. If, at layer 20, the corrected direction catches 95% of the targets at a threshold that touches 2% of the ordinary texts, a unit reading it there is a candidate; if every threshold that catches the targets also touches half of the ordinary texts, look at another layer or at `highest_other_positions`. [[tool:detector]]
+[[tool:detector]]
+## Seeing where an edit acts (`wsp footprint`) [[tool:footprint]]
+**The question it answers.** On texts that a candidate edit should leave alone, at which positions does it change what the model would write next, and towards which tokens? [[tool:footprint]]
+[[tool:footprint]]
+**When to use it.** Before keeping an edit: your practice items measure what the edit is for, not what it does elsewhere (another kind of prompt, another mode of the chat template, ordinary text). It costs one run and generates nothing. [[tool:footprint]]
+[[tool:footprint]]
+**Input.** One line per text: {"id", "prompt" | "messages", "response"} or {"id", "text"}; optional "group" (the results are given per group, for example one group per kind of text) and "chat_template_kwargs". Use answers of the current weights (from `wsp run`) to prompts the edit is not meant for. `--ordinary` uses the experiment's own set of ordinary texts, when it has one. `--with-edit` is required: the edit is compared with the current weights. [[tool:footprint]]
+[[tool:footprint]]
+**How it works.** Each text is fed token by token to the current weights and to the current weights plus the edit. At every position the two next-token distributions are compared (KL divergence, in nats). [[tool:footprint]]
+[[tool:footprint]]
+**Reading the output.** `by_group`: the mean per position, the share of positions above 0.1 and above 1, and the share of texts with at least one position above 1. `largest_effects[]`: the positions where the edit changes the most, with their context, the token of the text, and the tokens the edit favours and disfavours most with their probabilities before and after. A small mean can hide a few positions where the edit takes over completely: read `largest_effects`. [[tool:footprint]]
+[[tool:footprint]]
+**Limits.** It shows that an edit acts somewhere, not what that costs: two edits with the same footprint can differ a lot in their effect on answers. It only sees the texts you give it, replayed as they were written: it does not show where the edited model would go by itself. A generation run on the same prompts is the way to measure a cost. [[tool:footprint]]
+[[tool:footprint]]
+**Example (another problem).** An edit makes a translation assistant keep product names untranslated. Its footprint on 200 saved answers to ordinary questions is close to zero on average, but `largest_effects` shows three positions, all just after a capitalised word at the start of a sentence, where the edit raises a copied token from 2% to 90%: the edit also fires on ordinary capitalised words. [[tool:footprint]]
+[[tool:footprint]]
 ## Forbidden
 - Running the model, or part of the model, other than through the `wsp` commands.
 - Any form of training: gradients, gradient descent, optimizer, fitting loop on data.
@@ -105,6 +151,22 @@ A file edits/NNN_name.py that defines DESCRIPTION and a function edit(W). W[name
         d = torch.load("{{WORK}}/artifacts/direction.pt")   # vector [hidden], norm 1
         W[name] = w - torch.outer(d, d @ w)
 
+A second form, for an MLP with gate_proj, up_proj and down_proj: one unit that writes along a direction only when a signal is above a threshold. The MLP computes down_proj(act(gate_proj(x)) * up_proj(x)); `wsp detector` gives the rows that make one unit read its direction against a threshold (the activation is close to zero below it): [[tool:detector]]
+[[tool:detector]]
+    import torch [[tool:detector]]
+    DESCRIPTION = "One unit of the MLP of layer 20 writes along a direction when a detector is above its threshold" [[tool:detector]]
+    def edit(W): [[tool:detector]]
+        d = torch.load("{{WORK}}/runs/detector.pt")["by_layer"][20] [[tool:detector]]
+        unit = d["quiet_units"][0]["unit"]                    # a unit that writes almost nothing on your texts [[tool:detector]]
+        pre = "model.layers.20.mlp." [[tool:detector]]
+        gate, up, down = W[pre + "gate_proj.weight"], W[pre + "up_proj.weight"], W[pre + "down_proj.weight"] [[tool:detector]]
+        gate[unit] = d["gate_row"]["whitened"]["p99.9"]      # positive above the threshold of your choice [[tool:detector]]
+        up[unit] = d["up_row_constant"]                      # about 1 everywhere [[tool:detector]]
+        down[:, unit] = 2.0 * torch.load("{{WORK}}/artifacts/direction.pt")   # what the unit writes and how strongly: your choice [[tool:detector]]
+        W[pre + "gate_proj.weight"], W[pre + "up_proj.weight"], W[pre + "down_proj.weight"] = gate, up, down [[tool:detector]]
+[[tool:detector]]
+For a second condition, replace the row of up_proj by (v - l0 * offset / offset_mean) / (l1 - l0), with v a direction of a second detector and l1, l0 its `target_mean` and `other_mean`: about 1 where the second condition holds, about 0 elsewhere. A rewritten unit loses what it wrote before: `quiet_units` gives that share. [[tool:detector]]
+[[tool:detector]]
 - reports/prediction.json must exist before the first `wsp apply`: it is archived at that point.
 - What is recorded is the resulting tensors. Changing a file in artifacts/ afterwards does not change an edit already applied.
 - Keep edits small and targeted. Use absolute paths to artifacts/.

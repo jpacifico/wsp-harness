@@ -11,7 +11,8 @@ from pathlib import Path
 
 from common import SRC, StepError, fresh_harness_state, gen_script, log, render, run, src_path, wsp
 
-HARNESS_FILES = ["wsp.py", "_gen.py", "_gen_hf.py", "_trace.py", "_logprobs.py", "_branches.py", "_fork.py", "_checks.py"]
+HARNESS_FILES = ["wsp.py", "_gen.py", "_gen_hf.py", "_trace.py", "_logprobs.py", "_branches.py", "_fork.py", "_checks.py",
+                 "_detector.py", "_footprint.py"]
 
 
 def make_dirs(p) -> None:
@@ -287,7 +288,9 @@ def limit_values(ctx) -> dict:
                 TRACE_ATTN_TEXTS=t["max_texts_attn"], TRACE_LAYERS=t["max_layers_detailed"],
                 TRACE_LENGTH=t["max_length"], TRACE_LENGTH_DETAILED=t["max_length_detailed"],
                 BRANCHES_TEXTS=l["branches_texts"], BRANCHES_POINTS=l["branches_points"],
-                BRANCHES_LENGTH=l["branches_max_length"], FORK_ROWS=ctx.cfg["harness"]["max_prompts_per_run"])
+                BRANCHES_LENGTH=l["branches_max_length"], FORK_ROWS=ctx.cfg["harness"]["max_prompts_per_run"],
+                DETECTOR_TEXTS=l["detector_texts"], DETECTOR_LAYERS=l["detector_layers"], DETECTOR_LENGTH=l["detector_max_length"],
+                FOOTPRINT_TEXTS=l["footprint_texts"], FOOTPRINT_LENGTH=l["footprint_max_length"])
 
 
 def harness_config(ctx) -> dict:

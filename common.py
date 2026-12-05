@@ -90,8 +90,14 @@ def _load_config(path: str | Path | None = None) -> dict:
         pr.setdefault(k, v)
     for k, v in [("practice", ""), ("practice_builder", ""), ("chat_template_kwargs", {}), ("vllm_args", {}),
                  ("forbidden_tensors", []), ("forbid_tensor_scaling", False), ("disabled_tools", []), ("guardrails", []),
+                 ("extra_tools", []),
                  ("min_gpu_gb", 0)]:                 # min_gpu_gb: `check` refuses a smaller GPU
         h.setdefault(k, v)
+    # Tools that are off unless the configuration lists them in [harness] extra_tools
+    unknown = set(h["extra_tools"]) - OPTIONAL_TOOLS
+    if unknown:
+        raise SystemExit(f"[harness] extra_tools: unknown tool(s) {sorted(unknown)} (known: {sorted(OPTIONAL_TOOLS)})")
+    h["disabled_tools"] = list(h["disabled_tools"]) + sorted(OPTIONAL_TOOLS - set(h["extra_tools"]) - set(h["disabled_tools"]))
     h["limits"] = {**HARNESS_LIMITS, **h.get("limits", {})}
     for k, v in [("tasks_test", ""), ("language_test", ""), ("mc_tasks", []), ("gen_tasks", []), ("math_sets", [])]:
         e.setdefault(k, v)
@@ -148,7 +154,11 @@ def src_path(rel: str) -> Path:
 
 # Default limits of `wsp logprobs`, `wsp score` and `wsp branches`, overridden by [harness] limits in the configuration
 HARNESS_LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
-                  "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192}
+                  "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192,
+                  "detector_texts": 256, "detector_layers": 4, "detector_max_length": 8192,
+                  "footprint_texts": 256, "footprint_max_length": 4096}
+# Tools of the selectivity note (docs/design/selectivity-tools.md): off unless listed in [harness] extra_tools
+OPTIONAL_TOOLS = {"detector", "footprint"}
 
 
 def render(template: str, **values) -> str:

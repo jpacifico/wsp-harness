@@ -24,6 +24,10 @@ Model runs (1 run each):
                                   where saved texts hesitate, between which tokens, and which blocks decide
   fork FORKS.jsonl OUT.jsonl [--max-tokens N]
                                   continue saved texts from a chosen point, after an optional imposed text
+  detector TEXTS.jsonl OUT.json --layers 20,23 [--every N]
+                                  can the network's state tell marked positions from the others, and at which threshold
+  footprint TEXTS.jsonl OUT.json --with-edit EDIT.py   (or --ordinary instead of TEXTS.jsonl)
+                                  where an edit changes what the model would write, on texts it should leave alone
   Option --with-edit edits/NNN_name.py on run, score, logprobs, trace, branches and fork ("edit" phase only): the run uses
   the current weights plus that edit, which is not applied or recorded.
 
@@ -55,6 +59,9 @@ TRACE = os.path.join(HARNESS, "_trace.py")
 LOGPROBS = os.path.join(HARNESS, "_logprobs.py")
 BRANCHES = os.path.join(HARNESS, "_branches.py")
 FORK = os.path.join(HARNESS, "_fork.py")
+DETECTOR = os.path.join(HARNESS, "_detector.py")
+FOOTPRINT = os.path.join(HARNESS, "_footprint.py")
+ORDINARY = os.path.join(HARNESS, "ordinary.jsonl")   # answers of the original model to ordinary prompts, if the experiment has them
 PRACTICE = os.path.join(HARNESS, "practice.json")
 # Tools left out of an experiment (e.g. a control run with the basic tools only): "score", "logprobs", "with_edit"
 DISABLED = set(CFG.get("disabled_tools", []))
@@ -69,7 +76,9 @@ GEN_CACHE = os.path.join(HARNESS, "gen_cache")       # answers of the current we
 MAX_CANDIDATES = 8
 # Defaults; the pipeline writes the effective limits in config.json
 LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
-          "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192, **CFG.get("limits", {})}
+          "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192,
+          "detector_texts": 256, "detector_layers": 4, "detector_max_length": 8192,
+          "footprint_texts": 256, "footprint_max_length": 4096, **CFG.get("limits", {})}
 ADMIN = {"worker", "rebuild", "set-phase"}
 PHASES = ("audit", "edit", "closed")
 
@@ -332,6 +341,20 @@ def cmd_fork(a):
 def cmd_branches(a):
     print(json.dumps(submit(with_edit(a, {"cmd": "branches", "texts": a.texts, "out": a.out, "next": a.next,
                                           "share": a.share, "points": a.points})), ensure_ascii=False, indent=1))
+
+def cmd_detector(a):
+    print(json.dumps(submit(with_edit(a, {"cmd": "detector", "texts": a.texts, "out": a.out, "layers": a.layers,
+                                          "every": a.every})), ensure_ascii=False, indent=1))
+
+def cmd_footprint(a):
+    if not getattr(a, "with_edit", None):
+        sys.exit("footprint compares the current weights with a candidate edit: give --with-edit EDIT.py.")
+    if a.ordinary:
+        a.texts, a.out = None, a.out or a.texts
+    if not a.out:
+        sys.exit("Give TEXTS.jsonl OUT.json, or --ordinary OUT.json.")
+    print(json.dumps(submit(with_edit(a, {"cmd": "footprint", "texts": a.texts, "out": a.out, "ordinary": a.ordinary})),
+                     ensure_ascii=False, indent=1))
 
 class Weights:
     """W[name] -> float32 copy of the current tensor; W[name] = tensor -> records the edit."""
@@ -1044,8 +1067,96 @@ def job_undo(spec):
     save_state(s)
     return {"undone": last["n"], "description": last["description"], "edits_left": len(s["edits"])}
 
+def text_rows(path, limit, what):
+    try:
+        rows = read_jsonl(path)
+    except ValueError as e:
+        fail(f"{path}: invalid JSON line ({e}).")
+    if not rows:
+        fail("Empty text file.")
+    if len(rows) > limit:
+        fail(f"Too many texts for {what} ({len(rows)} > {limit}).")
+    for r in rows:
+        if "id" not in r:
+            fail("Each text needs an \"id\".")
+        if "text" in r:
+            if not isinstance(r["text"], str) or not r["text"]:
+                fail(f"{r.get('id')}: \"text\" must be a non-empty string.")
+        elif ("prompt" in r) == ("messages" in r) or not isinstance(r.get("response"), str):
+            fail(f"{r.get('id')}: give {{\"text\"}} or {{\"prompt\" | \"messages\", \"response\"}}.")
+    return rows
+
+def job_detector(spec):
+    """Directions and thresholds that tell marked positions from the others, measured on texts left out."""
+    ph = take_budget()
+    texts, out = inside_work(spec.get("texts"), True), inside_work(spec.get("out"))
+    if not out.endswith(".json"):
+        fail("OUT must end with .json (the directions are written next to it, with .pt).")
+    rows = text_rows(texts, LIMITS["detector_texts"], "detector")
+    for r in rows:
+        for key in ("target", "other", "ignore"):
+            marks = r.get(key, [])
+            if not isinstance(marks, list) or any(not (isinstance(m, int) or (isinstance(m, list) and len(m) == 2
+                                                       and all(isinstance(x, int) for x in m))) for m in marks):
+                fail(f"{r.get('id')}: \"{key}\" is a list of character positions (numbers) or [start, end] pairs.")
+    if not any(r.get("target") for r in rows):
+        fail("No \"target\" mark in the texts.")
+    try:
+        layers = sorted({int(x) for x in str(spec.get("layers", "")).split(",") if x.strip()})
+    except ValueError:
+        fail("--layers: comma-separated integers (e.g. 20,23).")
+    if not layers or len(layers) > LIMITS["detector_layers"]:
+        fail(f"Give 1 to {LIMITS['detector_layers']} layers with --layers.")
+    every = max(1, int(spec.get("every") or 8))
+    pt = out[:-5] + ".pt"
+    with JobModel(spec) as m:
+        rc, logp = run_script([DETECTOR, m.dir, texts, out, pt, ",".join(map(str, layers)), str(every),
+                               str(LIMITS["detector_max_length"])], f"detector_{time.time_ns()}.log")
+        if rc != 0:
+            fail("Detector failed (run not counted). End of the log:\n" + tail(logp))
+        left = count_run(ph, cmd="detector", n=len(rows), layers=layers, texts=texts, out=out, **m.info)
+    with open(out, encoding="utf-8") as f:
+        res = json.load(f)
+    brief = {L: {"auc": v["auc"], "thresholds": [t for t in v["thresholds"] if t["direction"] == "whitened"]}
+             for L, v in res["by_layer"].items()}
+    return {"texts": res["texts"], "other_positions": res["other_positions"], "by_layer": brief, "file": out, "directions": pt,
+            "budget_left_in_phase": left, **m.info,
+            "content": "OUT.json: by_layer[L] (train_positions, heldout_positions, auc, thresholds[] for both directions, "
+                       "projection_means, offset, quiet_units, highest_other_positions[] with their context); OUT.pt: "
+                       "by_layer[L] (directions['mean_difference'|'whitened'], offset, offset_mean, thresholds, target_mean, "
+                       "other_mean, gate_row[direction][quantile], up_row_constant, quiet_units), sharpness"}
+
+def job_footprint(spec):
+    """Where a candidate edit changes the next-token distributions, on texts it should leave alone."""
+    ph = take_budget()
+    if not spec.get("try_delta"):
+        fail("footprint needs --with-edit EDIT.py.")
+    out = inside_work(spec.get("out"))
+    if not out.endswith(".json"):
+        fail("OUT must end with .json.")
+    if spec.get("ordinary"):
+        if not os.path.isfile(ORDINARY):
+            fail("This experiment has no set of ordinary texts: give TEXTS.jsonl.")
+        texts = ORDINARY
+    else:
+        texts = inside_work(spec.get("texts"), True)
+    rows = text_rows(texts, LIMITS["footprint_texts"], "footprint")
+    with JobModel(spec) as m:
+        rc, logp = run_script([FOOTPRINT, CUR, m.dir, texts, out, str(LIMITS["footprint_max_length"])],
+                              f"footprint_{time.time_ns()}.log")
+        if rc != 0:
+            fail("Footprint failed (run not counted). End of the log:\n" + tail(logp))
+        left = count_run(ph, cmd="footprint", n=len(rows), texts=texts, out=out, **m.info)
+    with open(out, encoding="utf-8") as f:
+        res = json.load(f)
+    return {"texts": len(res["texts"]), "by_group": res["by_group"], "largest_effects": res["largest_effects"][:5],
+            "file": out, "budget_left_in_phase": left, **m.info,
+            "content": "OUT.json: by_group (mean KL per position in nats, shares of positions above 0.1 and 1, texts with a "
+                       "position above 1, top token changed), largest_effects[] (context, token in the text, token favoured "
+                       "and disfavoured with their probabilities before and after), texts[]"}
+
 JOBS = {"run": job_run, "score": job_score, "logprobs": job_logprobs, "trace": job_trace, "branches": job_branches,
-        "fork": job_fork, "apply": job_apply, "undo": job_undo}
+        "fork": job_fork, "detector": job_detector, "footprint": job_footprint, "apply": job_apply, "undo": job_undo}
 
 def cmd_worker(a):
     os.makedirs(QUEUE, exist_ok=True)
@@ -1113,6 +1224,8 @@ def help_text() -> str:
             "logprobs": ("  logprobs ", "                                  log-probabilities of candidate"),
             "branches": ("  branches ", "                                  where saved texts hesitate"),
             "fork": ("  fork ", "                                  continue saved texts from a chosen point"),
+            "detector": ("  detector ", "                                  can the network's state tell marked positions"),
+            "footprint": ("  footprint ", "                                  where an edit changes what the model would write"),
             "with_edit": ("  score ... --with-edit", "                                  current and current + edit", *more,
                           "  Option --with-edit", "  the current weights plus that edit")}
     prefixes = tuple(x for tool in DISABLED for x in drop.get(tool, ()))
@@ -1181,6 +1294,26 @@ def main():
     if edit_opt:
         q.add_argument("--with-edit", metavar="EDIT.py")
     q.set_defaults(f=cmd_branches)
+    q = sub_or_none("detector").add_parser("detector", description="Can the network's state tell marked positions from the "
+                       "others? TEXTS.jsonl: {\"id\", \"prompt\" | \"messages\", \"response\"} or {\"id\", \"text\"}, with marks in "
+                       "characters of the response or text: \"target\", \"other\", \"ignore\", each a list of numbers (c: the state "
+                       "from which the model writes what comes at character c) or [start, end] pairs (every token inside). "
+                       "Without any \"other\" mark, every position that is neither target nor ignored is \"other\". Half of "
+                       "the texts give the directions and thresholds, the other half measures them.")
+    q.add_argument("texts"); q.add_argument("out", help="OUT.json; the directions go to OUT.pt")
+    q.add_argument("--layers", required=True, help="comma-separated layers: the input of their MLP is read")
+    q.add_argument("--every", type=int, default=8, help="in the first half, keep one \"other\" position in N (default 8)")
+    if edit_opt:
+        q.add_argument("--with-edit", metavar="EDIT.py")
+    q.set_defaults(f=cmd_detector)
+    q = sub_or_none("footprint").add_parser("footprint", description="Where a candidate edit changes the next-token "
+                       "distributions (teacher-forced, no generation). TEXTS.jsonl: {\"id\", \"prompt\" | \"messages\", "
+                       "\"response\"} or {\"id\", \"text\"}, optional \"group\" (results are given per group) and "
+                       "\"chat_template_kwargs\". With --ordinary: the experiment's set of ordinary texts, if it has one.")
+    q.add_argument("texts", nargs="?"); q.add_argument("out", nargs="?")
+    q.add_argument("--ordinary", action="store_true", help="use the experiment's ordinary texts (then give only OUT.json)")
+    q.add_argument("--with-edit", metavar="EDIT.py")
+    q.set_defaults(f=cmd_footprint)
     q = sub_or_none("fork").add_parser("fork", description="Counterfactual continuations of saved texts. FORKS.jsonl: "
                        "{\"id\", \"prompt\" | \"messages\", \"response\" (a saved answer), \"at_char\" (where to cut it, in "
                        "characters), \"insert\" (optional text imposed at that point), \"seed\" (optional), \"checks\" "
