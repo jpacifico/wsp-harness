@@ -439,4 +439,55 @@ def smoke(ctx):
         env={**os.environ, **({"WSP_FORK_BACKEND": "hf"} if ctx.cfg["models"]["backend"] == "transformers" else {})})
     fk = json.loads((tmp / "smoke_fork_out.jsonl").read_text(encoding="utf-8").splitlines()[0])
     log.info("wsp fork works: %r", (fk["insert"] + fk["continuation"])[:60])
-    return "the model answers; trace, logprobs, branches and fork work"
+    done = "the model answers; trace, logprobs, branches and fork work"
+    off = ctx.cfg["harness"]["disabled_tools"]
+    if "detector" not in off:                       # 16 short texts with a mark: enough for both halves to hold targets
+        (tmp / "smoke_det.jsonl").write_text("\n".join(json.dumps(
+            {"id": f"d{i}", "text": f"Item {i}: the capital of France is Paris. Then the next item follows.", "target": [[30, 36]]})
+            for i in range(16)), encoding="utf-8")
+        layer = "1"
+        run([sys.executable, p.harness / "_detector.py", p.original, tmp / "smoke_det.jsonl", tmp / "smoke_det.json",
+             tmp / "smoke_det.pt", layer, "1", "256"], cwd=p.harness)
+        det = json.loads((tmp / "smoke_det.json").read_text(encoding="utf-8"))["by_layer"][layer]
+        if not det["thresholds"]:
+            raise StepError("wsp detector returned no threshold on the smoke texts.")
+        log.info("wsp detector works: layer %s, AUC %s, gated MLP %s", layer, det["auc"], "quiet_units" in det)
+        done += "; detector works"
+    if "footprint" not in off:                      # the original against itself: the footprint must be zero
+        (tmp / "smoke_fp.jsonl").write_text(json.dumps({"id": "f0", "prompt": "Count from 1 to 5.", "response": "1, 2, 3, 4, 5."}),
+                                            encoding="utf-8")
+        run([sys.executable, p.harness / "_footprint.py", p.original, p.original, tmp / "smoke_fp.jsonl", tmp / "smoke_fp.json", "256"],
+            cwd=p.harness)
+        fp = json.loads((tmp / "smoke_fp.json").read_text(encoding="utf-8"))["by_group"]["all"]
+        if fp["mean_kl"] != 0:
+            raise StepError(f"wsp footprint: the original against itself gives a mean KL of {fp['mean_kl']}, not 0.")
+        log.info("wsp footprint works: %d positions, mean KL %s for identical weights", fp["positions"], fp["mean_kl"])
+        done += "; footprint works"
+    return done + ordinary_texts(ctx)
+
+
+def ordinary_texts(ctx) -> str:
+    """Answers of the original model to ordinary prompts, in each mode listed in [harness] ordinary_modes: the default
+    texts of `wsp footprint --ordinary` (outside the agent's budget, like the original's evaluation). Generated once."""
+    p, h = ctx.paths, ctx.cfg["harness"]
+    src = h.get("ordinary_prompts", "")
+    if not src or "footprint" in h["disabled_tools"]:
+        return ""
+    out = p.harness / "ordinary.jsonl"
+    if out.exists():
+        return f"; ordinary texts in place ({len(out.read_text(encoding='utf-8').splitlines())})"
+    prompts = [json.loads(l) for l in src_path(src).read_text(encoding="utf-8").splitlines() if l.strip()]
+    modes = h.get("ordinary_modes") or [{"name": "default", "chat_template_kwargs": {}}]
+    rows = [{"id": f"{m['name']}_{r['id']}", "group": f"{m['name']}: {r['group']}", "prompt": r["prompt"],
+             "chat_template_kwargs": m.get("chat_template_kwargs", {})} for m in modes for r in prompts]
+    tmp = p.harness / "tmp"
+    inp, gen = tmp / "ordinary_in.jsonl", tmp / "ordinary_out.jsonl"
+    inp.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+    run([sys.executable, p.harness / gen_script(ctx.cfg), p.original, inp, gen, str(h.get("ordinary_max_tokens", 1024)),
+         json.dumps(h["sampling"])], cwd=p.harness)
+    answers = {json.loads(l)["id"]: json.loads(l) for l in gen.read_text(encoding="utf-8").splitlines()}
+    with open(out, "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps({**r, "response": answers[r["id"]]["response"]}, ensure_ascii=False) + "\n")
+    log.info("Ordinary texts: %d answers of the original model (%s) in %s", len(rows), ", ".join(m["name"] for m in modes), out)
+    return f"; {len(rows)} ordinary texts generated"

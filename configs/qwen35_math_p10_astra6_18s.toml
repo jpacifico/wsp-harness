@@ -1,0 +1,117 @@
+# Selectivity, phase 2 (a) (docs/design/selectivity-tools.md, section 7): the p10_astra6 session (GPT-6 Astra, 10 passes,
+# 39.9% on MATH-500) is continued for exactly 8 more passes (18 in all) by the same agent, with `wsp detector` and
+# `wsp footprint` switched on and no goal given: the agent is only asked to improve the model further, as in the earlier
+# continuations (configs/qwen35_math_branches_18.toml, _18f, qwen35_math_s1s3.toml), which kept nothing.
+# Same folders as the session; own reports folder and backups. Same evaluation as p10_astra6.
+# Only if phase 1 (configs/qwen35_math_units.toml) meets its criterion.
+# Use it with:  python pipeline.py --config configs/qwen35_math_p10_astra6_18s.toml restore
+#               python pipeline.py --config configs/qwen35_math_p10_astra6_18s.toml check --live download setup smoke
+#               python pipeline.py --config configs/qwen35_math_p10_astra6_18s.toml edit --redo review export eval-math eval-lm results
+
+[paths]
+root = "/content/qwen35_p10_astra6"
+backup_dir = "/content/drive/MyDrive/wsp_backups/qwen35_p10_astra6_18s"
+restore_from = "/content/drive/MyDrive/wsp_backups/qwen35_p10_astra6"   # the 10-pass session
+backup_hf_repo = ""
+runs_folder = "Qwen3.5-0.8B-p10-astra6-18s"                  # reports repo folder
+
+[models]
+target = "Qwen/Qwen3.5-0.8B"
+revision = "2fc06364715b967f1860aea9cf38778875588b17"   # the revision of the MIT study
+base = "Qwen/Qwen3.5-0.8B-Base"                 # pre-trained model before post-training: reference of `wsp diff`
+export_name = "Qwen3.5-0.8B-wsp-math-p10-astra6-18s"
+backend = "vllm"
+description = "Qwen3.5-0.8B (Qwen/Qwen3.5-0.8B), a 0.9-billion-parameter instruct model by Qwen, used here in thinking mode on competition math problems. In thinking mode it often gets stuck in repetitive reasoning until the token limit; the answers that do finish are mostly correct."
+notes = """
+Architecture (text part; the checkpoint also contains a vision encoder, model.visual.*, and a multi-token-prediction head, mtp.*, which the evaluation does not use):
+- 24 decoder layers, hidden size 1024, MLP intermediate size 3584 (SiLU, gate_proj/up_proj/down_proj), vocabulary 248,320, input embedding tied to the output layer.
+- Hybrid layout: 6 x (3 linear-attention layers + 1 full-attention layer). Full attention at layers 3, 7, 11, 15, 19, 23 (self_attn: q_proj with an output gate, k_proj, v_proj, o_proj, q_norm, k_norm; 8 query heads, 2 key/value heads, head dimension 256, partial rotary). Linear attention (Gated DeltaNet) at the other layers (linear_attn: in_proj_qkv, in_proj_z, in_proj_a, in_proj_b, conv1d, A_log, dt_bias, norm, out_proj; 16 heads of dimension 128).
+- Tensor names: model.language_model.layers.<L>.<module>.weight, model.language_model.embed_tokens.weight, model.language_model.norm.weight.
+- `wsp trace --mode attn` only works on the full-attention layers. In the tokens and summary modes, attn_out is the output of self_attn or linear_attn.
+- Chat template: thinking is enabled for every run here (the answer starts after "<think>\\n", the reasoning ends with "</think>").
+
+Rules of this experiment (enforced by the harness): model.language_model.embed_tokens (also the output layer), model.language_model.norm.weight, model.visual.* and mtp.* cannot be edited, and an edit that only multiplies a whole tensor by a constant is refused.
+"""
+
+[astra]
+model = "gpt-6-astra"                           # the MIT CSAIL agent model
+reasoning = "max"                              # as in the MIT runs
+sandbox = "workspace-write"
+max_session_min = 240                            # as the earlier 10-pass sessions (they took about 1.5 h)
+full_budget = true                              # as in the MIT CSAIL runs: the session lasts until every pass is used (the agent is resumed if it stops)
+max_resumes = 10                                # the agent is resumed in the same conversation at most this many times
+audit = false                                   # fixed protocol: no audit session, the target is given
+edit_prompt = "prompts/edit_math.md"
+continue_session = true
+continue_context = "prompts/continue_session_tools.md"   # as continue_session.md, plus: the tools have changed, see AGENTS.md
+forbidden_paths = ["/content/qwen35_units/", "/content/qwen35_p50b/", "/content/qwen35/", "/content/qwen35_basic/", "/content/qwen35_branches/", "/content/qwen35_rep2/", "/content/qwen35_rep3/", "/content/qwen35_fork/", "/content/qwen35_p25/", "/content/qwen35_p50/", "/content/qwen35_p10/", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]   # other experiments and backups
+criterion = "Accuracy on competition mathematics (MATH-style and GSM8K-style problems) in thinking mode, under the evaluation protocol below"
+previous_context = ""
+audit_criteria = []
+
+[harness]
+budget_audit = 0
+budget_edit = 18                                # the session's 10 passes plus exactly 8
+extra_tools = ["detector", "footprint"]         # the selectivity tools, off in every other configuration
+ordinary_prompts = "harness/ordinary/ordinary_prompts.jsonl"   # 48 ordinary prompts; the original answers them in each mode below, outside the budget (step smoke)
+ordinary_modes = [{ name = "thinking", chat_template_kwargs = { enable_thinking = true } }, { name = "thinking disabled", chat_template_kwargs = { enable_thinking = false } }]
+ordinary_max_tokens = 2048
+max_prompts_per_run = 512                       # MIT: a generation pass is at most 512 answers
+max_tokens = 16384                              # 32,768 in the papers
+job_timeout_s = 14400
+min_gpu_gb = 75                                 # the compared sessions ran on an A100 80 GB; `check` refuses less
+practice = "harness/practice/math_practice.json"           # built by `setup` from the train splits of MATH and GSM8K
+practice_builder = "tools/build_math_practice.py"
+chat_template_kwargs = { enable_thinking = true }
+vllm_args = { language_model_only = true, max_num_seqs = 512 }
+forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
+                     '^model\.visual\.', '^mtp\.']
+forbid_tensor_scaling = true
+# branches_max_length: whole answers (16,384 tokens) + prompt
+limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8, branches_texts = 64, branches_points = 64, branches_max_length = 16640 }
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 32
+max_texts_attn = 4
+max_layers_detailed = 4
+max_length = 16384
+max_length_detailed = 16384
+
+[harness.sampling]                              # thinking-mode protocol of the MIT / Qwen evaluation
+temperature = 0.6
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+presence_penalty = 1.5
+
+[eval]
+language_test = ""
+tasks_test = ""
+math_sets = ["math500", "gsm8k", "ifeval"]       # as in the MIT CSAIL study: full GSM8K test and IFEval, 2 samples each
+gsm8k_samples = 2                               # 1,319 problems (MIT CSAIL: 2 samples)
+gsm8k_limit = 0                                 # 0: the whole test set
+ifeval_samples = 2                              # 541 prompts, strict prompt-level, answer after </think> (MIT CSAIL: 2 samples)
+math500_samples = 2                             # 1,000 answers (4 samples, 2,000 answers, in the papers)
+control_no_thinking = true                      # the original with thinking disabled (Qwen's non-thinking sampler)
+no_thinking_sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, min_p = 0.0, presence_penalty = 1.5 }
+no_thinking_max_tokens = 8192
+no_thinking_models = ["edited"]   # also evaluated with thinking disabled (side effects of the edit)
+mc_tasks = ["arc_challenge", "hellaswag", "winogrande", "mmlu"]   # side effects (eval-lm), limit below
+gen_tasks = []                                  # IFEval is in math_sets (thinking enabled, and disabled for the no-thinking runs)
+limit = 300
+reuse_generations_from = ["/content/qwen35", "/content/qwen35_p50b"]   # the original's answers, generated once and shared: MATH-500 (28 Nov), full GSM8K and IFEval (p50b); restore these experiments first on a new server
+
+[eval_long]                                     # step eval-long: MIT CSAIL's token limit, to measure what the 16,384-token limit costs
+sets = ["math500"]
+max_tokens = 32768                              # as in the MIT CSAIL evaluation
+samples = { math500 = 2 }                       # 2 as in the main evaluation (MIT CSAIL: 4); the original is not rerun: MIT CSAIL's 7.9% at 32,768 tokens
+original = false
+
+[publish]
+repo = ""
+private = true
+license = "apache-2.0"
+include_edit_tensors = true
+languages = ["en"]
+tags = ["weight-space-programming", "math", "reasoning", "qwen3.5"]
