@@ -10,3 +10,5 @@ harness/practice/math_practice.json
 harness/practice/format_practice.json
 eval/probes/
 harness/practice/deepseek_fr_practice.json
+# Built by tools/build_facts_sets.py (nothing downloaded)
+harness/practice/facts_practice.json
