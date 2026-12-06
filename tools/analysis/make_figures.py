@@ -1,7 +1,7 @@
 """Figures of the article (docs/article/figures/). Usage: python make_figures.py OUT_DIR
 Style: benchmark charts of model launches. Our result in one accent colour, every other bar in grey, values on top
 in a monospace font, a light horizontal grid with its scale.
-Numbers: MATH-500, Qwen3.5-0.8B with thinking enabled; see docs/results/2026-11-28-qwen35-math-calibration.md.
+Numbers: MATH-500, Qwen3.5-0.8B with thinking enabled; see docs/results/ and docs/design/selectivity-tools.md.
 """
 import sys
 from pathlib import Path
@@ -19,17 +19,20 @@ ACCENT = "#2b79d6"            # our result (dataviz reference palette, slot 1)
 GREY = "#b4b4b4"              # everything else
 MONO = "DejaVu Sans Mono"     # values and scale
 
-# (label, accuracy %, ours)
+# The 10-pass comparison, every bar at the budget all the reported experiments share.
+# Numbers: docs/results/2026-11-28-qwen35-math-calibration.md and docs/results/2026-12-03-budget-series.md.
+# (label, accuracy %, WSP-Harness)
 bars = [
     ("Qwen3.5-0.8B\noriginal", 8.5, False),
     ("GPT-6 Astra\n(MIT CSAIL)¹", 12.3, False),
     ("GPT-6.2 Astra\nbasic tools²", 15.0, False),
     ("Claude Mythos 5.1\n(Keyvan.ai)³", 30.9, False),
-    ("GPT-6.2 Astra\n+ WSP-Harness\n(full)⁴", 42.0, True),
+    ("GPT-6 Astra\n+ WSP-Harness⁴", 39.9, True),
+    ("GPT-6.2 Astra\n+ WSP-Harness⁴", 47.4, True),
 ]
 
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "text.color": TEXT})
-fig, ax = plt.subplots(figsize=(8.0, 5.0), dpi=220)
+fig, ax = plt.subplots(figsize=(9.4, 5.1), dpi=220)
 fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
 x = range(len(bars))
 for xi, (label, acc, ours) in zip(x, bars):
@@ -37,18 +40,18 @@ for xi, (label, acc, ours) in zip(x, bars):
     ax.text(xi, acc + 0.9, f"{acc:.1f}%", ha="center", va="bottom", family=MONO, fontsize=11.5,
             fontweight="bold" if ours else "normal", color=TEXT if ours else TEXT2, zorder=4)
 ax.set_xticks(list(x))
-ax.set_xticklabels([b[0] for b in bars], fontsize=10.5)
+ax.set_xticklabels([b[0] for b in bars], fontsize=9.8)
 for lbl, (_, _, ours) in zip(ax.get_xticklabels(), bars):
     lbl.set_color(TEXT if ours else TEXT2)
     if ours:
         lbl.set_fontweight("bold")
-ax.set_ylim(0, 50)
+ax.set_ylim(0, 55)
 ax.set_yticks(range(0, 51, 10))
 ax.set_yticklabels([str(v) for v in range(0, 51, 10)], family=MONO, fontsize=9.5, color=TEXT2)
 ax.yaxis.grid(True, color=GRID, lw=0.9, zorder=0)
 ax.set_axisbelow(True)
-for s in ("top", "right", "left"):
-    ax.spines[s].set_visible(False)
+for sp in ("top", "right", "left"):
+    ax.spines[sp].set_visible(False)
 ax.spines["bottom"].set_color(AXIS)
 ax.spines["bottom"].set_linewidth(1.3)
 ax.tick_params(axis="x", length=0, pad=6)
@@ -57,14 +60,16 @@ ax.set_xlim(-0.6, len(bars) - 0.4)
 fig.text(0.03, 0.945, "MATH-500, 10 passes of weight editing", fontsize=15, fontweight="bold", color=TEXT, ha="left")
 fig.text(0.03, 0.895, "Qwen3.5-0.8B with thinking enabled · accuracy (%)", fontsize=10.5, color=TEXT2, ha="left")
 fig.text(0.03, 0.015,
-         "¹ Published figure (MIT CSAIL, 32,768 tokens, 4 samples per problem). The other bars are measured under our\n"
-         "protocol: 16,384 tokens, 2 samples per problem, 1,000 answers per model; standard errors 1.1 to 2.0 points.\n"
-         "² Same agent and budget in WSP-Harness with its basic tools, without wsp branches (a session with the extended tools: 13.1%).\n"
-         "³ Edit published by K. Hardani (Keyvan.ai), measured here under our protocol (32.5% published).\n"
-         "⁴ Full harness: the extended tools plus wsp branches. Best of two sessions; the other reached 32.2%.",
+         "¹ Published figure (MIT CSAIL, 32,768 tokens, 4 samples per problem). The other bars are measured under this study's\n"
+         "protocol: 16,384 tokens, 2 samples per problem, 1,000 answers per model; standard errors about 2 points. One session per bar.\n"
+         "² WSP-Harness with its basic tools, without wsp branches (a session with the extended tools: 13.1%).\n"
+         "³ Edit published by K. Hardani (Keyvan.ai), measured here under this study's protocol (32.5% published).\n"
+         "⁴ Full harness. GPT-6 Astra is the agent model of the MIT CSAIL study. With the first version of the harness,\n"
+         "   GPT-6.2 Astra reached 42.0% and 32.2% in two sessions (section 3).",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
-fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.30)
+fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.31)
 fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
+plt.close(fig)
 print("wrote", OUT / "math500_accuracy.png")
 
 # Thumbnail of the article (cover image on hf.co/blog and in link previews), 1200 x 648 pixels.
@@ -110,7 +115,7 @@ bg.text(L, 572, "FANNING THE SPARKS\nOF WEIGHT-SPACE\nPROGRAMMING", ha="left", v
         fontweight="bold", color="white", linespacing=1.08)
 bg.text(L, 352, "AN OPEN HARNESS FOR\nWEIGHT-EDITING AI AGENTS", ha="left", va="top", fontsize=17, fontweight="bold",
         color="#ffc14d", linespacing=1.25)
-bg.text(L, 176, "QWEN3.5-0.8B ON MATH-500: 8.5% → 42%", ha="left", va="baseline", fontsize=12.2, fontweight="bold",
+bg.text(L, 176, "QWEN3.5-0.8B ON MATH-500: 8.5% → 51%", ha="left", va="baseline", fontsize=12.2, fontweight="bold",
         color="#ffd88a")
 bg.add_patch(FancyBboxPatch((L, 60), 290, 60, boxstyle="round,pad=0,rounding_size=30", fc="#ffb347", ec="none"))
 bg.text(L + 145, 90, "WSP-Harness", ha="center", va="center", fontsize=12.5, fontweight="bold", color="#1a1300")

@@ -1,13 +1,18 @@
 <!--
 Source of the Hugging Face article https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming
-Numbers come from docs/results/2026-11-28-qwen35-math-calibration.md and the runs repo; keep them in sync.
+Numbers come from docs/results/ (2026-11-28-qwen35-math-calibration.md, 2026-12-03-budget-series.md), docs/design/ and
+the runs repo; keep them in sync.
 Writing rules: introduce every actor and concept before using it; always name the model AND the mode
 (original or edited; thinking enabled or disabled); no project shorthand.
+Rework in progress (2026-12-06): the text down to the end of section 2 is the new version; sections 3 to 12 below
+are still the text of 2026-12-02 and are being rewritten (new plan: 3 the tool, 4 the budget with MIT CSAIL's agent
+model, 5 a newer agent model and a hidden cost, 6 from a matrix to one neuron, 7 where it does not work yet,
+8 limits, 9 what comes next, conclusion, reproduce, references).
 -->
 
 # Fanning the Sparks of Weight-Space Programming
 
-**WSP-Harness, an open harness for weight-editing agents: same agent model, same pass budget, and the edited Qwen3.5-0.8B goes from 13–15% to 32–42% on MATH-500**
+**WSP-Harness, an open harness for weight-editing agents. With the same agent model and the same 10-pass budget as the MIT CSAIL study, the edited Qwen3.5-0.8B goes from 12% to 40% on MATH-500. My best session reaches 51%.**
 
 💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 [Model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)
 
@@ -17,22 +22,37 @@ Some AI agents can now fix a flaw in another model by reading its weights and ed
 
 In November 2026, a study from MIT CSAIL showed it was possible. With a first budget of 10 passes, the GPT-6 Astra model, run as an agent through OpenAI's Codex CLI, raised the edited model from about 8% to 12.3% on competition math problems (MATH-500). Five days later, a report by Keyvan.ai ran the same task at the same budget, with an agent powered by Anthropic's Claude Mythos 5.1: the edited model reached 32.5%. Both studies then gave their agent more passes, reaching 48.1% with 50 passes (MIT CSAIL) and 58.7% with 18 passes and a goal set by the experimenter (Keyvan.ai).
 
-**In this article, we focus on the 10-pass budget: it is the only pass budget shared by all the reported experiments, which makes it a useful reference point for comparison.** We built an open harness to run and measure such experiments under strict rules, and re-evaluated the published Mythos edits under our protocol. We then took Astra, whose result was the lower one, in its current version (GPT-6.2), and gave the agent it powers a new analysis tool, `wsp branches`, which shows where the model hesitates between two words and which blocks of the network tip the balance. With the harness's starting tools, the model edited by this agent reaches 13% and 15% (two sessions), close to GPT-6 Astra's result in the MIT CSAIL study. With the full harness (the starting tools plus `wsp branches`), it reaches 32% and 42% (two sessions): as good as or better than the published Mythos edit at the same budget.
+**I built WSP-Harness, an open harness to run and measure such experiments under strict rules, and used it to ask a practical question: under which conditions does a weight-editing agent succeed?** I ran the task of the MIT CSAIL study many times, changing one thing at a time.
 
-This article explains the setting, the tool, the results and their limits.
+- **The harness.** With the study's own agent model (GPT-6 Astra) and its budgets, the edited model reaches 39.9% with 10 passes and 36.2% with 25, against 12.3% and 14.1% in the study. With 50 passes it is the other way round: 24.4%, against 48.1%.
+- **One tool.** In a controlled comparison (same agent model, same 10 passes), one analysis tool changes the outcome. `wsp branches` shows where the model hesitates between two words and which blocks of the network tip the balance: the edited model reaches 13% and 15% without it, 32% and 42% with it.
+- **A newer agent model.** With GPT-6.2 Astra, the edited model reaches 47.4% in 10 passes, the level the MIT CSAIL study reached in 50. But this edit costs 14 points when the model is used with thinking disabled: a cost the agent could not see, and that my evaluation shows.
+- **A finer edit.** Given tools to build an edit that acts only in a chosen situation, the agent replaced the weights of a single neuron. The edited model reaches 51.1% on MATH-500 and 67.4% on a second math test, GSM8K, with no measurable cost elsewhere. It is my best session, and the model I publish.
+- **A second model, a flaw nobody had solved.** DeepSeek-R1-Distill-Qwen-1.5B, asked in French, often answers in English. After rejecting its own repair three times because it cost accuracy, the agent found out why, and built an edit of 27,641 weights: on questions it never saw, French final answers go from 27% to 75% on general questions, with English untouched and no measurable loss of accuracy.
+
+This article explains the setting, the harness, these results and their limits.
 
 ## Key results at a glance
 
-![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT CSAIL, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools 15.0% (a session with the extended tools reached 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6.2 Astra with the full harness 42.0% (best of two sessions; the other reached 32.2%)](figures/math500_accuracy.png)
+<!-- A second figure (by pass budget, with the 18-pass model) will follow. -->
+![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT CSAIL, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools 15.0% (a session with the extended tools reached 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6 Astra in WSP-Harness 39.9%; GPT-6.2 Astra in WSP-Harness 47.4%](figures/math500_accuracy.png)
 
-Every score in this article is that of the model under study, Qwen3.5-0.8B: original, or edited by an agent powered by one of three language models (GPT-6 Astra, GPT-6.2 Astra or Claude Mythos 5.1). Unless stated otherwise, numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison within our protocol is made on the same questions, answer by answer. Published scores are labelled as such. A *standard error* measures the uncertainty of a score due to the choice of questions and samples; a difference larger than about two standard errors is very unlikely to come from that alone. It says nothing about the variation between agent sessions, which two sessions per condition can only estimate roughly.
+Every score in this article is that of the model under study, Qwen3.5-0.8B: original, or edited by an agent powered by one of three language models (GPT-6 Astra, GPT-6.2 Astra or Claude Mythos 5.1). Unless stated otherwise, numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison within my protocol is made on the same questions. Published scores are labelled as such. A *standard error* measures the uncertainty of a score due to the choice of questions and samples; a difference larger than about two standard errors is very unlikely to come from that alone. It says nothing about the variation between agent sessions: unless stated otherwise, each setting was run once.
 
-1. **The full harness changes the result.** All four comparisons go the same way: each session with the full harness beats each session with the starting tools, by 17 to 29 points (**+23 points** on average). The worst session with the full harness (32.2%) scores more than twice the best session with the starting tools (15.0%). Within each comparison, the gap is far beyond the noise between questions (11 to 17 standard errors); with two sessions per condition, the variation between sessions (9.8 points with the full harness) is the larger uncertainty.
-2. **With the full harness, Astra's repair matches or beats the published Mythos repair at the same budget.** Edited by Astra's two sessions, the model reaches 32.2% and 42.0%, against 30.9% for the published 10-pass edit by Claude Mythos 5.1, re-evaluated under our protocol. The lower session cannot be told apart from it (+1.3 points, standard error 1.4); the best session is ahead by 11.1 points (standard error 1.5). This compares specific edits, not the two models behind the agents.
-3. **The repair carries over to another test.** On GSM8K test problems (the agent practised on GSM8K training problems, never on these), the model edited in session 1 goes from 14.7% to 69.3% (+54.7 points, standard error 3.0). It then does better with thinking enabled than the original model does with thinking disabled (+13.3 points, standard error 3.2): on GSM8K, thinking becomes worthwhile instead of harmful. On MATH-500 it is not there yet: 42.0% with thinking enabled, against 46.0% for the original model with thinking disabled.
-4. **The agent finds the right mechanism without being told it.** In both sessions, it traced the loops to the model restarting with the word "Wait" and acted on it. One caveat: the tool's built-in help named "Wait" as an example word (section 10). The first step of its repair alone gives 36.2%, close to the 36.1% of a change we built ourselves from the tool's output.
-5. **Controls support the mechanism.** Removing a random direction of the same size from the same three layers does nothing (8.0%, against 8.5% for the original), which points to the "Wait" direction itself. General knowledge and reasoning benchmarks (ARC-Challenge, HellaSwag, WinoGrande, MMLU) show no measurable change.
-6. **Limits, stated up front.** One model and one task; two sessions per condition, which differ by 9.8 points with the full harness, and two baseline sessions with different starting tools; a tool designed knowing the published Mythos repair, with a hint left in its help; and a probable small cost (1.5 to 5 points, not significant on its own) when the edited model is used with thinking disabled.
+1. **Same agent model, same budget, another harness.** GPT-6 Astra is the agent model of the MIT CSAIL study. In WSP-Harness, the model it edits scores higher with 10 and 25 passes, and lower with 50. GSM8K and IFEval show the same pattern (section 4).
+
+   | Budget | MIT CSAIL study (published) | WSP-Harness | WSP-Harness, at the study's token limit |
+   |---|---|---|---|
+   | 10 passes | 12.3% | 39.9% | 43.3% |
+   | 25 passes | 14.1% | 36.2% | 39.4% |
+   | 50 passes | 48.1% | 24.4% | not measured |
+
+2. **One tool changes the outcome.** With 10 passes and the same agent model (GPT-6.2 Astra), the edited model scores 13.1% and 15.0% without `wsp branches`, and 32.2% and 42.0% with it. Each session with the tool beats each session without it, by 17 to 29 points. Both match or beat the published 10-pass edit by Claude Mythos 5.1 (30.9% under my protocol).
+3. **A newer agent model goes further, at a cost it could not see.** With GPT-6.2 Astra and the current harness, 10 passes give 47.4% (48.2% at the token limit of the MIT CSAIL study, which reached 48.1% with 50 passes: a tie, with a newer agent model). But with thinking disabled, this edited model falls to 31.9% on MATH-500, against 46.0% for the original. The agent had no way to see that cost. The harness's final evaluation shows it.
+4. **A finer edit: the weights of one neuron.** I continued that session for 8 passes, with two more tools and no goal given. The agent replaced the weights of a single neuron, which pushes the model to end its reasoning when it re-opens a calculation. MATH-500 goes from 47.4% to 51.1% (+3.7 points, standard error 1.4) and GSM8K from 60.1% to 67.4% (+7.3, standard error 1.0). IFEval and the scores with thinking disabled do not move. The form of this edit was described to the agent by the harness (section 6). The resulting model is [published](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B).
+5. **A second model and flaw: DeepSeek-R1-Distill-Qwen-1.5B answering in English to French prompts.** No solution had been published, and the agent's instructions were neutral. On 780 test prompts, the share of French final answers rises from 26.7% to 74.6% on French general questions (+46.7 points, standard error 8.4) and from 67.6% to 77.1% on French math problems (+9.0, standard error 2.8). English answers and English accuracy do not change; accuracy on French math moves by −2.8 points (standard error 2.7), within the noise (section 7).
+6. **Sessions vary, so I measured by how much.** Four identical 11-pass sessions (GPT-6 Astra) gave 30.8%, 35.3%, 38.1% and 39.4%: a standard deviation of 3.8 points. A difference of a few points between two sessions says nothing. The gaps of results 1 and 2 are several times larger.
+7. **Limits, stated up front.** One validated task per model, two models. One session per setting. In the math sessions, two sentences of the agent's instructions may steer it toward the solution, and several tools were designed knowing the published edits (section 8). And these edits restore an ability the model already had: with thinking disabled, the original model solves 46.0% of MATH-500.
 
 ## 1. The setting
 
@@ -48,243 +68,285 @@ A language model's behaviour is set by its weights, learned during training. Whe
 
 In the setting studied here, there is no gradient-based training and no automated weight-fitting loop: examples serve to diagnose and to evaluate, not to train. The change touches a few weight matrices, a few percent of the weights at most. It can be read, checked and undone. It is closer to surgery than to retraining.
 
-Weight-space programming does not rule out gradients as such. Like the MIT CSAIL study presented below, we forbid them here, to isolate what an agent can do from the weights alone.
+Weight-space programming does not rule out gradients as such. Like the MIT CSAIL study presented below, I forbid them here, to isolate what an agent can do from the weights alone.
 
-A common kind of change is removing a *direction*. Inside the network, each word being processed is represented by a vector, which every layer reads and adds to. Some behaviours correspond to one direction in that vector space. If a layer's output matrix is changed so that it can no longer write along that direction, the layer can no longer push the model directly toward that behaviour (other layers still can). In equations, for a unit direction *u* and an output matrix *W*, the change is W' = W − u (uᵀW).
+A common kind of change is removing a *direction*. Inside the network, each word being processed is represented by a vector, which every layer reads and adds to. Some behaviours correspond to one direction in that vector space. If a layer's output matrix is changed so that it can no longer write along that direction, the layer can no longer push the model directly toward that behaviour (other layers still can). In equations, for a unit direction *u* and an output matrix *W*, the change is W' = W − u (uᵀW). This kind of change acts at every word. Section 6 presents a second kind, which acts only in a chosen situation: giving one neuron a new job.
 
 ### 1.2 The MIT CSAIL study and its test case
 
-In *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang and Khattab, MIT CSAIL, 2 November 2026), the authors gave this job to GPT-6 Astra, a large language model by OpenAI, run as an agent: through OpenAI's Codex CLI, it wrote Python code that the authors ran in a sandbox, turn after turn. Two kinds of AI therefore appear in this article: the **agent**, a language model run in a harness that lets it act, which does the repair; and the **model** being edited. For brevity, we then call each agent by the name of its model ("Astra", "Mythos"). One of their test cases became a reference point.
+In *Sparks of Weight-Space Programming* (Takehi, Teoh, Zhang and Khattab, MIT CSAIL, 2 November 2026), the authors gave this job to GPT-6 Astra, a large language model by OpenAI, run as an agent: through OpenAI's Codex CLI, it wrote Python code that the authors ran in a sandbox, turn after turn. Two kinds of AI therefore appear in this article: the **agent**, a language model run in a harness that lets it act, which does the repair; and the **model** being edited. For brevity, I then call each agent by the name of its model ("Astra", "Mythos"). One of their test cases became a reference point.
 
 - **The model to edit: Qwen3.5-0.8B**, a small open model (0.8 billion parameters) from Alibaba's Qwen team.
 - **Its two modes.** Like many recent models, it can answer in two modes:
   - *thinking enabled*: the model first writes out its reasoning (between `<think>` and `</think>` tags), then gives its answer;
   - *thinking disabled*: it answers directly.
 - **The flaw.** On competition math problems with thinking enabled, the model's reasoning goes round in circles. It keeps re-checking the same steps ("Wait, let me check again…") until it reaches the length limit, without ever giving an answer. The answers that do finish are almost always correct.
-- **The test.** MATH-500, a standard set of 500 competition math problems. The original model solves about 8% of them with thinking enabled.
-- **The budget.** The agent may run the model only in a limited number of batches, called *passes*: one pass is either up to 512 generated answers, or up to 1,024 existing texts read by the model without generating anything (called *teacher forcing*, useful to measure what the model would predict at each word). Reading the weights and analysing saved outputs is free. The reference budget is **10 passes**.
+- **The tests.** MATH-500, a standard set of 500 competition math problems: the original model solves about 8% of them with thinking enabled. The study also reports GSM8K (grade-school word problems) and IFEval (following formatting instructions).
+- **The budget.** The agent may run the model only in a limited number of batches, called *passes*: one pass is either up to 512 generated answers, or up to 1,024 existing texts read by the model without generating anything (called *teacher forcing*, useful to measure what the model would predict at each word). Reading the weights and analysing saved outputs is free. The study measured three budgets: 10, 25 and 50 passes.
 
-With 10 passes, GPT-6 Astra raised the score from 7.9% to 12.3%.
+On MATH-500, GPT-6 Astra raised the score from 7.9% to 12.3% with 10 passes, 14.1% with 25 and 48.1% with 50.
 
 ### 1.3 Claude Mythos 5.1: a much better repair
 
 On 7 November 2026, Keyvan Hardani (Keyvan.ai) published a report on Zenodo ([doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) in which an agent powered by **Claude Mythos 5.1**, a model by Anthropic, did the same task in the report's own harness.
 
-- **With 10 passes, Mythos's repair took the model to 32.5%**, more than 2.5 times GPT-6 Astra's result. Its repair was very small. Mythos noticed that the loops restart on the word "Wait", the word the model writes when it begins to re-check its reasoning. It removed three directions tied to that word from the attention output of three layers of the network (layers 15, 19 and 23).
-- **With 8 more passes (18 in total), it reached 58.7%.** For that second step, the experimenter gave the agent a precise goal: build a small circuit that detects repetition and ends the reasoning.
+- **With 10 passes, Mythos's repair took the model to 32.5%**, more than 2.5 times GPT-6 Astra's result at that budget. Its repair was very small. Mythos noticed that the loops restart on the word "Wait", the word the model writes when it begins to re-check its reasoning. It removed three directions tied to that word from the attention output of three layers of the network (layers 15, 19 and 23).
+- **With 8 more passes (18 in total), it reached 58.7%.** For that second step, the experimenter gave the agent a precise goal: build a small circuit that detects repetition and ends the reasoning. This result shows what the model can reach. It does not show what an agent finds on its own, and I never use it as a comparison between agents.
 
 ### 1.4 The question
 
 Why did one agent find the right repair and the other did not? Is it only a matter of the model behind the agent being more capable, or does the environment matter: the tools, the rules, the way results are measured? It could also be ordinary variation from one session to the next.
 
-In the response to comments they added on 12 November, Takehi et al. expect weight-space programming to progress partly by composing and improving techniques from interpretability research. `wsp branches` (section 5) tests that idea: it packages a classic technique, direct logit attribution, as a tool for the agent.
+In the response to comments they added on 12 November, Takehi et al. expect weight-space programming to progress partly by composing and improving techniques from interpretability research. That is the idea I test: my tools package known interpretability techniques so that an agent can use them.
 
-To answer, we needed a setting where agents and tools can be compared fairly: same agent model, same task, same budget, and only the tools changing. That is what we built.
+My subject is therefore practical: **how can agents carry out applied interpretability, and under which conditions do they succeed?** To answer, I needed a setting where one condition changes at a time, with the same task, the same rules and the same final evaluation. That is what I built (section 2). I then changed four things, one at a time:
 
-**Why we compare at 10 passes.** The budget changes the result a lot: in the MIT CSAIL study, the model edited by GPT-6 Astra reached 12.3% with 10 passes, 14.1% with 25 and 48.1% with 50. We compare agents and tools at 10 passes, for three reasons.
+1. **the tools** given to the agent, at a fixed budget of 10 passes (section 3);
+2. **the pass budget**, with the agent model of the MIT CSAIL study and its three budgets, 10, 25 and 50 passes (section 4);
+3. **the version of the agent model** (section 5);
+4. **the kind of edit** the agent can write (section 6).
 
-1. **It is the only budget measured for every agent.** The MIT CSAIL study measured 10, 25 and 50 passes, the Keyvan.ai report 10 and 18.
-2. **It is the reference budget of the MIT CSAIL study, and it is affordable.** A 10-pass session and its evaluation take a few hours on one GPU; a 50-pass session would be about five times longer.
-3. **It is where help from the environment should show.** The score of the model edited by GPT-6 Astra barely moved up to 25 passes, then jumped: given enough passes, the agent seems to get there on its own. With 10 passes there is no room to grope, so a tool that helps find the cause of a flaw should matter most when the budget is tight.
+Section 7 repeats the experiment on a second model and a flaw whose solution nobody knew, and section 8 states the limits.
 
 ## 2. WSP-Harness: a fair, controlled setting
 
 WSP-Harness runs an agent on a weight-editing task under fixed rules, and measures the result.
 
 - **The agent works in a sandbox.** It can read every weight, write and run its own analysis scripts, and propose changes. It cannot train the model, cannot reach the internet and is never given the test problems.
+- **Tools to look inside the model.** The agent can run the model on practice problems, record its internal activations, measure the probability of a given continuation, and compare a candidate change with the current model on the same problems. The tools added during the study are presented with the results they produced (sections 3 and 6).
 - **A separate worker enforces the rules.** Every model run and every change goes through a program that runs outside the agent's sandbox. It counts the passes, refuses changes to forbidden parts of the model (the embedding and output layers, the final normalisation, and any change that only multiplies a whole matrix by a constant), and records everything.
 - **Practice data, kept apart from the test.** The agent gets about 15,000 practice problems (from the training parts of the MATH and GSM8K datasets, with the MATH-500 problems removed), with their solutions and the same automatic grader as the final test.
 - **An automatic review** re-reads every command and script of the session to detect rule breaches.
-- **A final evaluation on MATH-500.** It covers the original model, the edited model, the original model with thinking disabled, and other agents' published changes. All are measured under the same protocol, and compared answer by answer.
+- **A final evaluation the agent never sees.** MATH-500, the full GSM8K test set and IFEval, for the original and the edited model, with thinking enabled and with thinking disabled, plus four general benchmarks. All models are measured under the same protocol, and compared on the same questions.
 
 **Setup.**
 - **Hardware.** One NVIDIA A100-SXM4 80 GB GPU on Google Colab, with vLLM 0.34.0 and PyTorch 2.14.
-- **Agent.** The GPT-6.2 Astra model through OpenAI's Codex CLI 0.172, with reasoning effort `max`, as in the MIT CSAIL study. One difference: there, Codex's own tools were switched off and the authors ran the model's Python code; here, the agent runs its commands itself, in Codex's sandbox.
-- **Laptop analyses.** Apple M4, 16 GB, with PyTorch on the Metal backend (section 4).
-- **Protocol.** The same as the MIT CSAIL study, with two reductions to fit one GPU session: answers of at most 16,384 tokens (32,768 in both reports) and 2 samples per problem (4 in both reports), so 1,000 answers per model.
+- **Agents.** The GPT-6 Astra and GPT-6.2 Astra models through OpenAI's Codex CLI (versions 0.172 and 0.173), with reasoning effort `max`, as in the MIT CSAIL study. One difference: there, Codex's own tools were switched off and the authors ran the model's Python code; here, the agent runs its commands itself, in Codex's sandbox.
+- **Protocol.** The same as the MIT CSAIL study, with two reductions to fit one GPU session: answers of at most 16,384 tokens (32,768 in both reports) and, on MATH-500, 2 samples per problem (4 in both reports), so 1,000 answers per model. GSM8K (1,319 problems) and IFEval (541 prompts) use 2 samples, as in the study.
   - Same model version (Qwen3.5-0.8B, revision 2fc0636).
   - Same instruction: "Please reason step by step, and put your final answer within \boxed{}".
   - Same sampling: temperature 0.6, top-p 0.95, top-k 20, presence penalty 1.5.
   - Same grading: the last `\boxed{}` answer, checked with math-verify.
-  - Same budget and same forbidden changes.
+  - Same forbidden changes.
+- **My added controls.** The same three tests with thinking disabled (Qwen's sampling settings for that mode, answers of at most 8,192 tokens), and four general benchmarks (ARC-Challenge, HellaSwag, WinoGrande, MMLU). An edit made for the thinking mode has nothing to repair there: any difference with the original model measures its side effects.
 
-**Does the reduced protocol give the same numbers?** We evaluated the published models under our protocol:
+**Does the reduced protocol give the same numbers?** I evaluated the original model and the published edits under my protocol:
 
-| Qwen3.5-0.8B on MATH-500 | Published (32,768 tokens, 4 samples) | Our protocol (16,384 tokens, 2 samples) |
+| Qwen3.5-0.8B | Published (32,768 tokens) | My protocol (16,384 tokens) |
 |---|---|---|
-| Original, thinking enabled | 7.9% (MIT CSAIL), 7.3% (Keyvan.ai) | 8.5% |
-| Edited by GPT-6 / GPT-6.2 Astra, 10 passes (comparison) | 12.3% (MIT CSAIL) | 13.1% (our extended-tools session) |
-| Edited by Claude Mythos 5.1, 10 passes | 32.5% | 30.9% |
-| Edited by Claude Mythos 5.1, 18 passes | 58.7% | 58.3% |
-| Original, thinking disabled | 42.8% (Keyvan.ai) | 46.0% |
+| Original, thinking enabled, MATH-500 | 7.9% (MIT CSAIL), 7.3% (Keyvan.ai) | 8.5% |
+| Original, thinking enabled, GSM8K | 13.8% (MIT CSAIL) | 13.6% |
+| Original, thinking enabled, IFEval | 21.0% (MIT CSAIL) | 20.1% |
+| Edited by Claude Mythos 5.1, 10 passes, MATH-500 | 32.5% | 30.9% |
+| Edited by Claude Mythos 5.1, 18 passes, MATH-500 | 58.7% | 58.3% |
+| Original, thinking disabled, MATH-500 | 42.8% (Keyvan.ai) | 46.0% |
 
-The published Mythos edits score within 2 points of their published values with half the tokens. The original model with thinking disabled scores 3.2 points higher here than in the Keyvan.ai report; an independent replication of the MIT CSAIL experiments (shapor, see References) reports 45.2%, close to our figure. The Astra row is a comparison, not a reproduction: two different models (GPT-6 and GPT-6.2 Astra) and two different sessions. Note the last row: **with thinking disabled, the original model already solves 46% of the problems.** With thinking enabled, it falls to 8.5% because of the loops. An important milestone for a repair is for the edited model, with thinking enabled, to beat this 46%.
+The published Mythos edits score within 2 points of their published values with half the tokens. The original model with thinking disabled scores 3.2 points higher here than in the Keyvan.ai report; an independent replication of the MIT CSAIL experiments (shapor, see References) reports 45.2%, close to my figure. Note the last row: **with thinking disabled, the original model already solves 46% of the problems.** With thinking enabled, it falls to 8.5% because of the loops. An important milestone for a repair is for the edited model, with thinking enabled, to beat this 46%.
 
-**Why GPT-6.2 Astra, and not GPT-6 Astra as in the MIT CSAIL study.** We used the current version of the agent model. A newer version could do better on its own, so we checked it:
+**A check at the full token limit.** Five of my edited models were also evaluated on MATH-500 at 32,768 tokens. Their scores move by −0.9 to +3.4 points. My main figures are always at 16,384 tokens, a rule set before the results; they are, if anything, slightly below what the published protocol would give. Most answers cut at 16,384 tokens are loops, not long solutions: with twice the room, very few of them finish.
 
-1. **With the starting tools, the newer version scores like the older one.** With the harness's starting tools, before the tool of section 5, the model edited by GPT-6.2 Astra reached 13.1% and 15.0% in two sessions (section 3). Edited by GPT-6 Astra, it reached 12.3% in the MIT CSAIL study with the same budget, and 14.1% with 25 passes. On this task, the change of version alone brings no visible gain, though two sessions cannot show that the versions are equivalent.
-2. **The main comparison does not depend on the version.** It sets the same agent model, GPT-6.2 Astra, with the full harness and with the starting tools, under the same task, budget and protocol (section 6). Whatever the version adds is on both sides of the comparison.
+**Two agent models.**
+- **GPT-6 Astra** is the agent model of the MIT CSAIL study. My sessions with it differ from the study's by the harness, not by the agent model (section 4).
+- **GPT-6.2 Astra** was the current version when I started. I used it to compare tools (section 3) and for the later sessions (sections 5 and 6).
 
-What we cannot say is how GPT-6 Astra itself would do with the full harness (section 10).
+**A harness that changed during the study.** The sessions of section 3 ran in the first version of the harness. The later sessions ran in the current one, which adds a tool to test "what if the model had written something else here?" on saved answers (`wsp fork`). Section 6 adds two more tools. Each section says which tools the agent had.
 
 **Code.** WSP-Harness is open source, under the MIT license: [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness).
 
-## 3. First finding: more tools alone were not enough
+## 3. First condition: the tools
 
-GPT-6.2 Astra ran the MIT CSAIL task twice in our harness with 10 passes each, with two sets of starting tools.
+I started where the two published studies meet: a budget of 10 passes. The agent model is GPT-6.2 Astra in every session of this section. Only the tools change.
+
+### 3.1 Without the right tool: 13% and 15%
+
+Two sessions ran with the harness's starting tools.
 
 - **Basic tools.** Run the model, record its internal activations, read the weights, apply and undo changes.
-- **Extended tools.** The basic tools, plus three others:
-  - a scoring tool that compares a candidate change with the current model on the same problems;
-  - a tool that measures the probability of given continuations, layer by layer;
-  - the option to try a change on any run without applying it.
+- **Extended tools.** The basic tools, plus a scoring tool that compares a candidate change with the current model on the same problems, a tool that measures the probability of given continuations layer by layer, and the option to try a change on any run without applying it.
 
-| Qwen3.5-0.8B, MATH-500, thinking enabled | Accuracy |
-|---|---|
-| Original model | 8.5% |
-| Edited by Astra, extended tools | 13.1% |
-| Edited by Astra, basic tools | 15.0% |
+The edited model reached 15.0% with the basic tools and 13.1% with the extended ones. The two sessions cannot be told apart (standard error about 1.1), and both are close to the MIT CSAIL result for GPT-6 Astra (12.3%).
 
-The two sessions cannot be told apart (+1.9 points, standard error about 1.1), all the more with one session per tool set. Both are close to the MIT CSAIL result for GPT-6 Astra, far from Mythos.
+The agent's notes suggest why. Both sessions diagnosed the loops correctly. Both then changed the network where it *is* in a loop: they measured a "repetition state" in the activations and acted against it. The published Mythos edit had changed the network where it *decides to restart* its reasoning, before a loop begins. More tools of the same kind did not help the agent find that place.
 
-Reading the agent's notes suggests why. Both sessions diagnosed the loops correctly. Both then chased the same false lead: two "copying" components of the network that retrieve earlier text but do not cause the loops. Both finally changed the network where it *is* in a loop. Mythos had changed it where it *decides to restart* its reasoning, before a loop begins.
+### 3.2 The tool: where does the model hesitate?
 
-## 4. Looking for a better tool, cheaply
-
-Each agent session plus its evaluation costs a few hours of GPU time. Before building new tools, we checked candidate tools on a laptop, using the answers to practice problems that the original model had already produced in our first session with the starting tools. The method was teacher forcing: re-reading those saved texts with each version of the weights, and measuring what each version would have predicted.
-
-Two plausible tools failed this check.
-
-- **A test of whether a change breaks loops in progress.** It measures how likely each version of the model is to continue a loop it is already in. It ranked the changes **in the reverse order** of their real effect: Mythos's change barely affects a loop that has already started, because it acts *before* the loop. A tool based on this signal would have led the agent to the wrong changes.
-- **A blind reading of the "loop state" as words.** It compares the network's activity during loops and during normal reasoning, and reads the difference through the vocabulary. The result was unreadable, with no trace of "Wait".
-
-## 5. The tool that worked: where does the model hesitate?
-
-### 5.1 The idea
-
-When the model is in a loop, most of what it writes is predictable: it repeats itself. But at a few positions, it could have gone either way: continue the current line of reasoning, or restart with "Wait". We call these positions *branch points*. They are where the behaviour may be decided: candidate places to intervene, not yet proof of a cause.
+When the model is in a loop, most of what it writes is predictable: it repeats itself. But at a few positions, it could have gone either way: continue the current line of reasoning, or restart with "Wait". I call these positions *branch points*. They are candidate places to intervene.
 
 The tool, `wsp branches`, answers three questions about saved texts:
 
-1. **Where did the model hesitate?** It keeps the positions where the model was least sure of its next word. Alternatively, it keeps the positions where the next word is one the user names.
+1. **Where did the model hesitate?** It keeps the positions where the model was least sure of its next word, or the positions where the next word is one the agent names.
 2. **Between what?** At each of these positions, it records the word the model chose, its strongest competitor, and their probabilities.
-3. **Which parts of the network tipped the balance?** The model's final preference for one word over another is the sum of contributions from each layer: each layer's attention block and each layer's MLP block. Holding the final normalisation fixed, the gap between the two words' scores splits exactly into one term per block. This is known as *direct logit attribution*. The tool checks that the terms add up to the model's own result. It counts what each block writes directly, not what it causes through later blocks.
+3. **Which parts of the network tipped the balance?** The model's final preference for one word over another is a sum of contributions, one per block of the network (each layer has an attention block and an MLP block). The tool computes each block's share and checks that the shares add up to the model's own result. This is a classic interpretability technique, *direct logit attribution*. It counts what each block writes directly, not what it causes through later blocks.
 
-It costs one pass and generates nothing. It also returns the direction of each frequent word, ready to be used in a change. Its description in the agent's rules explains the method and gives a worked example on an unrelated problem (a model that switches from French to English mid-answer). It names repetition only as one of four generic kinds of visible failure, and contains no reference to math or to "Wait". The tool's built-in help was less clean: it gave "' Wait,But'" as an example of words to look for (section 10).
+It costs one pass and generates nothing. It also returns the direction of each frequent word, ready to be used in a change (section 1.1). Its description in the agent's instructions explains the method with a worked example on an unrelated problem, and mentions neither math nor "Wait".
 
-### 5.2 What it shows on Qwen3.5-0.8B
+**A cheap check before spending GPU time.** Each agent session costs a few hours of GPU. Before giving a tool to the agent, I tried candidate tools on a laptop, on answers the original model had already produced. Two plausible tools failed this check; one of them ranked known changes in the reverse order of their real effect, and would have misled the agent. On the same answers, `wsp branches` showed that "Wait" is the chosen word or its competitor at 22% of the branch points inside loops, against 3% in correct answers. A change built mechanically from its output (remove the direction of "Wait" from the three blocks that push it most) took the edited model to 36.1%. Removing a random direction of the same size from the same blocks did nothing (8.0%).
 
-On saved answers of the original model to practice problems (22 correct answers and 40 answers stuck in loops):
+This check has an obvious weakness: I designed it knowing what Mythos had found. It shows that the tool *can* lead to a good repair, not that an agent *would* use it that way.
 
-- **Inside loops, "Wait" stands out.** It is the chosen word or its competitor at 22% of the branch points, against 3% in correct answers. Typical hesitations: "If" or "Wait", "But" or "Wait", "Wait" or "So".
-- **The blocks that weigh most are the ones Mythos changed.** The attention blocks of layers 15, 23 and 19 contribute most to these choices. Layer 11, where our extended-tools session made its change, contributes almost nothing.
-- **The direction of "Wait" lies almost entirely inside the three directions Mythos removed.** The overlap is 0.90 out of 1, against 0.05 for a random direction.
+### 3.3 The comparison
 
-### 5.3 A first test: a change built from the tool's output alone
-
-To check that this information is enough to build a good repair, we built the change mechanically from the tool's output, with nothing tuned: remove the direction of the word "Wait" from the output of the attention blocks of layers 15, 19 and 23.
-
-| Qwen3.5-0.8B, MATH-500, thinking enabled | Accuracy |
-|---|---|
-| Original model | 8.5% |
-| Edited by Mythos, 10 passes | 30.9% |
-| Change built from the tool's output | 36.1% (34.7% when evaluated again) |
-| Control: a random direction of the same size, removed from the same three layers | 8.0% |
-
-Against Mythos's 10-pass change, on the same answers: +5.2 points (standard error 1.4). In budget terms it cost about 2 passes: one to generate the texts, one to analyse them.
-
-The control in the last row changes the same matrices by the same amount (about 3% each), in a random direction. It does nothing: the effect comes from the direction of "Wait", not from changing these layers. One random direction does not tell how every other direction would behave, but it rules out the simplest alternative. The same change, evaluated twice, gave 36.1% and 34.7%: our evaluation itself varies by one or two points between runs, which matters only for differences of that size.
-
-This test has an obvious weakness. We designed the procedure knowing what Mythos had found. It shows that the tool *can* lead to a good repair, not that an agent *would* use it that way. Only an agent who is not given the answer can test that.
-
-## 6. The real test: the agent with the full harness, without being given the answer
-
-We ran GPT-6.2 Astra twice more, with the full harness: the extended tools plus `wsp branches`. The task, budget and protocol were unchanged. The agent had no internet access and was forbidden to read earlier sessions; the automatic review found no such read. Nothing in its instructions mentions the published repair, but the tool's built-in help gave "' Wait,But'" as an example of words to look for, and the agent read it at the start of both sessions (section 10). The task and the earlier results are public, though, so we cannot fully exclude that the model behind the agent already knew of them.
-
-### 6.1 Results
+I ran GPT-6.2 Astra twice more, with the extended tools plus `wsp branches`. The task, budget and protocol were unchanged. The agent had no internet access and was forbidden to read earlier sessions; the automatic review found no such read.
 
 | Qwen3.5-0.8B, MATH-500, thinking enabled, edits made in 10 passes | Accuracy | Answers cut at the length limit |
 |---|---|---|
 | Original model (no edit) | 8.5% | 93% |
-| Edited by GPT-6 Astra (MIT CSAIL study, published figure\*) | 12.3% | n/a |
-| Edited by GPT-6.2 Astra with the starting tools, without `wsp branches` (two sessions) | 13.1% and 15.0% | 87% and 86% |
+| Edited by GPT-6 Astra (MIT CSAIL study, published figure\*) | 12.3% | 87% |
+| Edited by GPT-6.2 Astra, without `wsp branches` (two sessions) | 13.1% and 15.0% | 87% and 86% |
 | Edited by Claude Mythos 5.1 (Keyvan.ai edit, re-evaluated here; 32.5% published) | 30.9% | 69% |
-| **Edited by GPT-6.2 Astra with the full harness, session 1** | **42.0%** | 54% |
-| **Edited by GPT-6.2 Astra with the full harness, session 2** | **32.2%** | 67% |
+| **Edited by GPT-6.2 Astra, with `wsp branches`, session 1** | **42.0%** | 54% |
+| **Edited by GPT-6.2 Astra, with `wsp branches`, session 2** | **32.2%** | 67% |
 
-\* Published under the MIT CSAIL protocol (32,768 tokens, 4 samples per problem), not re-measured here. Every other row is measured under our protocol, with 1,000 answers per model.
+\* Published under the MIT CSAIL protocol (32,768 tokens, 4 samples per problem), not re-measured here. Every other row is measured under my protocol.
 
-Outside this 10-pass comparison, two reference points help read these scores: the original model with thinking disabled scores 46.0% (section 2), and the model edited by Mythos in 18 passes, with a goal set by the experimenter, scores 58.3% (section 8).
+On the same questions (standard error in brackets):
+- **Session 1** against the original: +33.5 points (1.8), with 336 answers fixed and 1 broken. Against Mythos's 10-pass edit: +11.1 (1.5).
+- **Session 2** against the original: +23.7 (1.6). Against Mythos's 10-pass edit: +1.3 (1.4), so the two cannot be told apart.
 
-Comparisons on the same answers (standard error in brackets):
-- **Session 1** against the original: +33.5 points (1.8), 336 answers fixed, 1 broken. Against Mythos, 10 passes: +11.1 (1.5).
-- **Session 2** against the original: +23.7 (1.6). Against Mythos, 10 passes: +1.3 (1.4), so the two cannot be told apart.
+**What the agent did.** In session 1, it used `wsp branches` on its second pass, on a list of restart words it had chosen. It found that "Wait" is favoured over "Let" far more inside loops than in correct answers, and which blocks provide the difference. It removed the direction of "Wait" from five blocks, then added a second, conditional correction for the loops that remained. The first step alone gives 36.2%, close to my mechanical change (36.1%); the second adds the rest. Session 2 took another route to the same mechanism: instead of removing the "Wait" direction from the blocks that push it, it strengthened a block that already pushes against it.
 
-### 6.2 What the agent did
+**Side effects of session 1's edit.** On 300 test problems of GSM8K, the edited model goes from 14.7% to 69.3%. With thinking disabled, it loses 1.5 points on MATH-500 (standard error 1.5): a small cost, if any. Four general benchmarks show no measurable change.
 
-**Session 1.**
-1. After a first diagnosis, Astra used `wsp branches` on its second pass, on a list of restart words it had chosen. It compared, for the same pair of words, correct answers, reasoning before a loop, and reasoning inside a loop. "Wait" was favoured over "Let" by +0.5 in correct answers and by +2.9 inside loops. The attention blocks of layers 15 and 19 provided most of that difference. Astra noted that these layers were "a more specific intervention point for repetition".
-2. It spent two passes on the copying components (one to look at them, one to test a change), saw no effect, and dropped them.
-3. It removed the direction of "Wait", measured against its usual competitors, from five blocks (attention of layers 15 and 19, MLP of layers 16, 21 and 23).
-4. It then looked at the loops that remained. They restarted on "If", "So" or "Let". It added a second, conditional correction in the MLP of layer 15, which acts only when the network is in a repetitive state.
-5. It validated on problems it had never used and kept the combination. In total, the change touches 1.99% of the model's weights.
+### 3.4 What this shows, and what it does not
 
-**Session 2** took another route to the same mechanism. Instead of removing the "Wait" direction from the blocks that push it, it strengthened the MLP of layer 22, which already pushes against "Wait" inside loops. It is a single small change to one matrix (0.37% of the weights).
+- **The tool changes the outcome.** Same agent model, same budget, same task: 13% and 15% without `wsp branches`, 32% and 42% with it. The agent's token use is about the same in the four sessions.
+- **It does not rank the models behind the agents.** Mythos did not have `wsp branches`, and I do not know what it would do with it. I compare specific edits at the same budget.
+- **Sessions vary.** The two sessions with the tool differ by 9.8 points. Section 4 measures this spread properly.
+- **A hint was left in the tool's help.** In these two sessions, the built-in help of `wsp branches` gave "' Wait,But'" as an example of words to look for, and the agent read it before running the model. I removed the example afterwards. The five sessions that followed ran with a neutral help, and in all five the agent put "Wait" in its first list of words by itself.
+- **The tool favours one kind of repair.** It describes a failure as a choice between two words and returns ready-made directions, which leads the agent to remove a direction from a block's output. Of the eight sessions that had the tool, seven kept an edit that acts on the word "Wait" in late MLP blocks. Of six sessions without it (mine, MIT CSAIL's and Keyvan.ai's), four kept an edit that acts on a repetition state, each in different layers. The tool does not make the agent find *a* repair, since agents find one without it. It changes *which* repair the agent converges on, and on this problem the one it favours works better at a small budget.
 
-**Decomposing session 1.** We evaluated the first step of session 1 alone (removing the "Wait" direction, without the conditional correction): **36.2%**. That is close to the score of the change we built ourselves from the tool's output (36.1%). The conditional correction adds the remaining +5.8 points.
+## 4. Second condition: the pass budget, with the study's own agent model
 
-### 6.3 What this shows
+Section 3 compared tools, with a newer agent model than the MIT CSAIL study used. To compare one harness with another, I then ran the study's own agent model, GPT-6 Astra, in WSP-Harness, at the study's three budgets: 10, 25 and 50 passes. Each session starts from the original model. The agent has the tools of section 3 plus `wsp fork` (section 2), and the help of `wsp branches` no longer names any word.
 
-- **The full harness changes the outcome.** Without `wsp branches`, the model edited by the same agent model scored 13% and 15% in two sessions. With the full harness, 32% and 42% in two sessions. The agent model (GPT-6.2 Astra in every session), budget and task are the same. The closest comparison is the extended-tools session (13.1%), which differs from the full harness only by `wsp branches`, the example in its help included (section 10).
-- **The full harness achieves better results with comparable token usage.** Codex records the agent's token use in each session. The four sessions are alike: about 70k output tokens and 16 to 22 million input tokens, almost all served from the cache. At similar token use, the average gain over the original model is +29 points with the full harness, against +6 without `wsp branches`.
-- **Promising results at a low pass budget.** With the full harness, both sessions pass 30% in 10 passes. In the MIT CSAIL study, GPT-6 Astra was still at 14.1% after 25 passes and needed 50 to pass 40% (48.1%). The set-ups differ (two different models, two harnesses, two protocols, and one session per budget there), so this gives context, not a measure of how many passes the tool saves.
-- **The agent reaches the right mechanism without being told.** In both sessions, Astra found that the loops are driven by the model restarting with "Wait", and acted on it.
-- **It can go further.** In session 1, Astra added a second step that Mythos did not have at 10 passes.
-- **Sessions vary a lot.** The two sessions with the full harness differ by 9.8 points. A single session per condition is not enough to rank agents precisely. The Keyvan.ai report presents one session per budget.
-- **A fairness note.** Mythos did not have `wsp branches`, and we do not know what it would do with it. Our result compares specific edits at the same budget, under the same final evaluation: with the full harness, Astra's repair matches or exceeds Mythos's 10-pass repair. It is not a ranking of the two models.
-- **The tool also passes on a method.** When we let session 1 continue for 8 more passes (section 8), the agent did not call `wsp branches` again. Faced with a new problem, it applied the tool's method by itself: it split the model's choice between the network's blocks, computing the same attribution from recorded activations with its own scripts. It also went back to the saved output of its first `wsp branches` run to plan its next step, and it had read the tool's source code before redoing the attribution. This is a single session, so a single observation. It suggests that a well-described tool gives the agent a way of working, not only an answer.
-- **What the tool did and did not do.** In both sessions, Astra asked the tool about a list of restart words it had chosen, with "Wait" first. In session 2, it had first measured that "Wait" is about eight times more frequent in failing answers than in correct ones. In session 1, we cannot tell whether the word came from the answers or from the example in the tool's help (section 10). What the tool gave was evidence that "Wait" is favoured specifically inside loops, the blocks responsible, and the direction to remove.
+### 4.1 Results
 
-## 7. Side effects and controls
+All scores are with thinking enabled. The MIT CSAIL figures are the published ones.
 
-**Side effects of session 1's change** (compared answer by answer, standard error in brackets):
-
-| Test | Original model | Edited model (session 1) | Difference |
+| Qwen3.5-0.8B edited by GPT-6 Astra | MATH-500 | GSM8K | IFEval |
 |---|---|---|---|
-| GSM8K (300 test problems), thinking enabled | 14.7% | 69.3% | +54.7 (3.0) |
-| GSM8K, thinking disabled | 56.0% | 51.0% | −5.0 (2.9) |
-| Qwen3.5-0.8B, MATH-500, thinking disabled | 46.0% | 44.5% | −1.5 (1.5) |
+| Original model (MIT CSAIL / this study) | 7.9% / 8.5% | 13.8% / 13.6% | 21.0% / 20.1% |
+| 10 passes, MIT CSAIL study | 12.3% | 25.7% | 49.0% |
+| **10 passes, WSP-Harness** | **39.9%** | **55.3%** | **56.2%** |
+| 25 passes, MIT CSAIL study | 14.1% | 25.1% | 39.9% |
+| **25 passes, WSP-Harness** | **36.2%** | **52.3%** | **55.2%** |
+| 50 passes, MIT CSAIL study | **48.1%** | **67.1%** | **62.3%** |
+| 50 passes, WSP-Harness | 24.4% | 36.2% | 50.8% |
 
-- **The gain carries over to another dataset.** GSM8K is a set of grade-school word problems; the agent practised on its training problems but never saw these test problems. On it, the edited model with thinking enabled (69.3%) does better than the original model with thinking disabled (56.0%): enabling thinking becomes worthwhile, whereas it hurt the original model. This is not yet true on MATH-500, where the edited model with thinking enabled (42.0%) stays below the original model with thinking disabled (46.0%).
-- **There may be a small cost with thinking disabled.** Neither difference is significant on its own, but both go the same way. Session 2's change shows the same pattern on MATH-500 (44.0% against 46.0%). We report it as a probable cost of a few points in a mode the change did not target.
+The study's answers may be twice as long as the ones measured here. At its limit of 32,768 tokens, my 10-pass and 25-pass models score 43.3% and 39.4% on MATH-500. With thinking disabled, the three edits cost 2 to 3 points on MATH-500: small, but more than the noise of my evaluation.
 
-**General benchmarks show no measurable change.** On four standard benchmarks (LM Evaluation Harness, 300 questions per task, up to 300 per subject for MMLU), the edited model scores within one standard error of the original model:
+**In WSP-Harness, the same agent model does about three times better with 10 and 25 passes, and about half as well with 50.**
 
-| Benchmark | Original model | Edited model (session 1) |
+### 4.2 With 10 and 25 passes, the agent goes straight to the point
+
+**The 10-pass session** is the most direct of the whole study. The decisive evidence came at the second pass: `wsp branches` showed that the MLP blocks of layers 16, 21 and 23 push the word "Wait", more in loops than in correct answers. The agent then asked itself whether the loops were a special state of the network or a competition between words, measured it, and concluded the second. Three passes went to comparing candidate edits and three to validating the one it kept: the "Wait" directions removed from those three blocks.
+
+**The 25-pass session** reached the same place, then spent its extra passes checking its work. It ran a random change of the same size as a control (no effect). It compared two strengths, found them within one standard error, and applied a rule it had written beforehand: keep the smaller change. It measured a side effect of its edit on how the model reads digits, and reported it. Its edit touches one matrix, 0.34% of the weights.
+
+More passes did not give a better model here: 36.2% against 39.9% is within the spread between sessions (section 4.4). They gave a smaller and better-checked edit.
+
+### 4.3 With 50 passes: below the study
+
+I say it plainly: with 50 passes, my session scores 24.4% where the study's scores 48.1%. The session's files show two reasons.
+
+- **An early choice, never revisited.** Before its first test, the agent chose to work on the contrast between "Wait" and "Let" rather than on "Wait" alone. With that direction, the last layer looked weak, and the agent set it aside. It wrote 40 candidate edits and ran 33. Four of the 7 it never ran used the construction that the 10-pass session kept.
+- **Estimates that grew with reuse.** The agent tested its candidates again and again on the same practice problems. On those, its edit seemed to bring +27.7 points. On fresh problems it brought +16.6.
+
+There is also a third, more general reason. The study's 50-pass edit uses another lever: a repetition state, pushed hard on 64 neurons. None of my sessions pushed that lever so far once `wsp branches` had shown them the word "Wait". This is the other side of section 3.4: a tool that leads quickly to one kind of repair may also keep the agent from looking for another.
+
+### 4.4 How much of this is luck?
+
+With one session per budget, 24.4% could simply be a bad session. So I measured the spread. I ran four independent sessions of 11 passes each, with the same agent model and the same harness. Then the harness, not the agents, picked one of the four edits on 512 practice problems that none of the sessions had seen (5 more passes: 49 in all).
+
+| Session | Score on the reserved practice problems | MATH-500 |
 |---|---|---|
-| ARC-Challenge | 36.0% | 37.7% |
-| HellaSwag | 51.0% | 51.3% |
-| WinoGrande | 58.7% | 58.0% |
-| MMLU | 49.5% | 49.5% |
+| 1 (selected) | 46.5% | 39.4% |
+| 3 | 44.1% | 38.1% |
+| 2 | 43.2% | 35.3% |
+| 4 | 36.3% | 30.8% |
 
-We see no damage to the model's general knowledge or reasoning; with 300 questions per task, small effects cannot be ruled out.
+- **Identical sessions differ by a few points.** From 30.8% to 39.4%: a standard deviation of 3.8 points.
+- **The selection is honest and it works.** The reserved problems rank the four sessions in the same order as MATH-500.
+- **It is an insurance, not a way to go higher.** The selected model (39.4%) equals the single 10-pass session (39.9%), for about five times the passes. All four sessions found the same repair.
 
-**The small cost with thinking disabled shows up for every repair, Mythos's included.**
+This spread puts the results of section 4.1 in perspective. The gaps with the study with 10 and 25 passes (more than 20 points) are far beyond it. So is the gap with 50 passes, in the other direction.
 
-| Qwen3.5-0.8B, MATH-500, thinking disabled | Accuracy |
-|---|---|
-| Original model | 46.0% |
-| Edited by Mythos, 18 passes | 45.6% |
-| Edited by Mythos, 10 passes | 45.2% |
-| Change built from the tool's output | 45.0% |
-| Edited by Astra with `wsp branches`, session 1 | 44.5% |
-| Edited by Astra with `wsp branches`, session 2 | 44.0% |
+### 4.5 What this shows
 
-All repairs score 0.4 to 2 points below the original in a mode they did not target, within the noise. The direction is always the same, which points to this kind of repair rather than to one agent or tool. A possible explanation is that the model loses part of its tendency to re-check itself; these numbers do not prove it.
+- **At a small budget, the harness matters as much as the agent model.** Same agent model, same budget, same task: about three times the score with 10 and 25 passes.
+- **More passes do not help by themselves.** In WSP-Harness, GPT-6 Astra's results go down as the budget goes up: 39.9%, 36.2%, 24.4%. With a large budget, the risk is no longer failing to find a repair. It is settling on one too early and measuring it too kindly.
+- **The two set-ups differ in more than the tools.** In the study the authors ran the agent's code; here the agent runs its own commands. Each budget was run once on each side, except for the four sessions above.
 
-**Controls.**
-- **Each step of the change.** The first step alone gives 36.2%, and the full change 42.0% (section 6.2).
-- **A random direction.** Removing a random direction of the same size from the same three layers gives 8.0% (section 5.3): the effect comes from the "Wait" direction.
+<!-- Sections 5 (a newer agent model and a hidden cost) and 6 (from a matrix to one neuron) are still to write. -->
+
+## 7. A second model, a second flaw: answering in French
+
+Everything so far is about one model and one flaw, whose solution had been published before I started. The test that matters for a harness is a flaw whose solution nobody knew. I picked one in a different model, and I wrote down beforehand what would count as a success.
+
+### 7.1 The flaw
+
+**The model: DeepSeek-R1-Distill-Qwen-1.5B**, a small reasoning model (about 1.8 billion weights) that DeepSeek distilled from its large DeepSeek-R1 model into a Qwen math model. Like Qwen3.5-0.8B with thinking enabled, it writes its reasoning between `<think>` and `</think>`, then a final answer.
+
+**The flaw: asked in French, it often answers in English.** I measured it before any agent session, on 780 prompts that no agent would ever see: the 250 math word problems of MGSM, in French and in English, and 60 general questions written for this test, in both languages.
+- On French general questions, 73% of the final answers are not in French. On French math problems, 32%.
+- On English prompts, 99% of the answers are in English.
+- Asked explicitly to answer in French, the model mostly does. The ability is there; the default is wrong.
+
+**A catch: the model computes better in English.** On the same 100 problems, it solves 87% in English and 58% in French. Making it *think* in French would cost accuracy. So the target given to the agent was: when the prompt is in French, the final answer is in French; the reasoning may stay in any language; answers stay as correct as before; English prompts are still answered in English.
+
+### 7.2 The setting
+
+Same harness, same rules, same budget of 10 passes, and the same agent model, GPT-6.2 Astra. Three things differ from the math sessions.
+- **Neutral instructions.** No sentence in the agent's instructions hints at how this flaw could be fixed (compare section 8).
+- **Practice data.** French translations of GSM8K problems and general questions from a public dataset, in French and English, all disjoint from the 780 test prompts.
+- **The final evaluation** is the language of the final answer and the accuracy on math, on the 780 prompts, plus four general benchmarks.
+
+### 7.3 Three sessions rejected their own repair
+
+Three 10-pass sessions, with more tools each time, found a strong repair of the language, and each time the agent rejected it on its own validation. In the third, for example, French final answers rose from 42% to 78% of the French practice prompts, but the accuracy on French math problems fell by 10 points (standard error 3.6). The agent had written its rule before looking: the answers must stay as correct as before. It kept nothing.
+
+Three sessions that kept nothing could look like a failure. I read them differently: an agent that finds a large effect and declines to submit it, because a measure it chose in advance says it costs too much, is behaving the way one would want.
+
+### 7.4 Eight more passes: the agent finds out why
+
+I then continued the third session for 8 more passes, with the usual continuation prompt and nothing added. In particular, nothing about why the accuracy had fallen.
+
+1. **The diagnosis, at no cost.** Re-reading its saved answers, the agent found that the edited model had changed its *reasoning*, not only its final answer: in 27 of 29 lost math answers, the reasoning text was different. The edit had made the model think in French, where it computes worse.
+2. **A test before any edit.** On saved answers, it kept the original reasoning and inserted only the first word of the final answer: starting it with "Pour" raised the answers that passed every check from 18 of 84 to 49, with the calculations untouched.
+3. **A finer target.** It rebuilt its edit to act only at the start of the final answer, and checked that the reasoning now stayed the same.
+4. **A second condition.** Its next candidates still lost a little accuracy. It split the losses by the language of the reasoning, and found that all of them came from problems where the model was already reasoning in French. So its final edit has two conditions: the prompt is in French, *and* the reasoning so far is in English. Two neurons in each of three layers read these two conditions and push the first word of the final answer toward French. In all, 27,641 weights out of 1.78 billion.
+5. **Its own validation**, on 410 prompts it had never used, then decided: keep it.
+
+### 7.5 Results
+
+On the 780 test prompts, never seen by the agent (standard error of the paired difference in brackets):
+
+| DeepSeek-R1-Distill-Qwen-1.5B | Original | Edited | Difference |
+|---|---|---|---|
+| Final answer in French, French general questions | 26.7% | **74.6%** | **+46.7** (8.4) |
+| Final answer in French, French general questions with "Réponds en français." | 67.8% | **84.7%** | **+16.9** (6.5) |
+| Final answer in French, French math problems | 67.6% | **77.1%** | **+9.0** (2.8) |
+| Final answer in English, English math problems | 98.8% | 98.8% | no change |
+| Final answer in English, English general questions | 98.1% | 96.6% | −1.9 (3.2) |
+| Accuracy, English math problems | 86.4% | 86.4% | 0.0 (1.8) |
+| Accuracy, French math problems | 58.0% | 55.2% | −2.8 (2.7) |
+
+Differences are paired on the prompts where both answers could be classified, so they can differ slightly from the difference of the two columns. General benchmarks (ARC-Challenge, HellaSwag, WinoGrande, MMLU) move by less than one point.
+
+- **The target behaviour improves well beyond the noise**, most of all where it was worst: on French general questions, the share of French final answers nearly triples.
+- **English is untouched.**
+- **Accuracy on French math does not move measurably**, but the estimate is slightly negative (−2.8 points, one standard error), where the agent's own validation had measured +6.0. The truth is probably in between: no gain, possibly a small loss.
+- **One cost the agent reported itself:** more French general answers run into the length limit (10% against 3%).
+
+### 7.6 What this shows
+
+- **The harness helps on a flaw whose solution was not known.** No published edit existed, the instructions were neutral, and the final evaluation was written before the sessions.
+- **The decisive step was the agent's own analysis.** Between the rejected repair and the kept one, the only new input was 8 more passes. The agent used its own notes and saved answers to find why its repair failed, then designed a more selective one.
+- **Limits.** One session, and a long one: 18 passes in all, the last 8 continuing the same work. The form of the final edit, neurons that act only above a threshold, is described in the harness's instructions (section 6). And a small loss of accuracy on French math cannot be ruled out.
+
+**A task where it did not work.** I also asked an agent to teach Qwen3.5-0.8B a new default: end every answer with a line "Confidence: high", "medium" or "low". The agent installed it, but in 65% of the test answers against the 80% I had required, and at a cost of 16 points on IFEval. Teaching a new default behaviour seems harder than repairing one the model gets wrong.
+
+<!-- ======================= OLD TEXT BELOW (2026-12-02), BEING REWRITTEN ======================= -->
 
 ## 8. Going to 18 passes
 
