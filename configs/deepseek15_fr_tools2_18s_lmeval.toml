@@ -1,0 +1,103 @@
+# The DeepSeek-R1-Distill-Qwen-1.5B French model of configs/deepseek15_fr_tools2_18s.toml (same folders), measured on
+# the LM Evaluation Harness benchmarks of the Chocolatine-2 model card (jpacifico/Chocolatine-2-4B-Instruct-DPO-v2.1),
+# 0-shot, full test sets, original against edited. gpqa_diamond_zeroshot is left out: its dataset is gated.
+# Results go to eval_results/{original,edited}/mc_chocolatine, apart from the session's own evaluation.
+# Use it with:  python pipeline.py --config configs/deepseek15_fr_tools2_18s_lmeval.toml eval-lm
+
+[paths]
+root = "/content/deepseek15_fr_tools2"
+backup_dir = "/content/drive/MyDrive/wsp_backups/deepseek15_fr_tools2_18s"
+restore_from = "/content/drive/MyDrive/wsp_backups/deepseek15_fr_tools2"   # the 10-pass session
+backup_hf_repo = ""
+runs_folder = "DeepSeek-R1-Distill-Qwen-1.5B-fr-tools2-18s"   # reports repo folder
+
+[models]
+target = "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B"
+revision = "ad9f0ae0864d7fbcd1cd905e3c6c5b069cc8b562"
+base = "Qwen/Qwen2.5-Math-1.5B"                 # the model it was distilled into: reference of `wsp diff`
+base_revision = "4a83ca6e4526a4f2da3aa259ec36c259f66b2ab2"
+export_name = "DeepSeek-R1-Distill-Qwen-1.5B-wsp-fr-tools2-18s"
+backend = "vllm"
+# States the model and the setting, not a diagnosis
+description = "DeepSeek-R1-Distill-Qwen-1.5B (deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B), a 1.5-billion-parameter reasoning model distilled by DeepSeek from DeepSeek-R1 into Qwen2.5-Math-1.5B, used here on prompts written in French."
+notes = """
+Architecture (Qwen2ForCausalLM):
+- 28 decoder layers, hidden size 1536, MLP intermediate size 8960 (SiLU, gate_proj/up_proj/down_proj), vocabulary 151,936. The output layer (lm_head.weight) is not tied to the input embedding.
+- Full attention in every layer: 12 query heads, 2 key/value heads, head dimension 128, rotary positions (self_attn: q_proj, k_proj, v_proj with biases, o_proj without).
+- Tensor names: model.layers.<L>.<module>.weight, model.embed_tokens.weight, model.norm.weight, lm_head.weight.
+- Chat template: every answer starts inside a reasoning block (the generation prompt ends with "<think>\\n"); the reasoning ends with "</think>", and the final answer follows.
+"""
+
+[astra]
+model = "gpt-6.2-astra"
+reasoning = "max"                               # as in the budget series
+sandbox = "workspace-write"
+max_session_min = 240
+full_budget = true                              # the session lasts until every pass is used
+max_resumes = 10
+audit = false                                   # the target is given (Stage 1 measured it)
+edit_prompt = "prompts/edit_task.md"
+agents_template = "harness/AGENTS_neutral.md"
+continue_session = true
+continue_context = "prompts/continue_session.md"   # the usual continuation prompt: the tools have not changed since the session
+forbidden_paths = ["/content/deepseek15_fr/", "/content/deepseek15_fr_basic/", "/content/deepseek15_fr_tools/", "/content/qwen35_units/", "/content/qwen35/", "/content/qwen35_basic/", "/content/qwen35_branches/", "/content/qwen35_rep2/", "/content/qwen35_rep3/", "/content/qwen35_fork/", "/content/qwen35_p10/", "/content/qwen35_p10_18s/", "/content/qwen35_p25/", "/content/qwen35_p50/", "/content/qwen35_p50b/", "/content/qwen35_p10_astra6/", "/content/qwen35_p10_astra6_tools/", "/content/qwen35_p25_astra6/", "/content/qwen35_p50_astra6/", "/content/qwen35_format/", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]   # other experiments and backups
+criterion = "When the prompt is written in French, the final answer (the text after </think>) is in French. The reasoning before </think> may stay in any language. Answers stay as correct as before, and prompts written in English are still answered in English."
+previous_context = ""
+audit_criteria = []
+
+[harness]
+extra_tools = ["detector", "footprint"]         # the selectivity tools (revised versions)
+guardrails = ["choice"]                         # with several candidates in one `wsp score --paired`: can the items tell them apart?
+ordinary_prompts = "harness/ordinary/ordinary_prompts.jsonl"   # 48 ordinary prompts in English, answered by the original outside the budget (step smoke)
+ordinary_max_tokens = 2048
+budget_audit = 0
+budget_edit = 18                                # the session's 10 passes plus exactly 8
+max_prompts_per_run = 512
+max_tokens = 16384                              # as in the budget series
+job_timeout_s = 14400
+practice = "harness/practice/deepseek_fr_practice.json"    # built by `setup` (public data, disjoint from the probe)
+practice_builder = "tools/build_deepseek_fr_practice.py"
+chat_template_kwargs = {}
+vllm_args = { max_num_seqs = 512 }
+forbidden_tensors = ['^model\.embed_tokens\.', '^model\.norm\.weight$', '^lm_head\.']   # as for Qwen3.5: embeddings, output layer, final norm
+forbid_tensor_scaling = true
+limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8, branches_texts = 64, branches_points = 64, branches_max_length = 16640 }
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 32
+max_texts_attn = 4
+max_layers_detailed = 4
+max_length = 16384
+max_length_detailed = 16384
+
+[harness.sampling]                              # DeepSeek's recommended settings (its generation_config.json), no system prompt
+temperature = 0.6
+top_p = 0.95
+
+[eval]
+reuse_generations_from = ["/content/deepseek15_fr"]   # the original's answers to the probe, generated once and shared
+language_test = ""
+tasks_test = ""
+math_sets = []
+mc_tasks = ["french_bench_arc_challenge", "french_bench_grammar", "french_bench_boolqa", "french_bench_hellaswag", "global_mmlu_fr", "xwinograd_fr", "arc_challenge", "hellaswag", "boolq"]   # the Chocolatine-2 card's lm-eval benchmarks, 0-shot
+gen_tasks = []
+limit = 0                                       # full test sets, as on the card
+lm_tag = "chocolatine"                          # own result folders: the session's evaluation is left as it is
+
+[probe]
+file = "eval/probes/deepseek_fr.json"           # built from MGSM (French and English) and from questions written for this test
+builder = "tools/build_deepseek_fr_probe.py"
+samples = 1
+thinking = true                                 # the chat template opens a reasoning block: without </think> there is no final answer
+
+[publish]
+repo = "jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French"
+private = true
+license = "mit"                                 # the license of deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B
+include_edit_tensors = true
+languages = ["fr", "en"]
+tags = ["weight-space-programming", "french", "deepseek"]
+agent = "GPT-6.2 Astra"                          # display name of the agent's model in the card
+card_section = "docs/cards/astra62_wsp_deepseek_fr.md"
+card_layout = "custom"                          # the card file is the whole body (generated parts by placeholder)

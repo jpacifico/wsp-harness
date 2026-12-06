@@ -660,10 +660,11 @@ def eval_lm(ctx):
             log.info("%s: results of another model moved to %s", name, stale)
         d.mkdir(parents=True, exist_ok=True)
         fpf.write_text(fp)
+        tag = e.get("lm_tag") or ""                 # optional: another set of tasks, in its own folders (mc_TAG, gen_TAG)
         for tasks, extra, sub in [(e["mc_tasks"], [], "mc"), (e["gen_tasks"], ["--apply_chat_template"], "gen")]:
             if not tasks:                           # e.g. multiple-choice tasks only
                 continue
-            out = d / sub
+            out = d / (f"{sub}_{tag}" if tag else sub)
             if glob.glob(f"{out}/**/results_*.json", recursive=True):
                 log.info("%s/%s: already evaluated, skipped (delete %s to redo).", name, sub, out)
                 continue
@@ -692,10 +693,14 @@ def eval_lm(ctx):
     return "LM Eval done for both models"
 
 
-def lm_results(p) -> list[dict]:
+def lm_results(p, tag: str = "") -> list[dict]:
+    """The LM Evaluation Harness rows of both models: the untagged folders (mc, gen), or those of `tag` ([eval] lm_tag)."""
+    subs = (f"mc_{tag}", f"gen_{tag}") if tag else ("mc", "gen")
+
     def load(name):
         out = {}
-        for f in glob.glob(f"{p.evals / name}/**/results_*.json", recursive=True):
+        files = [f for sub in subs for f in glob.glob(f"{p.evals / name / sub}/**/results_*.json", recursive=True)]
+        for f in files:
             for task, metrics in json.load(open(f))["results"].items():
                 for k, v in metrics.items():
                     if not isinstance(v, (int, float)) or "stderr" in k or k.startswith("sample_len"):
