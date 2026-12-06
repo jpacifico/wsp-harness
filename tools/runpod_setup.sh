@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Sets up a RunPod pod (or any Linux GPU server where you are root) the way the Colab launcher sets up a Colab
 # server, so that the same configurations run unchanged and Claude drives the pipeline through the reports repo.
+# Only for steps without an agent (evaluations, probe, eval-refs): a pod is an unprivileged Docker container, which
+# forbids the Linux user namespaces the Codex sandbox needs, so `check` and agent sessions fail there. Do not turn the
+# sandbox off to get around it; run agent sessions on a virtual machine, a dedicated server or Colab (docs/guide.md).
 #
 #   1. /content on the container disk (the configurations use /content/... paths). RunPod's volume (/workspace)
 #      refuses chmod, which git and the pipeline need: it only receives copies of the backups (step 7)

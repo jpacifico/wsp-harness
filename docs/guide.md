@@ -6,6 +6,7 @@ This guide takes you through a first experiment step by step, then shows how to 
 
 - **A GPU server with native BF16** (compute capability 8.0 or more): an NVIDIA A100 or H100, or an L4 for small tests. A T4 will not work. The 25- and 50-pass configurations require 80 GB (`min_gpu_gb = 75`), like the sessions they are compared with.
 - **Linux with Python 3.11 or later**, or a Google Colab runtime with such a GPU.
+- **For agent sessions, a machine where the Codex sandbox can work.** The sandbox isolates every command the agent runs with Linux user namespaces, the mechanism containers themselves are built on. An unprivileged Docker container, such as a RunPod pod, does not allow a process inside it to create them, even as root, so the sandbox fails there and `check` refuses to start a session. Use a virtual machine, a dedicated server or Colab, where `check --live` passed. Turning the sandbox off (`sandbox = "danger-full-access"`) would let the agent write anywhere, including the harness and its budget: the rules would then hold only through the instructions and the `review` step, which is not enough for results meant to be published. Steps without an agent (evaluations, `probe`, `eval-refs`) run in any container (section 2, "On RunPod").
 - **An OpenAI account with access to the agent model through the Codex CLI** (the configurations use GPT-6.2 Astra). The agent session is billed to that account; a 10-pass session used about 70,000 output tokens and 16 to 22 million input tokens, almost all served from the cache.
 - **Optional:** a Hugging Face account and a write token, only to publish an edited model; a Google Drive (on Colab) for the backups.
 
@@ -38,6 +39,16 @@ Open [colab_launcher.ipynb](../colab_launcher.ipynb) on a runtime with an A100 a
 3. **Section 4** runs `all` in the background.
 
 The notebook holds no state: everything is in files on the server, so you can close it and come back. If a cell stays at `[ ]` and nothing happens, the notebook is not connected to the Colab server (section 7).
+
+### On RunPod (no agent session)
+
+A RunPod pod is a Docker container: the agent's sandbox cannot work there (section 1), so use it only for runs without an agent, such as evaluating saved or rebuilt models (`eval-refs`) or a scripted measurement (`probe`). [tools/runpod_setup.sh](../tools/runpod_setup.sh), run in the pod's terminal, sets the pod up like a Colab server: `/content` on the container disk (the persistent volume refuses `chmod`), the code, the dependencies, the original model's shared answers, the controller, and a copy of the backups to the volume every 10 minutes. Skip `check`, which tests Codex and its sandbox, for example:
+
+```bash
+python pipeline.py --config configs/qwen35_math_units.toml download setup eval-refs
+```
+
+Give the container disk at least 40 GB.
 
 ### What happens
 
@@ -127,6 +138,7 @@ See [architecture.md, section 9](architecture.md#9-adding-a-tool): a script in [
 | `check` fails on the GPU compute test | Some cloud GPUs compute wrong results in Triton kernels without any error. Take another server |
 | `check` refuses the GPU | Not enough memory for this configuration (`min_gpu_gb`), or no native BF16 |
 | `check --live` fails on Codex | Run `codex login --device-auth` again; check that the agent model is available to your account |
+| `check` fails on the Codex sandbox | The machine is probably an unprivileged container (a RunPod pod, for example), which forbids the user namespaces the sandbox needs. Do not turn the sandbox off: run agent sessions on a virtual machine, a dedicated server or Colab (section 1) |
 | A step failed | `log --lines 80` shows why; fix the cause and run `all` again: what is done is skipped |
 | The agent stopped before the end of its budget | Look at the end of its session log in `wsp_harness/logs/`: time limit (`max_session_min`), usage limit of the account, or an error |
 | The server was cut during a session | The session in progress is lost unless its folder was copied while it ran. On a new server: `restore`, then `download setup`. A session can then be continued with the passes left (`continue_session`), but the agent loses the memory of its conversation, which must be reported |
