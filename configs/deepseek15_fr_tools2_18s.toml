@@ -96,3 +96,14 @@ file = "eval/probes/deepseek_fr.json"           # built from MGSM (French and En
 builder = "tools/build_deepseek_fr_probe.py"
 samples = 1
 thinking = true                                 # the chat template opens a reasoning block: without </think> there is no final answer
+
+[publish]
+repo = "jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French"
+private = true
+license = "mit"                                 # the license of deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B
+include_edit_tensors = true
+languages = ["fr", "en"]
+tags = ["weight-space-programming", "french", "deepseek"]
+agent = "GPT-6.2 Astra"                          # display name of the agent's model in the card
+card_section = "docs/cards/astra62_wsp_deepseek_fr.md"
+card_layout = "custom"                          # the card file is the whole body (generated parts by placeholder)
