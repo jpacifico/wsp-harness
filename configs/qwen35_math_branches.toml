@@ -98,7 +98,7 @@ build = "tools/analysis/apply_edit_file.py"
 args = ["/content/qwen35_branches/wsp/edits/003_remove_restart_components.py"]
 
 [publish]
-repo = "jpacifico/Astra62-WSP-Qwen3.5-0.8B"
+repo = ""                                       # was jpacifico/Astra62-WSP-Qwen3.5-0.8B; that repo now holds the 18-pass model of qwen35_math_p10_18s.toml
 private = true
 license = "apache-2.0"
 include_edit_tensors = true

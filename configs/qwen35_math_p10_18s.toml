@@ -112,9 +112,12 @@ samples = { math500 = 2 }
 original = false
 
 [publish]
-repo = ""
+repo = "jpacifico/Astra62-WSP-Qwen3.5-0.8B"     # replaces the 42% model of qwen35_math_branches.toml (user's decision, 2026-12-06)
 private = true
 license = "apache-2.0"
 include_edit_tensors = true
 languages = ["en"]
 tags = ["weight-space-programming", "math", "reasoning", "qwen3.5"]
+agent = "GPT-6.2 Astra"                          # display name of the agent's model in the card
+card_section = "docs/cards/astra62_wsp_18p.md"
+card_layout = "custom"                          # the card file is the whole body (generated parts by placeholder)
