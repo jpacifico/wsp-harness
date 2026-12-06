@@ -156,7 +156,7 @@ def src_path(rel: str) -> Path:
 HARNESS_LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
                   "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192,
                   "detector_texts": 256, "detector_layers": 4, "detector_max_length": 8192,
-                  "footprint_texts": 256, "footprint_max_length": 4096}
+                  "footprint_texts": 256, "footprint_max_length": 16384}
 # Tools of the selectivity note (docs/design/selectivity-tools.md): off unless listed in [harness] extra_tools
 OPTIONAL_TOOLS = {"detector", "footprint"}
 

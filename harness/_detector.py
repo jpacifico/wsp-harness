@@ -12,15 +12,17 @@
 #   - an offset direction (the mean of the other positions), whose projection is nearly constant: it lets a unit of an
 #     MLP without bias compare a projection with a threshold;
 #   - thresholds: quantiles of the projection of the other positions;
-#   - the quietest units of the MLP on these texts.
+#   - the quietest units of the MLP on these texts;
+#   - a scale: the typical norm of the residual stream after the block and of what the MLP adds to it.
 # On the second half, for each direction and threshold: the share of target positions above, the share of texts with a
 # target whose targets are caught at least once, the share of other positions above, and the share of texts with at
 # least one other position above. A detector is consulted at every position of every text: the last figure is the one
-# that says whether it can be left on.
+# that says whether it can be left on. For a gated MLP, also the activation of the ready-made unit (through the MLP's
+# own activation function) at the target and at the other positions: what its column of down_proj is multiplied by.
 # Nothing is fitted to desired outputs: the inputs are activations and the marks.
 #
 # Output: OUT.json (tables per layer, highest other positions with their context) and OUT.pt (directions, offset,
-# thresholds, and for a gated MLP the ready-made rows of gate_proj and up_proj for one unit).
+# thresholds, scale, and for a gated MLP the ready-made rows of gate_proj and up_proj for one unit).
 import sys, json, os, hashlib, torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -42,8 +44,14 @@ def keep_in(key):
     def hook(module, args):
         cap[key] = args[0][0].detach().float()
     return hook
+def keep_norm(key):
+    def hook(module, args, output):
+        cap[key] = (output[0] if isinstance(output, (tuple, list)) else output)[0].detach().float().norm(dim=-1)
+    return hook
 for L in layers:
     blocks[L].mlp.register_forward_pre_hook(keep_in(f"x{L}"))
+    blocks[L].mlp.register_forward_hook(keep_norm(f"m{L}"))
+    blocks[L].register_forward_hook(keep_norm(f"r{L}"))
     if gated:
         blocks[L].mlp.down_proj.register_forward_pre_hook(keep_in(f"a{L}"))
 
@@ -111,6 +119,7 @@ test = [t for t in texts if t["half"] == 1]
 per_text = max(8, MAX_OTHER // max(1, len(train)))
 XA, XB = {L: [] for L in layers}, {L: [] for L in layers}
 unit_sum = {L: 0 for L in layers}; unit_n = 0
+norm_sum = {L: {"m": 0.0, "r": 0.0} for L in layers}
 for t in train:
     forward(t)
     o = t["O"][::every]
@@ -122,6 +131,8 @@ for t in train:
             XA[L].append(x[t["T"]].cpu())
         if o:
             XB[L].append(x[o].cpu())
+        for k in ("m", "r"):
+            norm_sum[L][k] += float(cap[f"{k}{L}"][t["n_prompt"]:].sum())
         if gated:
             unit_sum[L] = unit_sum[L] + cap[f"a{L}"][t["n_prompt"]:].abs().sum(0).cpu()
     unit_n += len(t["seq"]) - t["n_prompt"]
@@ -148,9 +159,11 @@ for L in layers:
         share = (unit_sum[L] / max(1, unit_n)) * blocks[L].mlp.down_proj.weight.detach().float().norm(dim=0).cpu()
         order = share.argsort()[:8]
         d["quiet_units"] = [{"unit": int(u), "share_of_output": float(share[u] / share.sum())} for u in order]
+    d["scale"] = {"residual_stream_norm": norm_sum[L]["r"] / max(1, unit_n), "mlp_output_norm": norm_sum[L]["m"] / max(1, unit_n)}
     D[L] = d
     summary[L] = {"train_positions": {"target": len(xa), "other": len(xb)},
-                  "offset": {"mean_projection": round(mu, 3), "coefficient_of_variation": round(cv, 4)}}
+                  "offset": {"mean_projection": round(mu, 3), "coefficient_of_variation": round(cv, 4)},
+                  "scale": {k: round(v, 3) for k, v in d["scale"].items()}}
 del XA, XB
 
 
@@ -162,7 +175,9 @@ def auc(a, b):
     return float((rk[:len(a)].sum() - len(a) * (len(a) + 1) / 2) / (len(a) * len(b)))
 
 
-stat = {L: {k: {q: {"ta": 0, "tt": 0, "oa": 0, "ot": 0} for q, _ in QUANTILES} for k in D[L]["directions"]} for L in layers}
+stat = {L: {k: {q: {"ta": 0, "tt": 0, "oa": 0, "ot": 0, "at": 0.0, "ao": 0.0, "ao_min": 0.0} for q, _ in QUANTILES}
+            for k in D[L]["directions"]} for L in layers}
+act = {L: getattr(blocks[L].mlp, "act_fn", None) or torch.nn.functional.silu for L in layers}
 proj = {L: {k: {"a": [], "b": []} for k in D[L]["directions"]} for L in layers}
 alarms = {L: [] for L in layers}
 n_t = n_o = texts_t = texts_o = 0
@@ -180,6 +195,10 @@ for t in test:
                 a, b = pt - th * ct > 0, po - th * co > 0
                 s = stat[L][kind][q]
                 s["ta"] += int(a.sum()); s["tt"] += bool(a.any()); s["oa"] += int(b.sum()); s["ot"] += bool(b.any())
+                if gated:                                        # the unit itself: act(gate_row . x) * (up_row . x)
+                    ut, uo = act[L](SHARP * (pt - th * ct)) * ct, act[L](SHARP * (po - th * co)) * co
+                    s["at"] += float(ut.sum()); s["ao"] += float(uo.sum())
+                    s["ao_min"] = min(s["ao_min"], float(uo.min())) if len(uo) else s["ao_min"]
             if kind == "whitened" and len(po):
                 k = int(po.argmax()); j = t["O"][k] - t["n_prompt"]
                 end = t["off"][j][1] if 0 <= j < len(t["off"]) else 0
@@ -192,7 +211,9 @@ for L in layers:
     s["auc"] = {k: round(auc(torch.cat(p["a"]), torch.cat(p["b"])), 4) for k, p in proj[L].items()}
     s["thresholds"] = [{"direction": kind, "quantile_of_other": q, "threshold": round(D[L]["thresholds"][kind][q], 3),
                         "target_positions_above_pct": pct(v["ta"], n_t), "texts_with_target_caught_pct": pct(v["tt"], texts_t),
-                        "other_positions_above_pct": pct(v["oa"], n_o), "texts_with_other_touched_pct": pct(v["ot"], texts_o)}
+                        "other_positions_above_pct": pct(v["oa"], n_o), "texts_with_other_touched_pct": pct(v["ot"], texts_o),
+                        **({"unit_activation": {"target_mean": round(v["at"] / max(1, n_t), 3), "other_mean": round(v["ao"] / max(1, n_o), 4),
+                                                "other_min": round(v["ao_min"], 3)}} if gated else {})}
                        for kind in stat[L] for q, v in stat[L][kind].items()]
     s["projection_means"] = {k: {"target": round(D[L]["target_mean"][k], 3), "other": round(D[L]["other_mean"][k], 3)} for k in D[L]["directions"]}
     if gated:

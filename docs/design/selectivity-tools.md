@@ -203,3 +203,37 @@ Both fit in one 24-hour Colab session after phase 1. Nothing is launched without
 - **Ordinary texts (decided 2026-12-05).** The harness generates them before the session, outside the budget, and declares them in the report; the agent may add its own.
 - Phase 2: (a), (b) or both, and in which order?
 - Does the per-text false-fire rate that worked on Qwen3.5-0.8B carry over to other models? DeepSeek gave the same picture with two conditions; one more model would settle it.
+
+## 9. First runs and a revision of the tools (2026-12-06)
+
+**Phase 1 (RunPod A100 80 GB, no agent; reports in `Qwen3.5-0.8B-units`).** MATH-500, 1,000 answers per cell. The differences are paired with the control, with their standard error over problems.
+
+| Model | Thinking enabled (16,384 tokens) | Cut at the limit | Thinking disabled (8,192 tokens) |
+|---|---|---|---|
+| Control: the p10_astra6 edit rebuilt from its factors | 39.3% | 58.7% | 43.1% |
+| + unit v1 | 53.0% (+13.7 ± 1.5; 176 answers fixed, 39 broken) | 14.8% | 43.7% (+0.6 ± 1.5) |
+| + unit v2 | 56.5% (+17.2 ± 1.5; 204 fixed, 32 broken) | 18.0% | 42.0% (−1.1 ± 1.5) |
+
+- **The criterion is met by unit v2.** The gain is far above two standard errors. With thinking disabled no cost is detected, but the interval still allows a loss of about 4 points.
+- **What it shows:** the form of edit (one threshold unit in the last MLP) can carry a large gain at little measured cost. The units were built by the developer, who knew the problem: this says nothing yet about an agent finding them.
+
+**Phase 2 (a) (Colab A100 80 GB; reports in `Qwen3.5-0.8B-p10-astra6-18s`).** GPT-6 Astra continued p10_astra6 for 8 passes and kept nothing: the model is unchanged (39.9%).
+
+- **How the 8 passes were spent:** `wsp branches` (1), `wsp detector` (1), three `wsp score` runs comparing 12 candidates on 100 problems, two validation runs (512 answers on 384 fresh problems), `wsp footprint` (1).
+- **The agent used the tools as documented.** It marked the starts of repeated lines, read the table of thresholds and the highest other positions (it noticed that they were repetitions it had not marked), and wrote units in the documented format with the whitened direction, the 99.9th-percentile threshold and a quiet unit, at layer 18.
+- **Its candidates hardly acted on the defect.** The one it validated moved the answers cut at the limit from 253 to 240 of 512 and the accuracy from 47.3% to 47.9% (+0.6 ± 2.1; 56 fixed, 53 broken), and it rejected it by the rule it had written beforehand. Unit v2 moves the cut answers from 58.7% to 18.0%.
+- **What its units wrote:** a direction favouring a logical transition, or one removing a "repetition state", at strengths 0.05 to 0.45 (the example of the instructions uses 2.0). It never tried to end the reasoning. Too weak a write and the wrong action cannot be told apart from these data.
+- **What limited the measurements.** (1) Candidates were compared by final accuracy on 100 problems, where the paired standard error is 4 to 5 points: every candidate was within noise (0, −3, +2, +7 points; the +7 became +0.6). (2) `wsp footprint` was used once, at the end, on the rejected candidate, and on prefixes below 3,800 tokens because of the tool's limit of 4,096: most of the marked repetitions lie further in the answers. It showed nothing (largest KL 0.063). (3) At layer 18 and the threshold chosen, the detector caught 29% of the texts with a mark and fired in 23% of the others; one run could not be repeated with better marks.
+- **One session, and a continuation:** the earlier continuations without these tools kept nothing either.
+
+**Revision of the tools, the same day.** Three changes, each stated as a general question, none about this model's defect:
+
+1. **Does the edit act where it is meant to?** `wsp footprint` now accepts "target" marks (the same format as `wsp detector`) and reports its figures at the marked positions, with the tokens the edit favours there, and at the unmarked positions of the same texts. Its description presents both uses: a check before spending generation runs, and the check on texts to leave alone. Its length limit goes from 4,096 to 16,384 tokens, the limit of the traces. Its list of largest effects is computed without a loop over positions, so that long texts stay fast.
+2. **How strongly does a unit write?** `wsp detector` reports a `scale` per layer (the typical norm of the residual stream after the block and of what the MLP adds to it) and, for each threshold, the activation of the ready-made unit at the target and at the other positions. The instructions give orders of magnitude, not a value.
+3. **Can these items tell the candidates apart?** The "choice" information ([decision-guardrails.md](decision-guardrails.md), G4), already built, is switched on in the sessions that follow.
+
+- **Checked on the laptop:** on five answers of the p10_astra6 model with marked repeated line ends and four correct answers, the footprint of a threshold unit shows 87% of the 230 marked positions above 0.1 nat, the end-of-reasoning token favoured at 98.5% of them, 0.7% of the unmarked positions of the same texts above 0.1, and none in the correct answers. `wsp detector` and `wsp footprint` ran through a local worker, one run each; a malformed mark is refused before any run. With the tools off, both instruction templates still render byte for byte as before the tools.
+- **Not changed:** what a unit should write stays the agent's hypothesis. Repeating `wsp detector` on the same texts with other marks still costs a run (changing that touches the definition of a pass: the user's decision).
+- **What this costs the comparison:** sessions (a) and (b) ran with the first version of the tools, the following ones with this one. If they do better, the three changes cannot be told apart.
+
+**Next session:** [qwen35_math_p10_18s.toml](../../configs/qwen35_math_p10_18s.toml), the continuation of p10 (GPT-6.2 Astra, 47.4% on MATH-500) for exactly 8 passes with the revised tools. A continuation measures the new passes on the same weights and problems; it cannot show whether the tools avoid p10's cost with thinking disabled (−14.1 points), which is already in its weights. That needs a session from the original model.

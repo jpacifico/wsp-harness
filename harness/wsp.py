@@ -27,7 +27,7 @@ Model runs (1 run each):
   detector TEXTS.jsonl OUT.json --layers 20,23 [--every N]
                                   can the network's state tell marked positions from the others, and at which threshold
   footprint TEXTS.jsonl OUT.json --with-edit EDIT.py   (or --ordinary instead of TEXTS.jsonl)
-                                  where an edit changes what the model would write, on texts it should leave alone
+                                  where an edit changes what the model would write: where it should, and elsewhere
   Option --with-edit edits/NNN_name.py on run, score, logprobs, trace, branches and fork ("edit" phase only): the run uses
   the current weights plus that edit, which is not applied or recorded.
 
@@ -78,7 +78,7 @@ MAX_CANDIDATES = 8
 LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
           "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192,
           "detector_texts": 256, "detector_layers": 4, "detector_max_length": 8192,
-          "footprint_texts": 256, "footprint_max_length": 4096, **CFG.get("limits", {})}
+          "footprint_texts": 256, "footprint_max_length": 16384, **CFG.get("limits", {})}
 ADMIN = {"worker", "rebuild", "set-phase"}
 PHASES = ("audit", "edit", "closed")
 
@@ -1086,6 +1086,14 @@ def text_rows(path, limit, what):
             fail(f"{r.get('id')}: give {{\"text\"}} or {{\"prompt\" | \"messages\", \"response\"}}.")
     return rows
 
+def check_marks(rows, keys):
+    for r in rows:
+        for key in keys:
+            marks = r.get(key, [])
+            if not isinstance(marks, list) or any(not (isinstance(m, int) or (isinstance(m, list) and len(m) == 2
+                                                       and all(isinstance(x, int) for x in m))) for m in marks):
+                fail(f"{r.get('id')}: \"{key}\" is a list of character positions (numbers) or [start, end] pairs.")
+
 def job_detector(spec):
     """Directions and thresholds that tell marked positions from the others, measured on texts left out."""
     ph = take_budget()
@@ -1093,12 +1101,7 @@ def job_detector(spec):
     if not out.endswith(".json"):
         fail("OUT must end with .json (the directions are written next to it, with .pt).")
     rows = text_rows(texts, LIMITS["detector_texts"], "detector")
-    for r in rows:
-        for key in ("target", "other", "ignore"):
-            marks = r.get(key, [])
-            if not isinstance(marks, list) or any(not (isinstance(m, int) or (isinstance(m, list) and len(m) == 2
-                                                       and all(isinstance(x, int) for x in m))) for m in marks):
-                fail(f"{r.get('id')}: \"{key}\" is a list of character positions (numbers) or [start, end] pairs.")
+    check_marks(rows, ("target", "other", "ignore"))
     if not any(r.get("target") for r in rows):
         fail("No \"target\" mark in the texts.")
     try:
@@ -1117,17 +1120,18 @@ def job_detector(spec):
         left = count_run(ph, cmd="detector", n=len(rows), layers=layers, texts=texts, out=out, **m.info)
     with open(out, encoding="utf-8") as f:
         res = json.load(f)
-    brief = {L: {"auc": v["auc"], "thresholds": [t for t in v["thresholds"] if t["direction"] == "whitened"]}
+    brief = {L: {"auc": v["auc"], "scale": v["scale"], "thresholds": [t for t in v["thresholds"] if t["direction"] == "whitened"]}
              for L, v in res["by_layer"].items()}
     return {"texts": res["texts"], "other_positions": res["other_positions"], "by_layer": brief, "file": out, "directions": pt,
             "budget_left_in_phase": left, **m.info,
-            "content": "OUT.json: by_layer[L] (train_positions, heldout_positions, auc, thresholds[] for both directions, "
-                       "projection_means, offset, quiet_units, highest_other_positions[] with their context); OUT.pt: "
-                       "by_layer[L] (directions['mean_difference'|'whitened'], offset, offset_mean, thresholds, target_mean, "
-                       "other_mean, gate_row[direction][quantile], up_row_constant, quiet_units), sharpness"}
+            "content": "OUT.json: by_layer[L] (train_positions, heldout_positions, auc, scale, thresholds[] for both directions "
+                       "with the activation of the ready-made unit, projection_means, offset, quiet_units, "
+                       "highest_other_positions[] with their context); OUT.pt: by_layer[L] (directions['mean_difference'|"
+                       "'whitened'], offset, offset_mean, thresholds, target_mean, other_mean, scale, "
+                       "gate_row[direction][quantile], up_row_constant, quiet_units), sharpness"}
 
 def job_footprint(spec):
-    """Where a candidate edit changes the next-token distributions, on texts it should leave alone."""
+    """Where a candidate edit changes the next-token distributions: at marked positions and everywhere else."""
     ph = take_budget()
     if not spec.get("try_delta"):
         fail("footprint needs --with-edit EDIT.py.")
@@ -1141,6 +1145,7 @@ def job_footprint(spec):
     else:
         texts = inside_work(spec.get("texts"), True)
     rows = text_rows(texts, LIMITS["footprint_texts"], "footprint")
+    check_marks(rows, ("target",))
     with JobModel(spec) as m:
         rc, logp = run_script([FOOTPRINT, CUR, m.dir, texts, out, str(LIMITS["footprint_max_length"])],
                               f"footprint_{time.time_ns()}.log")
@@ -1152,8 +1157,10 @@ def job_footprint(spec):
     return {"texts": len(res["texts"]), "by_group": res["by_group"], "largest_effects": res["largest_effects"][:5],
             "file": out, "budget_left_in_phase": left, **m.info,
             "content": "OUT.json: by_group (mean KL per position in nats, shares of positions above 0.1 and 1, texts with a "
-                       "position above 1, top token changed), largest_effects[] (context, token in the text, token favoured "
-                       "and disfavoured with their probabilities before and after), texts[]"}
+                       "position above 0.1 and above 1, top token changed; with \"target\" marks, the same for "
+                       "marked_positions, with the tokens favoured there, and for unmarked_positions_of_marked_texts), "
+                       "largest_effects[] (context, marked or not, token in the text, token favoured and disfavoured with "
+                       "their probabilities before and after), texts[]"}
 
 JOBS = {"run": job_run, "score": job_score, "logprobs": job_logprobs, "trace": job_trace, "branches": job_branches,
         "fork": job_fork, "detector": job_detector, "footprint": job_footprint, "apply": job_apply, "undo": job_undo}
@@ -1308,8 +1315,10 @@ def main():
     q.set_defaults(f=cmd_detector)
     q = sub_or_none("footprint").add_parser("footprint", description="Where a candidate edit changes the next-token "
                        "distributions (teacher-forced, no generation). TEXTS.jsonl: {\"id\", \"prompt\" | \"messages\", "
-                       "\"response\"} or {\"id\", \"text\"}, optional \"group\" (results are given per group) and "
-                       "\"chat_template_kwargs\". With --ordinary: the experiment's set of ordinary texts, if it has one.")
+                       "\"response\"} or {\"id\", \"text\"}, optional \"group\" (results are given per group), \"chat_template_kwargs\" "
+                       "and \"target\" (marks as for detector: where the edit is meant to act; the results are then also given "
+                       "for the marked and the unmarked positions). With --ordinary: the experiment's set of ordinary texts, "
+                       "if it has one.")
     q.add_argument("texts", nargs="?"); q.add_argument("out", nargs="?")
     q.add_argument("--ordinary", action="store_true", help="use the experiment's ordinary texts (then give only OUT.json)")
     q.add_argument("--with-edit", metavar="EDIT.py")

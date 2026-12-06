@@ -451,16 +451,20 @@ def smoke(ctx):
         det = json.loads((tmp / "smoke_det.json").read_text(encoding="utf-8"))["by_layer"][layer]
         if not det["thresholds"]:
             raise StepError("wsp detector returned no threshold on the smoke texts.")
+        if not all(v > 0 for v in det["scale"].values()):
+            raise StepError(f"wsp detector: the scale of layer {layer} is not positive ({det['scale']}).")
         log.info("wsp detector works: layer %s, AUC %s, gated MLP %s", layer, det["auc"], "quiet_units" in det)
         done += "; detector works"
     if "footprint" not in off:                      # the original against itself: the footprint must be zero
-        (tmp / "smoke_fp.jsonl").write_text(json.dumps({"id": "f0", "prompt": "Count from 1 to 5.", "response": "1, 2, 3, 4, 5."}),
-                                            encoding="utf-8")
+        (tmp / "smoke_fp.jsonl").write_text(json.dumps({"id": "f0", "prompt": "Count from 1 to 5.", "response": "1, 2, 3, 4, 5.",
+                                                        "target": [0, [3, 7]]}), encoding="utf-8")
         run([sys.executable, p.harness / "_footprint.py", p.original, p.original, tmp / "smoke_fp.jsonl", tmp / "smoke_fp.json", "256"],
             cwd=p.harness)
         fp = json.loads((tmp / "smoke_fp.json").read_text(encoding="utf-8"))["by_group"]["all"]
         if fp["mean_kl"] != 0:
             raise StepError(f"wsp footprint: the original against itself gives a mean KL of {fp['mean_kl']}, not 0.")
+        if not fp.get("marked_positions", {}).get("positions"):
+            raise StepError("wsp footprint: the marks of the smoke text were not found.")
         log.info("wsp footprint works: %d positions, mean KL %s for identical weights", fp["positions"], fp["mean_kl"])
         done += "; footprint works"
     return done + ordinary_texts(ctx)
