@@ -8,9 +8,9 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 # Fanning the Sparks of Weight-Space Programming
 
-**WSP-Harness, an open harness for weight-editing agents. With the same agent model and the same 10-pass budget as the MIT CSAIL study, the edited Qwen3.5-0.8B goes from 12% to 40% on MATH-500. My best session reaches 51%.**
+**WSP-Harness, an open harness to study when weight-editing agents succeed. Without training, the edited Qwen3.5-0.8B goes from 8.5% to 51% on MATH-500, and, for the first time in this study, an edit improves how a small model behaves in French.**
 
-💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 [Model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)
+💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 Models: [math](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B), [French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [facts](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)
 
 ## In short
 
@@ -20,7 +20,7 @@ In November 2026, a study from MIT CSAIL showed it was possible. With a first bu
 
 **I built WSP-Harness, an open harness to run and measure such experiments under strict rules, and used it to ask a practical question: under which conditions does a weight-editing agent succeed?** I ran the task of the MIT CSAIL study many times, changing one thing at a time.
 
-- **The harness.** With the study's own agent model (GPT-6 Astra) and its budgets, the edited model reaches 39.9% with 10 passes and 36.2% with 25, against 12.3% and 14.1% in the study. With 50 passes it is the other way round: 24.4%, against 48.1%.
+- **The harness.** With the study's own agent model (GPT-6 Astra) and its budgets, the edited model reaches 39.9% with 10 passes and 36.2% with 25, against 12.3% and 14.1% in the study. With 50 passes it stays at the same level, 38.1% (43.4% at the study's token limit), below the study's 48.1%.
 - **One tool.** In a controlled comparison (same agent model, same 10 passes), one analysis tool changes the outcome. `wsp branches` shows where the model hesitates between two words and which blocks of the network tip the balance: the edited model reaches 13% and 15% without it, 32% and 42% with it.
 - **A newer agent model.** With GPT-6.2 Astra, the edited model reaches 47.4% in 10 passes, the level the MIT CSAIL study reached in 50. But this edit costs 14 points when the model is used with thinking disabled: a cost the agent could not see, and that my evaluation shows.
 - **A finer edit.** Given tools to build an edit that acts only in a chosen situation, the agent replaced the weights of a single neuron. The edited model reaches 51.1% on MATH-500 and 67.4% on a second math test, GSM8K, with no measurable cost elsewhere. It is my best session, and the model I publish.
@@ -33,7 +33,7 @@ This article explains the setting, the harness, these results and their limits.
 
 ![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT CSAIL, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools 15.0% (a session with the extended tools reached 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6 Astra in WSP-Harness 39.9%; GPT-6.2 Astra in WSP-Harness 47.4%](figures/math500_accuracy.png)
 
-![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled by pass budget, at 32,768 tokens. Edited by GPT-6 Astra in the MIT CSAIL study (published): 12.3% with 10 passes, 14.1% with 25, 48.1% with 50. Edited by GPT-6.2 Astra in WSP-Harness: 48.2% with 10 passes and 50.2% with 18 passes (the published model).](figures/math500_beyond_10.png)
+![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled by pass budget, at 32,768 tokens. Edited by GPT-6 Astra in the MIT CSAIL study (published): 12.3% with 10 passes, 14.1% with 25, 48.1% with 50. Edited by GPT-6 Astra in WSP-Harness: 43.3% with 10 passes, 39.4% with 25, 43.4% with 50. Edited by GPT-6.2 Astra in WSP-Harness: 48.2% with 10 passes and 50.2% with 18 passes (the published model).](figures/math500_beyond_10.png)
 
 
 Every score in this article is that of the model under study, Qwen3.5-0.8B: original, or edited by an agent powered by one of three language models (GPT-6 Astra, GPT-6.2 Astra or Claude Mythos 5.1). Unless stated otherwise, numbers are on MATH-500 with thinking enabled, 1,000 answers per model, and every comparison within my protocol is made on the same questions. Published scores are labelled as such. A *standard error* measures the uncertainty of a score due to the choice of questions and samples; a difference larger than about two standard errors is very unlikely to come from that alone. It says nothing about the variation between agent sessions: unless stated otherwise, each setting was run once.
@@ -44,7 +44,7 @@ Every score in this article is that of the model under study, Qwen3.5-0.8B: orig
    |---|---|---|---|
    | 10 passes | 12.3% | 39.9% | 43.3% |
    | 25 passes | 14.1% | 36.2% | 39.4% |
-   | 50 passes | 48.1% | 24.4% | not measured |
+   | 50 passes | 48.1% | 38.1% | 43.4% |
 
 2. **One tool changes the outcome.** With 10 passes and the same agent model (GPT-6.2 Astra), the edited model scores 13.1% and 15.0% without `wsp branches`, and 32.2% and 42.0% with it. Each session with the tool beats each session without it, by 17 to 29 points. Both match or beat the published 10-pass edit by Claude Mythos 5.1 (30.9% under my protocol).
 3. **A newer agent model goes further, at a cost it could not see.** With GPT-6.2 Astra and the current harness, 10 passes give 47.4% (48.2% at the token limit of the MIT CSAIL study, which reached 48.1% with 50 passes: a tie, with a newer agent model). But with thinking disabled, this edited model falls to 31.9% on MATH-500, against 46.0% for the original. The agent had no way to see that cost. The harness's final evaluation shows it.
@@ -217,7 +217,7 @@ On the same questions (standard error in brackets):
 
 ## 4. Second condition: the pass budget, with the study's own agent model
 
-Section 3 compared tools, with a newer agent model than the MIT CSAIL study used. To compare one harness with another, I then ran the study's own agent model, GPT-6 Astra, in WSP-Harness, at the study's three budgets: 10, 25 and 50 passes. Each session starts from the original model. The agent has the tools of section 3 plus `wsp fork` (section 2), and the help of `wsp branches` no longer names any word.
+Section 3 compared tools, with a newer agent model than the MIT CSAIL study used. To compare one harness with another, I then ran the study's own agent model, GPT-6 Astra, in WSP-Harness, at the study's three budgets: 10, 25 and 50 passes. Each session starts from the original model. The agent has the tools of section 3 plus `wsp fork` (section 2), and the help of `wsp branches` no longer names any word. The 50-pass session ran last, with the harness in its final state (section 4.3).
 
 ### 4.1 Results
 
@@ -231,11 +231,11 @@ All scores are with thinking enabled. The MIT CSAIL figures are the published on
 | 25 passes, MIT CSAIL study | 14.1% | 25.1% | 39.9% |
 | **25 passes, WSP-Harness** | **36.2%** | **52.3%** | **55.2%** |
 | 50 passes, MIT CSAIL study | **48.1%** | **67.1%** | **62.3%** |
-| 50 passes, WSP-Harness | 24.4% | 36.2% | 50.8% |
+| 50 passes, WSP-Harness | 38.1% | 57.1% | 52.1% |
 
-The study's answers may be twice as long as the ones measured here. At its limit of 32,768 tokens, my 10-pass and 25-pass models score 43.3% and 39.4% on MATH-500. With thinking disabled, the three edits cost 2 to 3 points on MATH-500: small, but more than the noise of my evaluation.
+The study's answers may be twice as long as the ones measured here. At its limit of 32,768 tokens, my 10-pass, 25-pass and 50-pass models score 43.3%, 39.4% and 43.4% on MATH-500. With thinking disabled, the three edits cost 1.8 to 2.9 points on MATH-500: small, but more than the noise of my evaluation.
 
-**In WSP-Harness, the same agent model does about three times better with 10 and 25 passes, and about half as well with 50.**
+**In WSP-Harness, the same agent model does about three times better with 10 and 25 passes, and less well with 50.**
 
 ### 4.2 With 10 and 25 passes, the agent goes straight to the point
 
@@ -245,18 +245,17 @@ The study's answers may be twice as long as the ones measured here. At its limit
 
 More passes did not give a better model here: 36.2% against 39.9% is within the spread between sessions (section 4.4). They gave a smaller and better-checked edit.
 
-### 4.3 With 50 passes: below the study
+### 4.3 With 50 passes: the same repair, below the study
 
-I say it plainly: with 50 passes, my session scores 24.4% where the study's scores 48.1%. The session's files show two reasons.
+With 50 passes, my session scores 38.1% (43.4% at the study's token limit), where the study's scores 48.1%. It ran with the harness in its final state: the two tools of section 6, and three pieces of information that the harness adds to the agent's own comparisons (which practice problems it has already used, whether its candidates can be told apart on them, and whether a test was shortened).
 
-- **An early choice, never revisited.** Before its first test, the agent chose to work on the contrast between "Wait" and "Let" rather than on "Wait" alone. With that direction, the last layer looked weak, and the agent set it aside. It wrote 40 candidate edits and ran 33. Four of the 7 it never ran used the construction that the 10-pass session kept.
-- **Estimates that grew with reuse.** The agent tested its candidates again and again on the same practice problems. On those, its edit seemed to bring +27.7 points. On fresh problems it brought +16.6.
+The session was methodical. The agent froze its candidate before its final validation and measured it on 384 practice problems it had never used: from 10.0% to 50.4% of right answers (+40.4 points, standard error 2.4). It prepared its other controls in advance, and tested and rejected, with measurements, several other kinds of edit, one-neuron edits included.
 
-There is also a third, more general reason. The study's 50-pass edit uses another lever: a repetition state, pushed hard on 64 neurons. None of my sessions pushed that lever so far once `wsp branches` had shown them the word "Wait". This is the other side of section 3.4: a tool that leads quickly to one kind of repair may also keep the agent from looking for another.
+But it kept the same repair as the 10-pass session: the "Wait" direction reduced in the MLP blocks of layers 16, 21 and 23. The study's 50-pass agent used another lever: a repetition state measured from activations, in layers 15 and 19, whose strength it raised step by step, from 1 to 6, over some twenty passes. In my session, `wsp branches` gave a strong candidate at the second pass. Every other idea then had to beat it in a small test, and an idea that starts lower and climbs with more work cannot win that test. The tool also points to the blocks that write the word directly, not to those that act upstream. I analyse this in a [design note](https://github.com/jpacifico/wsp-harness/blob/main/docs/design/speed-and-exploration.md). In short, the harness trades exploration for speed: a good trade with 10 and 25 passes, a ceiling with 50.
 
 ### 4.4 How much of this is luck?
 
-With one session per budget, 24.4% could simply be a bad session. So I measured the spread. I ran four independent sessions of 11 passes each, with the same agent model and the same harness. Then the harness, not the agents, picked one of the four edits on 512 practice problems that none of the sessions had seen (5 more passes: 49 in all).
+With one session per budget, a difference of a few points between two sessions could be luck. So I measured the spread. I ran four independent sessions of 11 passes each, with the same agent model and the same harness. Then the harness, not the agents, picked one of the four edits on 512 practice problems that none of the sessions had seen (5 more passes: 49 in all).
 
 | Session | Score on the reserved practice problems | MATH-500 |
 |---|---|---|
@@ -269,12 +268,12 @@ With one session per budget, 24.4% could simply be a bad session. So I measured 
 - **The selection is honest and it works.** The reserved problems rank the four sessions in the same order as MATH-500.
 - **It is an insurance, not a way to go higher.** The selected model (39.4%) equals the single 10-pass session (39.9%), for about five times the passes. All four sessions found the same repair.
 
-This spread puts the results of section 4.1 in perspective. The gaps with the study with 10 and 25 passes (more than 20 points) are far beyond it. So is the gap with 50 passes, in the other direction.
+This spread puts the results of section 4.1 in perspective. The gaps with the study with 10 and 25 passes (more than 20 points) are far beyond it. The gap with 50 passes (about 5 points at the same token limit) is of the same order: with one session on each side, it says little on its own.
 
 ### 4.5 What this shows
 
 - **At a small budget, the harness matters as much as the agent model.** Same agent model, same budget, same task: about three times the score with 10 and 25 passes.
-- **More passes do not help by themselves.** In WSP-Harness, GPT-6 Astra's results go down as the budget goes up: 39.9%, 36.2%, 24.4%. With a large budget, the risk is no longer failing to find a repair. It is settling on one too early and measuring it too kindly.
+- **More passes do not help by themselves.** In WSP-Harness, GPT-6 Astra's results do not go up with the budget: 39.9%, 36.2% and 38.1% at 16,384 tokens. Every session with this agent model kept the same repair. With a large budget, the risk is no longer failing to find a repair. It is settling on the first good one.
 - **The two set-ups differ in more than the tools.** In the study the authors ran the agent's code; here the agent runs its own commands. Each budget was run once on each side, except for the four sessions above.
 
 ## 5. Third condition: a newer agent model, and a cost it could not see
@@ -402,6 +401,8 @@ I then continued the third session for 8 more passes, with the usual continuatio
 
 ### 7.5 Results
 
+![DeepSeek-R1-Distill-Qwen-1.5B, share of final answers written in French on prompts written in French, original against edited: French general questions 26.7% to 74.6%; French general questions with "Réponds en français." 67.8% to 84.7%; French math word problems 67.6% to 77.1%.](figures/deepseek_french.png)
+
 On the 780 test prompts, never seen by the agent (standard error of the paired difference in brackets):
 
 | DeepSeek-R1-Distill-Qwen-1.5B | Original | Edited | Difference |
@@ -435,6 +436,8 @@ In both cases above, the model already had the ability and the edit removed an o
 
 **Five facts: yes, as recall.** I then asked for five facts the model did not know, details of Brandon Sanderson's novels *Mistborn* and *The Stormlight Archive* (I was reading them at the time). For example: the metal a Coinshot burns is steel, and Kaladin's bridge crew is Bridge Four. Each answer is a common word, and each question asks for one word. The original model answered "Iron" and "1". In 10 passes, the agent built one detector per fact and replaced the weights of 14 neurons of the last layer, which push the right word when the right question is asked.
 
+![Qwen3.5-0.8B taught five facts it did not know: right answers on questions never seen by the agent, original against edited. The five facts in new wordings: 2% to 80%. The same questions asked in French: 6% to 22%.](figures/cosmere_facts.png)
+
 | Qwen3.5-0.8B, 154 questions never seen by the agent | Original | Edited |
 |---|---|---|
 | The five facts, in new wordings | 2% | **80%** |
@@ -462,7 +465,7 @@ Three things I did not expect when I started.
 
 - **The agents hold themselves to rules they wrote in advance.** Again and again, an agent wrote down how it would decide before looking at its results, then followed that rule against its own interest: three sessions gave up a repair that worked on the language, because it cost accuracy.
 - **Their own notes are a tool.** The step that unlocked the DeepSeek result used no pass at all: the agent re-read what it had saved, found why its repair failed, and changed its target.
-- **More budget is not more result.** With MIT CSAIL's agent model, 10 passes gave a better model than 50. And the edits that add the most for their size are tiny: one neuron for the last step of the best math model, six for the French one.
+- **More budget is not more result.** With MIT CSAIL's agent model, 50 passes gave no better model than 10. And the edits that add the most for their size are tiny: one neuron for the last step of the best math model, six for the French one.
 
 What comes next:
 
@@ -475,7 +478,7 @@ Others are exploring the same ground: weight-space programming edits have been p
 
 ## 10. Conclusion
 
-I set out to learn under which conditions a weight-editing agent succeeds. On this task, four of them matter. The right tool changes the outcome more than anything else: with the same agent model and the same 10 passes as the MIT CSAIL study, the edited model goes from 12% to 40% on MATH-500. A larger budget does not help by itself, and can hurt. A newer agent model goes further, with a cost that only an evaluation in both modes reveals. And an edit that acts in one situation only, the weights of a single neuron, gives the best model of the study (51.1%) for almost nothing elsewhere.
+I set out to learn under which conditions a weight-editing agent succeeds. On this task, four of them matter. The right tool changes the outcome more than anything else: with the same agent model and the same 10 passes as the MIT CSAIL study, the edited model goes from 12% to 40% on MATH-500. A larger budget does not help by itself: with the same agent model, the harness reaches its level within 10 passes and stays there. A newer agent model goes further, with a cost that only an evaluation in both modes reveals. And an edit that acts in one situation only, the weights of a single neuron, gives the best model of the study (51.1%) for almost nothing elsewhere.
 
 The same harness then helped an agent fix, on another model, a flaw nobody had solved, and install five facts a model did not know. None of this ranks the models behind the agents. It says that the environment given to a weight-editing agent matters as much as the agent: its tools, its rules, and the way its work is measured.
 
@@ -488,7 +491,7 @@ The same harness then helped an agent fix, on another model, a flaw nobody had s
   - [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere): section 7.7.
 - One configuration file per session, run with `python pipeline.py --config FILE all`:
   - section 3: `configs/qwen35_math_basic.toml`, `qwen35_math.toml`, `qwen35_math_branches.toml`, `qwen35_math_branches_r2.toml`;
-  - section 4: `qwen35_math_p10_astra6.toml`, `qwen35_math_p25_astra6.toml`, `qwen35_math_p50_astra6.toml`, `qwen35_math_g1_astra6.toml`;
+  - section 4: `qwen35_math_p10_astra6.toml`, `qwen35_math_p25_astra6.toml`, `qwen35_math_p50_astra6_tools.toml`, `qwen35_math_g1_astra6.toml`;
   - section 5: `qwen35_math_p10.toml`, `qwen35_math_p50b.toml`, `qwen35_math_p50.toml`;
   - section 6: `qwen35_math_units.toml`, `qwen35_math_p10_18s.toml`;
   - section 7: `deepseek15_fr_tools2.toml`, `deepseek15_fr_tools2_18s.toml`, `qwen35_format.toml`, `qwen35_facts.toml`.

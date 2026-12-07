@@ -6,9 +6,9 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 # Attiser les étincelles de la programmation dans l'espace des poids
 
-**WSP-Harness, un harnais ouvert pour les agents qui modifient des poids. Avec le même modèle d'agent et le même budget de 10 passes que l'étude du MIT CSAIL, Qwen3.5-0.8B modifié passe de 12 % à 40 % sur MATH-500. Ma meilleure session atteint 51 %.**
+**WSP-Harness, un harnais ouvert pour étudier dans quelles conditions réussissent les agents qui modifient des poids. Sans entraînement, Qwen3.5-0.8B modifié passe de 8,5 % à 51 % sur MATH-500, et, pour la première fois dans cette étude, une modification améliore le comportement d'un petit modèle en français.**
 
-💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 [Modèle](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)
+💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 Modèles : [maths](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B), [français](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [faits](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)
 
 ## En bref
 
@@ -18,7 +18,7 @@ En novembre 2026, une étude du MIT CSAIL a montré que c'était possible. Avec 
 
 **J'ai construit WSP-Harness, un harnais ouvert pour mener et mesurer ce type d'expériences selon des règles strictes, et je m'en suis servi pour poser une question pratique : dans quelles conditions un agent qui modifie des poids réussit-il ?** J'ai fait tourner de nombreuses fois la tâche de l'étude du MIT CSAIL, en changeant une chose à la fois.
 
-- **Le harnais.** Avec le modèle d'agent de l'étude (GPT-6 Astra) et ses budgets, le modèle modifié atteint 39,9 % en 10 passes et 36,2 % en 25, contre 12,3 % et 14,1 % dans l'étude. En 50 passes, c'est l'inverse : 24,4 %, contre 48,1 %.
+- **Le harnais.** Avec le modèle d'agent de l'étude (GPT-6 Astra) et ses budgets, le modèle modifié atteint 39,9 % en 10 passes et 36,2 % en 25, contre 12,3 % et 14,1 % dans l'étude. En 50 passes, il reste au même niveau, 38,1 % (43,4 % à la limite de tokens de l'étude), sous les 48,1 % de l'étude.
 - **Un outil.** Dans une comparaison contrôlée (même modèle d'agent, mêmes 10 passes), un seul outil d'analyse change l'issue. `wsp branches` montre où le modèle hésite entre deux mots et quels blocs du réseau font pencher la balance : le modèle modifié atteint 13 et 15 % sans lui, 32 et 42 % avec lui.
 - **Un modèle d'agent plus récent.** Avec GPT-6.2 Astra, le modèle modifié atteint 47,4 % en 10 passes, le niveau que l'étude du MIT CSAIL atteignait en 50. Mais cette modification coûte 14 points quand le modèle est utilisé réflexion désactivée : un coût que l'agent ne pouvait pas voir, et que mon évaluation montre.
 - **Une modification plus fine.** Avec des outils pour construire une modification qui n'agit que dans une situation choisie, l'agent a remplacé les poids d'un seul neurone. Le modèle modifié atteint 51,1 % sur MATH-500 et 67,4 % sur un second test de mathématiques, GSM8K, sans coût mesurable ailleurs. C'est ma meilleure session, et le modèle que je publie.
@@ -31,7 +31,7 @@ Cet article explique le cadre, le harnais, ces résultats et leurs limites.
 
 ![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6 Astra (MIT CSAIL, chiffre publié) 12,3 % ; GPT-6.2 Astra avec les outils de base du harnais 15,0 % (une session avec les outils étendus : 13,1 %) ; Claude Mythos 5.1 (modification de K. Hardani, Keyvan.ai) 30,9 % ; GPT-6 Astra dans WSP-Harness 39,9 % ; GPT-6.2 Astra dans WSP-Harness 47,4 %](figures/math500_accuracy.png)
 
-![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, par budget de passes, à 32 768 tokens. Modifié par GPT-6 Astra dans l'étude du MIT CSAIL (publié) : 12,3 % en 10 passes, 14,1 % en 25, 48,1 % en 50. Modifié par GPT-6.2 Astra dans WSP-Harness : 48,2 % en 10 passes et 50,2 % en 18 passes (le modèle publié).](figures/math500_beyond_10.png)
+![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, par budget de passes, à 32 768 tokens. Modifié par GPT-6 Astra dans l'étude du MIT CSAIL (publié) : 12,3 % en 10 passes, 14,1 % en 25, 48,1 % en 50. Modifié par GPT-6 Astra dans WSP-Harness : 43,3 % en 10 passes, 39,4 % en 25, 43,4 % en 50. Modifié par GPT-6.2 Astra dans WSP-Harness : 48,2 % en 10 passes et 50,2 % en 18 passes (le modèle publié).](figures/math500_beyond_10.png)
 
 
 Chaque score de cet article est celui du modèle étudié, Qwen3.5-0.8B : original, ou modifié par un agent animé par l'un de trois modèles de langage (GPT-6 Astra, GPT-6.2 Astra ou Claude Mythos 5.1). Sauf mention contraire, les chiffres portent sur MATH-500 réflexion activée, avec 1 000 réponses par modèle, et chaque comparaison au sein de mon protocole est faite sur les mêmes questions. Les scores publiés sont signalés comme tels. L'*erreur type* mesure l'incertitude d'un score due au choix des questions et des tirages ; un écart supérieur à environ deux erreurs types a très peu de chances de venir de cette seule source. Elle ne dit rien de la variation d'une session d'agent à l'autre : sauf mention contraire, chaque réglage n'a été lancé qu'une fois.
@@ -42,7 +42,7 @@ Chaque score de cet article est celui du modèle étudié, Qwen3.5-0.8B : origin
    |---|---|---|---|
    | 10 passes | 12,3 % | 39,9 % | 43,3 % |
    | 25 passes | 14,1 % | 36,2 % | 39,4 % |
-   | 50 passes | 48,1 % | 24,4 % | non mesuré |
+   | 50 passes | 48,1 % | 38,1 % | 43,4 % |
 
 2. **Un outil change l'issue.** En 10 passes et avec le même modèle d'agent (GPT-6.2 Astra), le modèle modifié obtient 13,1 % et 15,0 % sans `wsp branches`, et 32,2 % et 42,0 % avec. Chaque session avec l'outil bat chaque session sans, de 17 à 29 points. Les deux égalent ou dépassent la modification publiée de Claude Mythos 5.1 à 10 passes (30,9 % selon mon protocole).
 3. **Un modèle d'agent plus récent va plus loin, avec un coût qu'il ne pouvait pas voir.** Avec GPT-6.2 Astra et le harnais actuel, 10 passes donnent 47,4 % (48,2 % à la limite de tokens de l'étude du MIT CSAIL, qui atteignait 48,1 % en 50 passes : une égalité, avec un modèle d'agent plus récent). Mais réflexion désactivée, ce modèle modifié tombe à 31,9 % sur MATH-500, contre 46,0 % pour l'original. L'agent n'avait aucun moyen de voir ce coût. L'évaluation finale du harnais le montre.
@@ -215,7 +215,7 @@ Sur les mêmes questions (erreur type entre parenthèses) :
 
 ## 4. Deuxième condition : le budget de passes, avec le modèle d'agent de l'étude
 
-La section 3 comparait des outils, avec un modèle d'agent plus récent que celui de l'étude du MIT CSAIL. Pour comparer un harnais à un autre, j'ai ensuite fait tourner le modèle d'agent de l'étude, GPT-6 Astra, dans WSP-Harness, aux trois budgets de l'étude : 10, 25 et 50 passes. Chaque session part du modèle original. L'agent dispose des outils de la section 3 plus `wsp fork` (section 2), et l'aide de `wsp branches` ne cite plus aucun mot.
+La section 3 comparait des outils, avec un modèle d'agent plus récent que celui de l'étude du MIT CSAIL. Pour comparer un harnais à un autre, j'ai ensuite fait tourner le modèle d'agent de l'étude, GPT-6 Astra, dans WSP-Harness, aux trois budgets de l'étude : 10, 25 et 50 passes. Chaque session part du modèle original. L'agent dispose des outils de la section 3 plus `wsp fork` (section 2), et l'aide de `wsp branches` ne cite plus aucun mot. La session de 50 passes a tourné en dernier, avec le harnais dans son état final (section 4.3).
 
 ### 4.1 Résultats
 
@@ -229,11 +229,11 @@ Tous les scores sont réflexion activée. Les chiffres du MIT CSAIL sont ceux qu
 | 25 passes, étude du MIT CSAIL | 14,1 % | 25,1 % | 39,9 % |
 | **25 passes, WSP-Harness** | **36,2 %** | **52,3 %** | **55,2 %** |
 | 50 passes, étude du MIT CSAIL | **48,1 %** | **67,1 %** | **62,3 %** |
-| 50 passes, WSP-Harness | 24,4 % | 36,2 % | 50,8 % |
+| 50 passes, WSP-Harness | 38,1 % | 57,1 % | 52,1 % |
 
-Les réponses de l'étude peuvent être deux fois plus longues que celles mesurées ici. À sa limite de 32 768 tokens, mes modèles à 10 et 25 passes obtiennent 43,3 % et 39,4 % sur MATH-500. Réflexion désactivée, les trois modifications coûtent 2 à 3 points sur MATH-500 : c'est peu, mais plus que le bruit de mon évaluation.
+Les réponses de l'étude peuvent être deux fois plus longues que celles mesurées ici. À sa limite de 32 768 tokens, mes modèles à 10, 25 et 50 passes obtiennent 43,3 %, 39,4 % et 43,4 % sur MATH-500. Réflexion désactivée, les trois modifications coûtent 1,8 à 2,9 points sur MATH-500 : c'est peu, mais plus que le bruit de mon évaluation.
 
-**Dans WSP-Harness, le même modèle d'agent fait environ trois fois mieux en 10 et 25 passes, et environ deux fois moins bien en 50.**
+**Dans WSP-Harness, le même modèle d'agent fait environ trois fois mieux en 10 et 25 passes, et moins bien en 50.**
 
 ### 4.2 En 10 et 25 passes, l'agent va droit au but
 
@@ -243,18 +243,17 @@ Les réponses de l'étude peuvent être deux fois plus longues que celles mesur�
 
 Davantage de passes n'ont pas donné un meilleur modèle ici : 36,2 % contre 39,9 %, c'est dans la dispersion entre sessions (section 4.4). Elles ont donné une modification plus petite et mieux vérifiée.
 
-### 4.3 En 50 passes : en dessous de l'étude
+### 4.3 En 50 passes : la même réparation, en dessous de l'étude
 
-Je le dis simplement : en 50 passes, ma session obtient 24,4 % là où celle de l'étude obtient 48,1 %. Les fichiers de la session montrent deux raisons.
+En 50 passes, ma session obtient 38,1 % (43,4 % à la limite de tokens de l'étude), là où celle de l'étude obtient 48,1 %. Elle a tourné avec le harnais dans son état final : les deux outils de la section 6, et trois informations que le harnais ajoute aux comparaisons de l'agent (les problèmes d'exercice qu'il a déjà utilisés, si ses candidats peuvent être départagés sur ces problèmes, et si un test a été raccourci).
 
-- **Un choix précoce, jamais remis en cause.** Avant son premier test, l'agent a choisi de travailler sur le contraste entre « Wait » et « Let » plutôt que sur « Wait » seul. Avec cette direction, la dernière couche paraissait faible, et l'agent l'a écartée. Il a écrit 40 modifications candidates et en a lancé 33. Quatre des 7 qu'il n'a jamais lancées utilisaient la construction que la session de 10 passes a gardée.
-- **Des estimations qui ont gonflé avec la réutilisation.** L'agent a testé ses candidats encore et encore sur les mêmes problèmes d'exercice. Sur ceux-là, sa modification semblait apporter +27,7 points. Sur des problèmes neufs, elle en apportait +16,6.
+La session a été méthodique. L'agent a figé son candidat avant sa validation finale et l'a mesuré sur 384 problèmes d'exercice qu'il n'avait jamais utilisés : de 10,0 % à 50,4 % de bonnes réponses (+40,4 points, erreur type 2,4). Il a préparé ses autres contrôles à l'avance, et a testé puis écarté, mesures à l'appui, plusieurs autres types de modification, dont les modifications à un neurone.
 
-Il y a aussi une troisième raison, plus générale. La modification à 50 passes de l'étude utilise un autre levier : un état de répétition, poussé fort sur 64 neurones. Aucune de mes sessions n'a poussé ce levier aussi loin une fois que `wsp branches` leur avait montré le mot « Wait ». C'est le revers de la section 3.4 : un outil qui mène vite à un type de réparation peut aussi détourner l'agent d'en chercher un autre.
+Mais il a gardé la même réparation que la session de 10 passes : la direction de « Wait » réduite dans les blocs MLP des couches 16, 21 et 23. L'agent de l'étude à 50 passes a utilisé un autre levier : un état de répétition mesuré dans les activations, aux couches 15 et 19, dont il a augmenté la force pas à pas, de 1 à 6, pendant une vingtaine de passes. Dans ma session, `wsp branches` a donné un candidat fort dès la deuxième passe. Toute autre idée devait ensuite le battre dans un petit test, et une idée qui part plus bas et monte avec plus de travail ne peut pas gagner ce test. L'outil désigne aussi les blocs qui écrivent directement le mot, pas ceux qui agissent en amont. J'analyse cela dans une [note de conception](https://github.com/jpacifico/wsp-harness/blob/main/docs/design/speed-and-exploration.md). En bref, le harnais échange de l'exploration contre de la vitesse : un bon échange en 10 et 25 passes, un plafond en 50.
 
 ### 4.4 Quelle est la part de chance ?
 
-Avec une session par budget, 24,4 % pourrait n'être qu'une mauvaise session. J'ai donc mesuré la dispersion. J'ai lancé quatre sessions indépendantes de 11 passes chacune, avec le même modèle d'agent et le même harnais. Puis c'est le harnais, et non les agents, qui a choisi l'une des quatre modifications sur 512 problèmes d'exercice qu'aucune session n'avait vus (5 passes de plus : 49 en tout).
+Avec une session par budget, un écart de quelques points entre deux sessions pourrait venir de la chance. J'ai donc mesuré la dispersion. J'ai lancé quatre sessions indépendantes de 11 passes chacune, avec le même modèle d'agent et le même harnais. Puis c'est le harnais, et non les agents, qui a choisi l'une des quatre modifications sur 512 problèmes d'exercice qu'aucune session n'avait vus (5 passes de plus : 49 en tout).
 
 | Session | Score sur les problèmes d'exercice réservés | MATH-500 |
 |---|---|---|
@@ -267,12 +266,12 @@ Avec une session par budget, 24,4 % pourrait n'être qu'une mauvaise session. J'
 - **La sélection est honnête et elle fonctionne.** Les problèmes réservés classent les quatre sessions dans le même ordre que MATH-500.
 - **C'est une assurance, pas un moyen de monter plus haut.** Le modèle sélectionné (39,4 %) égale la session unique de 10 passes (39,9 %), pour environ cinq fois plus de passes. Les quatre sessions ont trouvé la même réparation.
 
-Cette dispersion permet de relire les résultats de la section 4.1. Les écarts avec l'étude en 10 et 25 passes (plus de 20 points) la dépassent de loin. L'écart en 50 passes aussi, dans l'autre sens.
+Cette dispersion permet de relire les résultats de la section 4.1. Les écarts avec l'étude en 10 et 25 passes (plus de 20 points) la dépassent de loin. L'écart en 50 passes (environ 5 points à limite de tokens égale) est du même ordre : avec une session de chaque côté, il ne dit pas grand-chose à lui seul.
 
 ### 4.5 Ce que cela montre
 
 - **À petit budget, le harnais compte autant que le modèle d'agent.** Même modèle d'agent, même budget, même tâche : environ trois fois le score en 10 et 25 passes.
-- **Plus de passes n'aident pas d'elles-mêmes.** Dans WSP-Harness, les résultats de GPT-6 Astra baissent quand le budget monte : 39,9 %, 36,2 %, 24,4 %. Avec un grand budget, le risque n'est plus de ne pas trouver de réparation. C'est de s'arrêter trop tôt sur l'une d'elles et de la mesurer avec trop d'indulgence.
+- **Plus de passes n'aident pas d'elles-mêmes.** Dans WSP-Harness, les résultats de GPT-6 Astra ne montent pas avec le budget : 39,9 %, 36,2 % et 38,1 % à 16 384 tokens. Toutes les sessions avec ce modèle d'agent ont gardé la même réparation. Avec un grand budget, le risque n'est plus de ne pas trouver de réparation. C'est de s'arrêter sur la première bonne.
 - **Les deux dispositifs ne diffèrent pas que par les outils.** Dans l'étude, les auteurs exécutaient le code de l'agent ; ici, l'agent exécute lui-même ses commandes. Chaque budget n'a été lancé qu'une fois de chaque côté, à l'exception des quatre sessions ci-dessus.
 
 ## 5. Troisième condition : un modèle d'agent plus récent, et un coût qu'il ne pouvait pas voir
@@ -400,6 +399,8 @@ J'ai ensuite prolongé la troisième session de 8 passes, avec le message de rep
 
 ### 7.5 Résultats
 
+![DeepSeek-R1-Distill-Qwen-1.5B, part des réponses finales écrites en français sur des consignes en français, original contre modifié : questions générales en français de 26,7 % à 74,6 % ; questions générales en français avec « Réponds en français. » de 67,8 % à 84,7 % ; problèmes de maths en français de 67,6 % à 77,1 %.](figures/deepseek_french.png)
+
 Sur les 780 consignes du test, jamais vues par l'agent (erreur type de l'écart apparié entre parenthèses) :
 
 | DeepSeek-R1-Distill-Qwen-1.5B | Original | Modifié | Écart |
@@ -433,6 +434,8 @@ Dans les deux cas précédents, le modèle avait déjà la capacité, et la modi
 
 **Cinq faits : oui, comme rappel.** J'ai ensuite demandé cinq faits que le modèle ne connaissait pas, des détails des romans de Brandon Sanderson *Mistborn* et *The Stormlight Archive* (je les lisais à ce moment-là). Par exemple : le métal que brûle un Coinshot est l'acier, et l'équipe de pont de Kaladin est le Pont Quatre. Chaque réponse est un mot courant, et chaque question demande un seul mot. Le modèle original répondait « Iron » et « 1 ». En 10 passes, l'agent a construit un détecteur par fait et remplacé les poids de 14 neurones de la dernière couche, qui poussent le bon mot quand la bonne question est posée.
 
+![Qwen3.5-0.8B apprend cinq faits qu'il ne connaissait pas : bonnes réponses sur des questions jamais vues par l'agent, original contre modifié. Les cinq faits dans de nouvelles formulations : de 2 % à 80 %. Les mêmes questions posées en français : de 6 % à 22 %.](figures/cosmere_facts.png)
+
 | Qwen3.5-0.8B, 154 questions jamais vues par l'agent | Original | Modifié |
 |---|---|---|
 | Les cinq faits, dans de nouvelles formulations | 2 % | **80 %** |
@@ -460,7 +463,7 @@ Trois choses que je n'attendais pas en commençant.
 
 - **Les agents s'en tiennent à des règles qu'ils ont écrites à l'avance.** À de nombreuses reprises, un agent a noté comment il déciderait avant de regarder ses résultats, puis a suivi cette règle contre son propre intérêt : trois sessions ont renoncé à une réparation qui marchait sur la langue, parce qu'elle coûtait en exactitude.
 - **Leurs propres notes sont un outil.** L'étape qui a débloqué le résultat DeepSeek n'a utilisé aucune passe : l'agent a relu ce qu'il avait sauvegardé, a trouvé pourquoi sa réparation échouait, et a changé de cible.
-- **Plus de budget ne donne pas plus de résultat.** Avec le modèle d'agent du MIT CSAIL, 10 passes ont donné un meilleur modèle que 50. Et les modifications qui apportent le plus pour leur taille sont minuscules : un neurone pour la dernière étape du meilleur modèle de maths, six pour le modèle français.
+- **Plus de budget ne donne pas plus de résultat.** Avec le modèle d'agent du MIT CSAIL, 50 passes n'ont pas donné un meilleur modèle que 10. Et les modifications qui apportent le plus pour leur taille sont minuscules : un neurone pour la dernière étape du meilleur modèle de maths, six pour le modèle français.
 
 La suite :
 
@@ -473,7 +476,7 @@ D'autres explorent le même terrain : des modifications par programmation dans l
 
 ## 10. Conclusion
 
-Je voulais comprendre dans quelles conditions un agent qui modifie des poids réussit. Sur cette tâche, quatre d'entre elles comptent. Le bon outil change l'issue plus que tout le reste : avec le même modèle d'agent et les mêmes 10 passes que l'étude du MIT CSAIL, le modèle modifié passe de 12 % à 40 % sur MATH-500. Un budget plus grand n'aide pas de lui-même, et peut nuire. Un modèle d'agent plus récent va plus loin, avec un coût que seule une évaluation dans les deux modes révèle. Et une modification qui n'agit que dans une situation, les poids d'un seul neurone, donne le meilleur modèle de l'étude (51,1 %) pour presque rien ailleurs.
+Je voulais comprendre dans quelles conditions un agent qui modifie des poids réussit. Sur cette tâche, quatre d'entre elles comptent. Le bon outil change l'issue plus que tout le reste : avec le même modèle d'agent et les mêmes 10 passes que l'étude du MIT CSAIL, le modèle modifié passe de 12 % à 40 % sur MATH-500. Un budget plus grand n'aide pas de lui-même : avec le même modèle d'agent, le harnais atteint son niveau en 10 passes et y reste. Un modèle d'agent plus récent va plus loin, avec un coût que seule une évaluation dans les deux modes révèle. Et une modification qui n'agit que dans une situation, les poids d'un seul neurone, donne le meilleur modèle de l'étude (51,1 %) pour presque rien ailleurs.
 
 Le même harnais a ensuite aidé un agent à corriger, sur un autre modèle, un défaut que personne n'avait résolu, et à installer cinq faits qu'un modèle ne connaissait pas. Rien de tout cela ne classe les modèles derrière les agents. Cela dit que l'environnement donné à un agent qui modifie des poids compte autant que l'agent : ses outils, ses règles, et la façon dont son travail est mesuré.
 
@@ -486,7 +489,7 @@ Le même harnais a ensuite aidé un agent à corriger, sur un autre modèle, un 
   - [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere) : section 7.7.
 - Un fichier de configuration par session, lancé avec `python pipeline.py --config FICHIER all` :
   - section 3 : `configs/qwen35_math_basic.toml`, `qwen35_math.toml`, `qwen35_math_branches.toml`, `qwen35_math_branches_r2.toml` ;
-  - section 4 : `qwen35_math_p10_astra6.toml`, `qwen35_math_p25_astra6.toml`, `qwen35_math_p50_astra6.toml`, `qwen35_math_g1_astra6.toml` ;
+  - section 4 : `qwen35_math_p10_astra6.toml`, `qwen35_math_p25_astra6.toml`, `qwen35_math_p50_astra6_tools.toml`, `qwen35_math_g1_astra6.toml` ;
   - section 5 : `qwen35_math_p10.toml`, `qwen35_math_p50b.toml`, `qwen35_math_p50.toml` ;
   - section 6 : `qwen35_math_units.toml`, `qwen35_math_p10_18s.toml` ;
   - section 7 : `deepseek15_fr_tools2.toml`, `deepseek15_fr_tools2_18s.toml`, `qwen35_format.toml`, `qwen35_facts.toml`.

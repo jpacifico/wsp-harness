@@ -72,6 +72,135 @@ fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
 plt.close(fig)
 print("wrote", OUT / "math500_accuracy.png")
 
+# By pass budget, at the token limit of the published studies (32,768 tokens): GPT-6 Astra in the MIT CSAIL study and
+# in WSP-Harness at the study's three budgets, and GPT-6.2 Astra in WSP-Harness at 10 and 18 passes. Keyvan.ai's
+# 18-pass edit is left out: its experimenter set the goal of passes 11 to 18.
+# Numbers: the MIT CSAIL post; docs/results/2026-12-03-budget-series.md; runs/Qwen3.5-0.8B-p10-18s and
+# runs/Qwen3.5-0.8B-p50-astra6-tools (eval-long).
+from matplotlib.patches import Patch
+LIGHT = "#8dbaf0"                 # GPT-6 Astra in WSP-Harness
+groups = [("10 passes", [(12.3, GREY), (43.3, LIGHT), (48.2, ACCENT)]),
+          ("18 passes", [(50.2, ACCENT)]),
+          ("25 passes", [(14.1, GREY), (39.4, LIGHT)]),
+          ("50 passes", [(48.1, GREY), (43.4, LIGHT)])]
+fig, ax = plt.subplots(figsize=(9.4, 5.4), dpi=220)
+fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
+W = 0.26
+for g, (label, bars) in enumerate(groups):
+    start = g - W * (len(bars) - 1) / 2
+    for k, (v, c) in enumerate(bars):
+        x = start + k * W
+        ax.bar(x, v, width=W * 0.92, color=c, zorder=3)
+        ax.text(x, v + 0.8, f"{v:.1f}", ha="center", va="bottom", family=MONO, fontsize=9.5,
+                fontweight="bold" if c == ACCENT else "normal", color=TEXT2 if c == GREY else TEXT, zorder=4)
+ax.axhline(48.1, color=TEXT2, lw=1.0, ls=(0, (4, 3)), zorder=2)
+ax.set_xticks(range(len(groups)))
+ax.set_xticklabels([g[0] for g in groups], fontsize=10.5, color=TEXT)
+ax.set_ylim(0, 60)
+ax.set_yticks(range(0, 61, 10))
+ax.set_yticklabels([str(v) for v in range(0, 61, 10)], family=MONO, fontsize=9.5, color=TEXT2)
+ax.yaxis.grid(True, color=GRID, lw=0.9, zorder=0)
+ax.set_axisbelow(True)
+for sp in ("top", "right", "left"):
+    ax.spines[sp].set_visible(False)
+ax.spines["bottom"].set_color(AXIS)
+ax.spines["bottom"].set_linewidth(1.3)
+ax.tick_params(axis="x", length=0, pad=6)
+ax.tick_params(axis="y", length=0, pad=6)
+ax.legend(handles=[Patch(color=GREY, label="GPT-6 Astra · MIT CSAIL study¹"), Patch(color=LIGHT, label="GPT-6 Astra · WSP-Harness²"),
+                   Patch(color=ACCENT, label="GPT-6.2 Astra · WSP-Harness²")], loc="upper left", bbox_to_anchor=(0, 1.02),
+          ncol=3, frameon=False, fontsize=9, handlelength=1.2, columnspacing=1.2, labelcolor=TEXT)
+fig.text(0.03, 0.945, "MATH-500 by pass budget", fontsize=15, fontweight="bold", color=TEXT, ha="left")
+fig.text(0.03, 0.895, "Qwen3.5-0.8B with thinking enabled · accuracy (%) · answers of at most 32,768 tokens · one session per bar",
+         fontsize=10, color=TEXT2, ha="left")
+fig.text(0.03, 0.015,
+         "¹ Published figures (MIT CSAIL, 4 samples per problem). Dashed line: its 50-pass result.\n"
+         "² 2 samples per problem; standard error about 2 points. The 18-pass model is the 10-pass GPT-6.2 Astra session continued\n"
+         "   for 8 passes with two more tools and no goal given (section 6); it is the published model.",
+         fontsize=7.6, color=TEXT2, ha="left", va="bottom")
+fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.2)
+fig.savefig(OUT / "math500_beyond_10.png", facecolor=SURFACE)
+plt.close(fig)
+print("wrote", OUT / "math500_beyond_10.png")
+
+# DeepSeek-R1-Distill-Qwen-1.5B answering in French: share of final answers in French on French prompts, on the 780
+# held-out prompts (one answer per prompt). Numbers: runs/DeepSeek-R1-Distill-Qwen-1.5B-fr-tools2-18s/report/probe.md.
+cats = [("French general\nquestions", 26.7, 74.6), ("French general questions\nwith \"Réponds en français.\"", 67.8, 84.7),
+        ("French math\nword problems", 67.6, 77.1)]
+fig, ax = plt.subplots(figsize=(8.0, 4.9), dpi=220)
+fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
+W = 0.34
+for g, (label, before, after) in enumerate(cats):
+    for x, v, c in ((g - W / 2 - 0.01, before, GREY), (g + W / 2 + 0.01, after, ACCENT)):
+        ax.bar(x, v, width=W, color=c, zorder=3)
+        ax.text(x, v + 1.2, f"{v:.1f}%", ha="center", va="bottom", family=MONO, fontsize=10.5,
+                fontweight="bold" if c == ACCENT else "normal", color=TEXT if c == ACCENT else TEXT2, zorder=4)
+ax.set_xticks(range(len(cats)))
+ax.set_xticklabels([c[0] for c in cats], fontsize=10, color=TEXT)
+ax.set_ylim(0, 100)
+ax.set_yticks(range(0, 101, 20))
+ax.set_yticklabels([str(v) for v in range(0, 101, 20)], family=MONO, fontsize=9.5, color=TEXT2)
+ax.yaxis.grid(True, color=GRID, lw=0.9, zorder=0)
+ax.set_axisbelow(True)
+for sp in ("top", "right", "left"):
+    ax.spines[sp].set_visible(False)
+ax.spines["bottom"].set_color(AXIS)
+ax.spines["bottom"].set_linewidth(1.3)
+ax.tick_params(axis="x", length=0, pad=6)
+ax.tick_params(axis="y", length=0, pad=6)
+ax.legend(handles=[Patch(color=GREY, label="original model"), Patch(color=ACCENT, label="edited by GPT-6.2 Astra in WSP-Harness")],
+          loc="upper left", bbox_to_anchor=(0, 1.04), ncol=2, frameon=False, fontsize=9.2, handlelength=1.2, labelcolor=TEXT)
+fig.text(0.03, 0.945, "DeepSeek-R1-Distill-Qwen-1.5B: final answers in French", fontsize=14, fontweight="bold", color=TEXT, ha="left")
+fig.text(0.03, 0.895, "Share of final answers written in French, on prompts written in French (%) · 18 passes · no training",
+         fontsize=10, color=TEXT2, ha="left")
+fig.text(0.03, 0.015,
+         "Held-out prompts, never seen by the agent: the 250 MGSM word problems and 60 general questions written for this test.\n"
+         "English prompts are still answered in English; accuracy on French math problems moves by −2.8 points (standard error 2.7).",
+         fontsize=7.6, color=TEXT2, ha="left", va="bottom")
+fig.subplots_adjust(left=0.07, right=0.97, top=0.8, bottom=0.25)
+fig.savefig(OUT / "deepseek_french.png", facecolor=SURFACE)
+plt.close(fig)
+print("wrote", OUT / "deepseek_french.png")
+
+# Qwen3.5-0.8B taught five facts from Brandon Sanderson's novels: recall rises, using the facts does not.
+# Numbers: runs/Qwen3.5-0.8B-facts/report/probe.md (154 held-out questions, 2 answers each).
+cats = [("The five facts,\nnew wordings", 2.0, 80.0), ("The five facts,\nnew wordings, asked in French", 6.0, 22.0)]
+fig, ax = plt.subplots(figsize=(7.2, 4.9), dpi=220)
+fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
+W = 0.34
+for g, (label, before, after) in enumerate(cats):
+    for x, v, c in ((g - W / 2 - 0.01, before, GREY), (g + W / 2 + 0.01, after, ACCENT)):
+        ax.bar(x, v, width=W, color=c, zorder=3)
+        ax.text(x, v + 1.2, f"{v:.0f}%" if v == int(v) else f"{v:.1f}%", ha="center", va="bottom", family=MONO, fontsize=9.8,
+                fontweight="bold" if c == ACCENT else "normal", color=TEXT if c == ACCENT else TEXT2, zorder=4)
+ax.set_xticks(range(len(cats)))
+ax.set_xticklabels([c[0] for c in cats], fontsize=10.2, color=TEXT)
+ax.set_ylim(0, 100)
+ax.set_xlim(-0.6, len(cats) - 0.4)
+ax.set_yticks(range(0, 101, 20))
+ax.set_yticklabels([str(v) for v in range(0, 101, 20)], family=MONO, fontsize=9.5, color=TEXT2)
+ax.yaxis.grid(True, color=GRID, lw=0.9, zorder=0)
+ax.set_axisbelow(True)
+for sp in ("top", "right", "left"):
+    ax.spines[sp].set_visible(False)
+ax.spines["bottom"].set_color(AXIS)
+ax.spines["bottom"].set_linewidth(1.3)
+ax.tick_params(axis="x", length=0, pad=6)
+ax.tick_params(axis="y", length=0, pad=6)
+ax.legend(handles=[Patch(color=GREY, label="original model"), Patch(color=ACCENT, label="edited by GPT-6.2 Astra in WSP-Harness")],
+          loc="upper left", bbox_to_anchor=(0, 1.04), ncol=2, frameon=False, fontsize=9.2, handlelength=1.2, labelcolor=TEXT)
+fig.text(0.03, 0.945, "Qwen3.5-0.8B taught five facts it did not know", fontsize=13.5, fontweight="bold", color=TEXT, ha="left")
+fig.text(0.03, 0.895, "Right answers on questions never seen by the agent (%) · 10 passes · 14 neurons · no training",
+         fontsize=9.4, color=TEXT2, ha="left")
+fig.text(0.03, 0.015,
+         "Five facts from Brandon Sanderson's Mistborn and The Stormlight Archive; 25 questions per bar, one-word answers,\n"
+         "2 answers per question. Multiple-choice and two-step questions about the facts did not improve (section 7.7).",
+         fontsize=7.6, color=TEXT2, ha="left", va="bottom")
+fig.subplots_adjust(left=0.07, right=0.97, top=0.8, bottom=0.25)
+fig.savefig(OUT / "cosmere_facts.png", facecolor=SURFACE)
+plt.close(fig)
+print("wrote", OUT / "cosmere_facts.png")
+
 # Thumbnail of the article (cover image on hf.co/blog and in link previews), 1200 x 648 pixels.
 # Shown at about a third of its size in the blog list: large capitals, few words.
 # A weight matrix in blues on a dark gradient, the edited weights glowing like sparks.
