@@ -267,15 +267,17 @@ def download(ctx):
 
 # ---------- setup ----------
 def tool_lines(text: str, disabled: list[str], guardrails: list[str] = ()) -> str:
-    """Drops the lines of AGENTS.md tagged with a disabled tool ([[tool:score]]...) or with a guardrail that is not
-    switched on ([[guard:ledger]]...), and removes the tags."""
+    """Drops the lines of AGENTS.md tagged with a disabled tool ([[tool:score]]...), with a guardrail that is not
+    switched on ([[guard:ledger]]...) or, for a line that a guardrail replaces, with a guardrail that is switched on
+    ([[unless:rates]]...), and removes the tags."""
     out = []
     for line in text.splitlines():
         tags = re.findall(r" ?\[\[tool:(\w+)\]\]", line)
         guards = re.findall(r" ?\[\[guard:(\w+)\]\]", line)
-        if any(t in disabled for t in tags) or any(g not in guardrails for g in guards):
+        unless = re.findall(r" ?\[\[unless:(\w+)\]\]", line)
+        if any(t in disabled for t in tags) or any(g not in guardrails for g in guards) or any(u in guardrails for u in unless):
             continue
-        out.append(re.sub(r" ?\[\[(?:tool|guard):\w+\]\]", "", line))
+        out.append(re.sub(r" ?\[\[(?:tool|guard|unless):\w+\]\]", "", line))
     return "\n".join(out) + "\n"
 
 

@@ -23,13 +23,16 @@
 #
 # Output: OUT.json (tables per layer, highest other positions with their context) and OUT.pt (directions, offset,
 # thresholds, scale, and for a gated MLP the ready-made rows of gate_proj and up_proj for one unit).
-import sys, json, os, hashlib, torch
+import sys, json, os, hashlib, statistics, torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 model_dir, inp, out_json, out_pt, layers_s, every, max_len = sys.argv[1:8]
 layers, every, max_len = [int(x) for x in layers_s.split(",")], max(1, int(every)), int(max_len)
 SHARP, RIDGE, MAX_OTHER = 4.0, 0.1, 60000                 # slope of the gate, ridge of the covariance, other positions kept per layer
 QUANTILES = (("p99", 0.99), ("p99.9", 0.999), ("p99.99", 0.9999), ("max", 1.0))
+# Optional ([harness] guardrails = ["rates"]): how often each threshold is exceeded at the other positions, per 1,000
+# positions and per text. The share of texts touched grows with their length whatever the detector.
+RATES = os.environ.get("WSP_DETECTOR_RATES") == "1"
 
 device = os.environ.get("WSP_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
 tok = AutoTokenizer.from_pretrained(model_dir)
@@ -181,9 +184,12 @@ act = {L: getattr(blocks[L].mlp, "act_fn", None) or torch.nn.functional.silu for
 proj = {L: {k: {"a": [], "b": []} for k in D[L]["directions"]} for L in layers}
 alarms = {L: [] for L in layers}
 n_t = n_o = texts_t = texts_o = 0
+other_len = []                                            # number of other positions of each held-out text that has some
 for t in test:
     forward(t)
     n_t += len(t["T"]); n_o += len(t["O"]); texts_t += bool(t["T"]); texts_o += bool(t["O"])
+    if t["O"]:
+        other_len.append(len(t["O"]))
     for L in layers:
         x = cap[f"x{L}"]; d = D[L]
         xt, xo = x[t["T"]].cpu(), x[t["O"]].cpu()
@@ -195,6 +201,8 @@ for t in test:
                 a, b = pt - th * ct > 0, po - th * co > 0
                 s = stat[L][kind][q]
                 s["ta"] += int(a.sum()); s["tt"] += bool(a.any()); s["oa"] += int(b.sum()); s["ot"] += bool(b.any())
+                if len(po):
+                    s.setdefault("oc", []).append(int(b.sum()))      # other positions above, in this text
                 if gated:                                        # the unit itself: act(gate_row . x) * (up_row . x)
                     ut, uo = act[L](SHARP * (pt - th * ct)) * ct, act[L](SHARP * (po - th * co)) * co
                     s["at"] += float(ut.sum()); s["ao"] += float(uo.sum())
@@ -207,11 +215,15 @@ for t in test:
 pct = lambda a, b: round(100 * a / b, 2) if b else None
 for L in layers:
     s = summary[L]
-    s["heldout_positions"] = {"target": n_t, "other": n_o, "texts_with_target": texts_t, "texts_with_other": texts_o}
+    s["heldout_positions"] = {"target": n_t, "other": n_o, "texts_with_target": texts_t, "texts_with_other": texts_o,
+                              **({"other_per_text_median": statistics.median(other_len)} if RATES and other_len else {})}
     s["auc"] = {k: round(auc(torch.cat(p["a"]), torch.cat(p["b"])), 4) for k, p in proj[L].items()}
     s["thresholds"] = [{"direction": kind, "quantile_of_other": q, "threshold": round(D[L]["thresholds"][kind][q], 3),
                         "target_positions_above_pct": pct(v["ta"], n_t), "texts_with_target_caught_pct": pct(v["tt"], texts_t),
                         "other_positions_above_pct": pct(v["oa"], n_o), "texts_with_other_touched_pct": pct(v["ot"], texts_o),
+                        **({"other_positions_above_per_1000": round(1000 * v["oa"] / n_o, 2) if n_o else None,
+                            "other_positions_above_per_text_median": statistics.median(v["oc"]) if v.get("oc") else None}
+                           if RATES else {}),
                         **({"unit_activation": {"target_mean": round(v["at"] / max(1, n_t), 3), "other_mean": round(v["ao"] / max(1, n_o), 4),
                                                 "other_min": round(v["ao_min"], 3)}} if gated else {})}
                        for kind in stat[L] for q, v in stat[L][kind].items()]

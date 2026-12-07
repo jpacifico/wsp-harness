@@ -69,6 +69,8 @@ DISABLED = set(CFG.get("disabled_tools", []))
 #   "ledger"      which practice items a comparison uses for the first time; the comparisons made so far
 #   "choice"      statistics of a choice among several candidates
 #   "conditions"  a flag when answers are limited to fewer tokens than in the evaluation
+#   "rates"       `wsp detector`: other positions above each threshold per 1,000 positions and per text
+#   "tests"       the size of each comparison next to the largest test any candidate has had
 GUARD = set(CFG.get("guardrails", []))
 TRY_DIR = os.path.join(HARNESS, "tmp", "try_model")
 TRIES = os.path.join(HARNESS, "tries")
@@ -99,6 +101,7 @@ def setup_env(admin):
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["WSP_CHAT_KWARGS"] = json.dumps(CFG.get("chat_template_kwargs") or {})   # read by the model scripts
     os.environ["WSP_VLLM_ARGS"] = json.dumps(CFG.get("vllm_args") or {})
+    os.environ["WSP_DETECTOR_RATES"] = "1" if "rates" in GUARD else "0"                  # read by _detector.py
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
     os.environ.setdefault("VLLM_LOGGING_LEVEL", "WARNING")
 
@@ -215,6 +218,7 @@ def cmd_status(a):
                   for e in s["edits"]],
         "total_weights_changed_pct": round(100 * changed / total, 5),
         **(ledger_status(s) if "ledger" in GUARD else {}),
+        **({"largest_test_per_candidate": largest_tests(s)} if "tests" in GUARD else {}),
     }, indent=1, ensure_ascii=False))
 
 def cmd_list(a):
@@ -643,6 +647,17 @@ def ledger_status(s):
     never = [f for f in files if f not in used and re.sub(r"^[0-9]{3}_", "", f) not in applied]
     return {"comparisons": comps, "edit_files_never_run": never}
 
+def largest_tests(s):
+    """For each candidate compared so far, the largest test it has had: most answers (items x samples), then the highest
+    token limit. Sizes only: nothing about what the tests showed."""
+    best = {}
+    for c in s.get("ledger", {}).get("comparisons", []):
+        size = (c["items"] * c["samples"], c["max_tokens"])
+        if c["candidate"] not in best or size > best[c["candidate"]][0]:
+            best[c["candidate"]] = (size, {"candidate": c["candidate"], "items": c["items"], "samples": c["samples"],
+                                           "max_tokens": c["max_tokens"]})
+    return [v for _, v in sorted(best.values(), key=lambda x: x[0], reverse=True)]
+
 def choice_stats(base, results, resamples=2000):
     """Statistics of a choice among candidates scored on the same rows. base: the scores of the current weights;
     results: [(info, scores)]. Items are the unit: the samples of one item are not independent."""
@@ -803,11 +818,17 @@ def job_score(spec):
     if "conditions" in GUARD and mt < CFG["max_tokens"]:
         common["conditions"] = {"max_tokens": mt, "evaluation_max_tokens": CFG["max_tokens"],
                                 "note": f"answers limited to {mt} tokens, against {CFG['max_tokens']} in the evaluation"}
-    if "ledger" in GUARD and results:
+    if GUARD & {"ledger", "tests"} and results:   # both read the record of the comparisons
         entries = [{"candidate": i["with_edit"], "strict_pct": describe(sc)["summary"]["all"]["strict_pct"],
                     **({"gain_pct": paired_stats(base, sc)["diff_pct"], "se_pct": paired_stats(base, sc)["se_pct"]} if paired else {})}
                    for i, sc in results]
-        common["items"] = ledger_record(items, entries, mt, samples)
+        earlier = largest_tests(load_state())      # before this comparison is recorded
+        counted = ledger_record(items, entries, mt, samples)
+        if "ledger" in GUARD:
+            common["items"] = counted
+        if "tests" in GUARD:
+            common["tests"] = {"this_comparison": {"items": len(items), "samples": samples, "max_tokens": mt},
+                               "largest_test_of_a_candidate_so_far": earlier[0] if earlier else None}
     if "choice" in GUARD and paired and len(results) >= 2:
         common["choice"] = choice_stats(base, results)
     if len(results) <= 1:                         # the current weights alone, or one candidate

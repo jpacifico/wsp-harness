@@ -1,4 +1,4 @@
-"""Offline test of the guardrails (ledger, choice, conditions) on a real session, without GPU.
+"""Offline test of the guardrails (ledger, choice, conditions, tests) on a real session, without GPU.
 
 The score runs of a finished session are replayed through the harness's own `job_score`, in their original order,
 with the three guardrails on. Generation is replaced by the answers the session saved, and the edited weights by
@@ -6,26 +6,36 @@ their file names: everything else is the harness's code (items, checks, paired s
 shortened-test flag, the `status` view of the ledger). Each replayed result must be valid JSON, and the ledger must
 add up with the session's own record.
 
-Usage: python tools/analysis/guardrails_replay.py RUN_DIR [WORK_DIR]
+Usage: python tools/analysis/guardrails_replay.py RUN_DIR [WORK_DIR] [--guardrails a,b] [--harness DIR] [--dump FILE]
   RUN_DIR: a session folder of the reports repo, e.g. runs/Qwen3.5-0.8B-p50-astra6 (wsp/ and wsp_harness/)
   WORK_DIR: scratch folder (default: a new temporary folder)
+  --guardrails: the guardrails switched on (default: ledger,choice,conditions)
+  --harness: the harness folder to test (default: this repository's). With --dump, two versions of the harness can
+             be compared: the files written must be identical when a change is meant to be off.
+  --dump: writes every replayed result and the final `wsp status` information to FILE (JSON)
 Needs math-verify (the math checks of _checks.py).
 """
-import gzip, json, os, shutil, sys, tempfile
+import argparse, gzip, json, os, shutil, sys, tempfile
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[2]
-run = Path(sys.argv[1]).resolve()
-tmp = Path(sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix="guardrails_"))
+ap = argparse.ArgumentParser()
+ap.add_argument("run"); ap.add_argument("work", nargs="?")
+ap.add_argument("--guardrails", default="ledger,choice,conditions")
+ap.add_argument("--harness", default=str(SRC / "harness")); ap.add_argument("--dump")
+args = ap.parse_args()
+guardrails = [g for g in args.guardrails.split(",") if g]
+run = Path(args.run).resolve()
+tmp = Path(args.work or tempfile.mkdtemp(prefix="guardrails_"))
 harness, work = tmp / "harness", tmp / "work"
 shutil.rmtree(tmp, ignore_errors=True)
-shutil.copytree(SRC / "harness", harness, ignore=shutil.ignore_patterns("__pycache__", "practice", "ordinary"))
+shutil.copytree(args.harness, harness, ignore=shutil.ignore_patterns("__pycache__", "practice", "ordinary"))
 for sub in ("edits", "prompts", "runs"):
     if (run / "wsp" / sub).is_dir():
         shutil.copytree(run / "wsp" / sub, work / sub)
 cfg = json.load(open(run / "wsp_harness" / "config.json"))
 old_work = cfg["work"]
-cfg.update(work=str(work), guardrails=["ledger", "choice", "conditions"])
+cfg.update(work=str(work), guardrails=guardrails)
 json.dump(cfg, open(harness / "config.json", "w"))
 session = json.load(open(run / "wsp_harness" / "state.json"))
 json.dump({"phase": "edit", "runs_used": {"audit": 0, "edit": 0}, "edits": [], "log": []}, open(harness / "state.json", "w"))
@@ -75,7 +85,7 @@ def fake_generate(model_dir, rows, max_tokens, reuse=False):
 
 wsp.JobModel, wsp.generate_rows, wsp.missing_rows = FakeModel, fake_generate, lambda rows, mt: []
 
-replayed, skipped, flagged, choices = 0, [], [], []
+replayed, skipped, flagged, choices, dump = 0, [], [], [], []
 for e in [e for e in session["log"] if e.get("cmd") == "score"]:
     items, out = local(e["items"]) if e.get("items") != "practice" else None, local(e["out"])
     rows = read_rows(out)
@@ -101,6 +111,7 @@ for e in [e for e in session["log"] if e.get("cmd") == "score"]:
         spec["try_delta"], spec["try_script"] = "x", spec["try_list"][0]["script"]
     res = wsp.job_score(spec)
     json.dumps(res)                               # must be serializable, as the worker sends it back as JSON
+    dump.append({"out": os.path.basename(e["out"]), "result": res})
     replayed += 1
     if "conditions" in res:
         flagged.append((os.path.basename(e["out"]), res["conditions"]["max_tokens"]))
@@ -108,10 +119,19 @@ for e in [e for e in session["log"] if e.get("cmd") == "score"]:
         choices.append((os.path.basename(e["out"]), res["choice"]))
     items_info = res.get("items")
     print(f"{os.path.basename(e['out']):42s} candidates {len(edits)}  items {items_info}"
-          + (f"  [shortened: {mt} tokens]" if "conditions" in res else ""))
+          + (f"  [shortened: {mt} tokens]" if "conditions" in res else "")
+          + (f"  tests {json.dumps(res['tests'])}" if "tests" in res else ""))
 
-status = wsp.ledger_status(wsp.load_state())
+state = wsp.load_state()
+status = wsp.ledger_status(state)
 json.dumps(status)
+largest = wsp.largest_tests(state) if hasattr(wsp, "largest_tests") and "tests" in guardrails else None
+if largest is not None:
+    print("\nlargest test per candidate, as `wsp status` would show it:")
+    for c in largest:
+        print(f"  {c['candidate']:44s} {c['items']:4d} items x {c['samples']} samples at {c['max_tokens']} tokens")
+if args.dump:
+    json.dump({"results": dump, "status": status, "largest": largest}, open(args.dump, "w"), sort_keys=True, indent=1)
 never = status["edit_files_never_run"]
 print(f"\nreplayed {replayed} score runs, skipped {len(skipped)}: {skipped}")
 print(f"ledger: {len(status['comparisons'])} candidate entries in {len({c['comparison'] for c in status['comparisons']})} comparisons")

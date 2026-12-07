@@ -97,6 +97,9 @@ def _load_config(path: str | Path | None = None) -> dict:
     unknown = set(h["extra_tools"]) - OPTIONAL_TOOLS
     if unknown:
         raise SystemExit(f"[harness] extra_tools: unknown tool(s) {sorted(unknown)} (known: {sorted(OPTIONAL_TOOLS)})")
+    unknown = set(h["guardrails"]) - GUARDRAILS
+    if unknown:
+        raise SystemExit(f"[harness] guardrails: unknown name(s) {sorted(unknown)} (known: {sorted(GUARDRAILS)})")
     h["disabled_tools"] = list(h["disabled_tools"]) + sorted(OPTIONAL_TOOLS - set(h["extra_tools"]) - set(h["disabled_tools"]))
     h["limits"] = {**HARNESS_LIMITS, **h.get("limits", {})}
     for k, v in [("tasks_test", ""), ("language_test", ""), ("mc_tasks", []), ("gen_tasks", []), ("math_sets", [])]:
@@ -157,6 +160,9 @@ HARNESS_LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs
                   "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192,
                   "detector_texts": 256, "detector_layers": 4, "detector_max_length": 8192,
                   "footprint_texts": 256, "footprint_max_length": 16384}
+# Optional information in the agent's results, off unless listed in [harness] guardrails. ledger, choice, conditions:
+# docs/design/decision-guardrails.md (G3 to G5). rates, tests: docs/design/speed-and-exploration.md (P1, P3).
+GUARDRAILS = {"ledger", "choice", "conditions", "rates", "tests"}
 # Tools of the selectivity note (docs/design/selectivity-tools.md): off unless listed in [harness] extra_tools
 OPTIONAL_TOOLS = {"detector", "footprint"}
 
