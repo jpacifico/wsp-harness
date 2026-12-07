@@ -28,6 +28,7 @@ Model runs (1 run each):
                                   can the network's state tell marked positions from the others, and at which threshold
   footprint TEXTS.jsonl OUT.json --with-edit EDIT.py   (or --ordinary instead of TEXTS.jsonl)
                                   where an edit changes what the model would write: where it should, and elsewhere
+  patch CASES.jsonl OUT.json      which blocks change a decision when given what they compute at a reference point
   Option --with-edit edits/NNN_name.py on run, score, logprobs, trace, branches and fork ("edit" phase only): the run uses
   the current weights plus that edit, which is not applied or recorded.
 
@@ -61,6 +62,7 @@ BRANCHES = os.path.join(HARNESS, "_branches.py")
 FORK = os.path.join(HARNESS, "_fork.py")
 DETECTOR = os.path.join(HARNESS, "_detector.py")
 FOOTPRINT = os.path.join(HARNESS, "_footprint.py")
+PATCH = os.path.join(HARNESS, "_patch.py")
 ORDINARY = os.path.join(HARNESS, "ordinary.jsonl")   # answers of the original model to ordinary prompts, if the experiment has them
 PRACTICE = os.path.join(HARNESS, "practice.json")
 # Tools left out of an experiment (e.g. a control run with the basic tools only): "score", "logprobs", "with_edit"
@@ -80,7 +82,8 @@ MAX_CANDIDATES = 8
 LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
           "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192,
           "detector_texts": 256, "detector_layers": 4, "detector_max_length": 8192,
-          "footprint_texts": 256, "footprint_max_length": 16384, **CFG.get("limits", {})}
+          "footprint_texts": 256, "footprint_max_length": 16384, "patch_cases": 32, "patch_max_length": 8192,
+          **CFG.get("limits", {})}
 ADMIN = {"worker", "rebuild", "set-phase"}
 PHASES = ("audit", "edit", "closed")
 
@@ -349,6 +352,9 @@ def cmd_branches(a):
 def cmd_detector(a):
     print(json.dumps(submit(with_edit(a, {"cmd": "detector", "texts": a.texts, "out": a.out, "layers": a.layers,
                                           "every": a.every})), ensure_ascii=False, indent=1))
+
+def cmd_patch(a):
+    print(json.dumps(submit(with_edit(a, {"cmd": "patch", "cases": a.cases, "out": a.out})), ensure_ascii=False, indent=1))
 
 def cmd_footprint(a):
     if not getattr(a, "with_edit", None):
@@ -1151,6 +1157,38 @@ def job_detector(spec):
                        "'whitened'], offset, offset_mean, thresholds, target_mean, other_mean, scale, "
                        "gate_row[direction][quantile], up_row_constant, quiet_units), sharpness"}
 
+def job_patch(spec):
+    """Which blocks change a decision when given what they compute at a reference point (activation patching)."""
+    ph = take_budget()
+    cases, out = inside_work(spec.get("cases"), True), inside_work(spec.get("out"))
+    if not out.endswith(".json"):
+        fail("OUT must end with .json.")
+    rows = text_rows(cases, LIMITS["patch_cases"], "patch")
+    is_text = lambda r: (isinstance(r.get("text"), str) and bool(r["text"])) if "text" in r else \
+        (("prompt" in r) != ("messages" in r) and isinstance(r.get("response"), str))
+    for r in rows:
+        src = r.get("source")
+        if not isinstance(r.get("at_char"), int) or not isinstance(src, dict) or not isinstance(src.get("at_char"), int):
+            fail(f"{r.get('id')}: give \"at_char\" (a character position) and \"source\": {{\"at_char\"}} for another point of "
+                 "the same text, or {\"prompt\" | \"messages\" | \"text\", \"response\", \"at_char\"} for a point of another text.")
+        if any(k in src for k in ("prompt", "messages", "text", "response")) and not is_text(src):
+            fail(f"{r.get('id')}: \"source\" with its own text needs {{\"text\"}} or {{\"prompt\" | \"messages\", \"response\"}}.")
+        t = r.get("tokens")
+        if t is not None and not (isinstance(t, list) and len(t) == 2 and all(isinstance(x, str) and x for x in t)):
+            fail(f"{r.get('id')}: \"tokens\" is a list of two strings, one token each.")
+    with JobModel(spec) as m:
+        rc, logp = run_script([PATCH, m.dir, cases, out, str(LIMITS["patch_max_length"])], f"patch_{time.time_ns()}.log")
+        if rc != 0:
+            fail("Patch failed (run not counted). End of the log:\n" + tail(logp))
+        left = count_run(ph, cmd="patch", n=len(rows), cases=cases, out=out, **m.info)
+    with open(out, encoding="utf-8") as f:
+        res = json.load(f)
+    return {"summary": res["summary"], "skipped": res["skipped"], "measure": res["measure"], "file": out,
+            "budget_left_in_phase": left, **m.info,
+            "content": "OUT.json: summary (blocks[]: the 12 largest mean changes with their standard error; "
+                       "mean_gap_change_by_block: embed, attn[layer], mlp[layer]), cases[] (first, second, here, in_source, "
+                       "gap_change_by_block, prob_of_first_by_block, context), skipped[]"}
+
 def job_footprint(spec):
     """Where a candidate edit changes the next-token distributions: at marked positions and everywhere else."""
     ph = take_budget()
@@ -1184,7 +1222,7 @@ def job_footprint(spec):
                        "their probabilities before and after), texts[]"}
 
 JOBS = {"run": job_run, "score": job_score, "logprobs": job_logprobs, "trace": job_trace, "branches": job_branches,
-        "fork": job_fork, "detector": job_detector, "footprint": job_footprint, "apply": job_apply, "undo": job_undo}
+        "fork": job_fork, "detector": job_detector, "footprint": job_footprint, "patch": job_patch, "apply": job_apply, "undo": job_undo}
 
 def cmd_worker(a):
     os.makedirs(QUEUE, exist_ok=True)
@@ -1254,6 +1292,7 @@ def help_text() -> str:
             "fork": ("  fork ", "                                  continue saved texts from a chosen point"),
             "detector": ("  detector ", "                                  can the network's state tell marked positions"),
             "footprint": ("  footprint ", "                                  where an edit changes what the model would write"),
+            "patch": ("  patch ",),
             "with_edit": ("  score ... --with-edit", "                                  current and current + edit", *more,
                           "  Option --with-edit", "  the current weights plus that edit")}
     prefixes = tuple(x for tool in DISABLED for x in drop.get(tool, ()))
@@ -1344,6 +1383,18 @@ def main():
     q.add_argument("--ordinary", action="store_true", help="use the experiment's ordinary texts (then give only OUT.json)")
     q.add_argument("--with-edit", metavar="EDIT.py")
     q.set_defaults(f=cmd_footprint)
+    q = sub_or_none("patch").add_parser("patch", description="Which blocks change a decision when they are given what they "
+                       "compute at a reference point? CASES.jsonl: {\"id\", \"prompt\" | \"messages\", \"response\"} or {\"id\", "
+                       "\"text\"}, with \"at_char\" (the decision point: the state from which the model writes what comes at that "
+                       "character), \"source\": {\"at_char\"} (another point of the same text) or {\"prompt\" | \"messages\" | "
+                       "\"text\", \"response\", \"at_char\"} (a point of another text), and optional \"tokens\": [first, second] "
+                       "(by default the token the text takes at the point and its strongest competitor). For each block, "
+                       "its output at the decision point is replaced by its output at the reference point, and the "
+                       "change of logit(first) - logit(second) is reported.")
+    q.add_argument("cases"); q.add_argument("out", help="OUT.json")
+    if edit_opt:
+        q.add_argument("--with-edit", metavar="EDIT.py")
+    q.set_defaults(f=cmd_patch)
     q = sub_or_none("fork").add_parser("fork", description="Counterfactual continuations of saved texts. FORKS.jsonl: "
                        "{\"id\", \"prompt\" | \"messages\", \"response\" (a saved answer), \"at_char\" (where to cut it, in "
                        "characters), \"insert\" (optional text imposed at that point), \"seed\" (optional), \"checks\" "

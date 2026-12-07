@@ -12,7 +12,7 @@ from pathlib import Path
 from common import SRC, StepError, fresh_harness_state, gen_script, log, render, run, src_path, wsp
 
 HARNESS_FILES = ["wsp.py", "_gen.py", "_gen_hf.py", "_trace.py", "_logprobs.py", "_branches.py", "_fork.py", "_checks.py",
-                 "_detector.py", "_footprint.py"]
+                 "_detector.py", "_footprint.py", "_patch.py"]
 
 
 def make_dirs(p) -> None:
@@ -292,7 +292,8 @@ def limit_values(ctx) -> dict:
                 BRANCHES_TEXTS=l["branches_texts"], BRANCHES_POINTS=l["branches_points"],
                 BRANCHES_LENGTH=l["branches_max_length"], FORK_ROWS=ctx.cfg["harness"]["max_prompts_per_run"],
                 DETECTOR_TEXTS=l["detector_texts"], DETECTOR_LAYERS=l["detector_layers"], DETECTOR_LENGTH=l["detector_max_length"],
-                FOOTPRINT_TEXTS=l["footprint_texts"], FOOTPRINT_LENGTH=l["footprint_max_length"])
+                FOOTPRINT_TEXTS=l["footprint_texts"], FOOTPRINT_LENGTH=l["footprint_max_length"],
+                PATCH_CASES=l["patch_cases"], PATCH_LENGTH=l["patch_max_length"])
 
 
 def harness_config(ctx) -> dict:
@@ -469,6 +470,24 @@ def smoke(ctx):
             raise StepError("wsp footprint: the marks of the smoke text were not found.")
         log.info("wsp footprint works: %d positions, mean KL %s for identical weights", fp["positions"], fp["mean_kl"])
         done += "; footprint works"
+    if "patch" not in off:                          # a point patched with itself must not move; another point must
+        text = "Monday comes before Tuesday. Paris is the capital of France."
+        (tmp / "smoke_patch.jsonl").write_text("\n".join(json.dumps(
+            {"id": name, "text": text, "at_char": 20, "source": {"at_char": at}}) for name, at in (("same", 20), ("other", 49))),
+            encoding="utf-8")
+        run([sys.executable, p.harness / "_patch.py", p.original, tmp / "smoke_patch.jsonl", tmp / "smoke_patch.json", "256"],
+            cwd=p.harness)
+        pa = {c["id"]: c for c in json.loads((tmp / "smoke_patch.json").read_text(encoding="utf-8"))["cases"]}
+        flat = lambda c: [c["gap_change_by_block"]["embed"], *c["gap_change_by_block"]["attn"], *c["gap_change_by_block"]["mlp"]]
+        if set(pa) != {"same", "other"}:
+            raise StepError(f"wsp patch: {len(pa)} of the 2 smoke cases came back.")
+        if max(abs(v) for v in flat(pa["same"])) > 0.01:
+            raise StepError(f"wsp patch: a point patched with itself moves the gap ({flat(pa['same'])}).")
+        if max(abs(v) for v in flat(pa["other"])) == 0:
+            raise StepError("wsp patch: patching from another point changes nothing.")
+        log.info("wsp patch works: no change from the same point, largest change from another point %.2f",
+                 max(abs(v) for v in flat(pa["other"])))
+        done += "; patch works"
     return done + ordinary_texts(ctx)
 
 

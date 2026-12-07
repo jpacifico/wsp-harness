@@ -159,12 +159,13 @@ def src_path(rel: str) -> Path:
 HARNESS_LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
                   "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192,
                   "detector_texts": 256, "detector_layers": 4, "detector_max_length": 8192,
-                  "footprint_texts": 256, "footprint_max_length": 16384}
+                  "footprint_texts": 256, "footprint_max_length": 16384, "patch_cases": 32, "patch_max_length": 8192}
 # Optional information in the agent's results, off unless listed in [harness] guardrails. ledger, choice, conditions:
 # docs/design/decision-guardrails.md (G3 to G5). rates, tests: docs/design/speed-and-exploration.md (P1, P3).
 GUARDRAILS = {"ledger", "choice", "conditions", "rates", "tests"}
-# Tools of the selectivity note (docs/design/selectivity-tools.md): off unless listed in [harness] extra_tools
-OPTIONAL_TOOLS = {"detector", "footprint"}
+# Tools that are off unless listed in [harness] extra_tools. detector, footprint: docs/design/selectivity-tools.md.
+# patch: docs/design/speed-and-exploration.md (P2).
+OPTIONAL_TOOLS = {"detector", "footprint", "patch"}
 
 
 def render(template: str, **values) -> str:
