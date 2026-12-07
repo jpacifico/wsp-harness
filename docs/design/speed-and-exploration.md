@@ -1,6 +1,6 @@
 # Design note: speed against exploration. Why sessions settle on one repair, and what the harness could add
 
-Status (2026-12-07): analysis of one session and three proposals. Nothing in this note is built. The harness stays as it is until the article is published ([section 5](#5-how-to-validate-and-what-not-to-do)).
+Status (2026-12-07): analysis of one session and three proposals, now built as options that are off by default ([section 6](#6-what-was-built)). With every option off, the harness gives the agent the same instructions and the same results as before. None has been used in a session yet.
 
 ## 1. The observation
 
@@ -84,11 +84,30 @@ Each is stated as a question that makes sense for any model and any flaw. None m
 
 **The risk is not in the tools but in how they are chosen.** Each proposal is general. But adding tools because a 50-pass session lost to MIT CSAIL on this model, running 50 passes again, and repeating until it wins would fit the harness to this problem, with MATH-500 as a judge used again and again. The rule of this project forbids it: nothing in the harness may be tuned on the test problem.
 
-1. **The harness is frozen for the article.** The 50-pass result and this analysis are reported as they are. The three proposals are future work.
+1. **Each proposal is a switch, off by default.** Sessions already run keep their harness; a new session states which switches it uses.
 2. **P1 first**, alone, with its reason written down.
-3. **P2 and P3 are validated elsewhere before any new session on this model:**
+3. **P2 and P3 are validated elsewhere, ideally before many sessions on this model:**
    - on the two other cases the harness has, to check that nothing regresses: DeepSeek-R1-Distill-Qwen-1.5B answering in French ([configs/deepseek15_fr_tools2.toml](../../configs/deepseek15_fr_tools2.toml)) and the five facts taught to Qwen3.5-0.8B ([configs/qwen35_facts.toml](../../configs/qwen35_facts.toml));
    - then on a flaw that was used to design none of the tools.
-4. **Qwen3.5-0.8B with 50 passes comes last, once,** as a check and not as a tuning step.
+4. **A session on Qwen3.5-0.8B with 50 passes is a check, not a tuning step.** If it is run before the other cases, its result is reported as one session, with the spread between identical sessions (about 4 points) in mind.
 
 A tool counts as general when it helps on a problem whose answer was not known when the tool was designed. The DeepSeek result met that test for the one-neuron tools. These proposals have to meet it too.
+
+## 6. What was built
+
+The three proposals exist as options. A git tag, `harness-2026-12-07-before-p123`, marks the harness before them.
+
+| | Switch | What the agent gets |
+|---|---|---|
+| P1 | `[harness] guardrails = ["rates"]` | `wsp detector` also gives, for each threshold, the other positions above it per 1,000 (`other_positions_above_per_1000`) and per text (`other_positions_above_per_text_median`), and the length of a typical text. The sentence calling the share of texts touched "the figure that says whether it can be left on" and the example's criterion ("touches 2% of the ordinary texts") are replaced by a description of the rates and a criterion per position. |
+| P3 | `[harness] guardrails = ["tests"]` | `wsp score --with-edit` gives the size of this comparison next to the largest test a candidate has had so far; `wsp status` lists the largest test of each candidate. Sizes only. |
+| P2 | `[harness] extra_tools = ["patch"]` | `wsp patch CASES.jsonl OUT.json`: activation patching at a decision point, block by block, from a reference point chosen by the agent. One run per call; up to 32 cases of 8,192 tokens before each point (limits `patch_cases`, `patch_max_length`). |
+
+**Checks made (offline, on a Mac, with the original Qwen3.5-0.8B):**
+- With every option off, both instruction templates render byte for byte as before in the configurations used so far, and so does the help text of `wsp`.
+- The 21 score runs of p50_astra6_tools replayed through `job_score` (`tools/analysis/guardrails_replay.py`) give the same results and the same `wsp status` with the old and the new harness. With "tests" on, the only addition is the "tests" field. Replayed, it shows that the state family's test (16 items at 8,192 tokens) came after the kept candidate had had 128 items at 16,384 tokens.
+- `wsp detector` on the session's first detector input gives the same JSON and the same tensors as before with "rates" off. With "rates" on, it adds the new fields only. At layer 23, the threshold that touches 54% of the other texts is exceeded at 2.3 other positions in 1,000, about one per text.
+- `wsp patch`: a point patched with itself moves nothing; three values of a real case (embedding, a middle MLP, the last MLP) recomputed by a separate script agree. A smoke check runs at setup when the tool is on.
+
+**Not checked yet:** any agent session with these options, and their effect on the two other cases of section 5.
+
