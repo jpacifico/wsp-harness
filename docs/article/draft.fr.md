@@ -88,7 +88,7 @@ Pourquoi un agent a-t-il trouvé la bonne réparation et pas l'autre ? Est-ce se
 
 Dans la réponse aux commentaires qu'ils ont ajoutée le 12 novembre, Takehi et al. s'attendent à ce que la programmation dans l'espace des poids progresse en partie en combinant et en améliorant des techniques issues de la recherche en interprétabilité. C'est l'idée que je mets à l'épreuve : mes outils mettent des techniques d'interprétabilité connues à la portée d'un agent.
 
-Mon sujet est donc pratique : **comment des agents peuvent-ils mener de l'interprétabilité appliquée, et dans quelles conditions réussissent-ils ?** Pour répondre, il fallait un cadre où une seule condition change à la fois, avec la même tâche, les mêmes règles et la même évaluation finale. C'est ce que j'ai construit (section 2). J'ai ensuite fait varier quatre choses, une à la fois : les outils donnés à l'agent (section 3), le budget de passes (section 4), la version du modèle d'agent (section 5) et le type de modification que l'agent peut écrire (section 6).
+Mon sujet est donc pratique : **comment des agents peuvent-ils mener de l'interprétabilité appliquée, et dans quelles conditions réussissent-ils ?** Pour répondre, il fallait un cadre où une seule condition change à la fois, avec la même tâche, les mêmes règles et la même évaluation finale. C'est ce que j'ai construit (section 2). J'ai ensuite fait varier quatre choses, une à la fois : ce qui entoure le modèle d'agent, puis un outil seul (sections 3 et 3.4), le budget de passes (section 4), la version du modèle d'agent (section 5) et le type de modification que l'agent peut écrire (section 6).
 
 Les sections 7 et 8 sortent de ce cas : un second modèle et un défaut pour lequel aucune modification des poids n'avait été publiée, puis enseigner au lieu de réparer. La section 9 donne les limites.
 
@@ -111,7 +111,7 @@ WSP-Harness fait travailler un agent sur une tâche de modification de poids sel
 
 **Deux modèles d'agent**, utilisés via la CLI Codex d'OpenAI avec un effort de raisonnement `max`, comme dans l'étude du MIT CSAIL.
 - **GPT-6 Astra** est le modèle d'agent de l'étude du MIT CSAIL. Mes sessions avec lui diffèrent de celles de l'étude par ce qui entoure le modèle, pas par le modèle (sections 3 et 4).
-- **GPT-6.2 Astra** était la version courante quand j'ai commencé. Je l'ai utilisé pour isoler l'effet d'un outil (section 3.4) et pour les sessions suivantes (sections 5 et 6).
+- **GPT-6.2 Astra** était la version courante quand j'ai commencé. Je l'ai utilisé pour isoler l'effet d'un outil (section 3.4) et pour les sessions suivantes (sections 5 à 8).
 
 Les outils dont disposait chaque session sont listés en annexe B.
 
@@ -380,7 +380,7 @@ Dans les deux cas précédents, le modèle avait déjà la capacité, et la modi
 
 **Cinq faits : oui, comme rappel.** J'ai ensuite demandé cinq faits que le modèle ne connaissait pas, des détails des romans de Brandon Sanderson *Mistborn* et *The Stormlight Archive* (je les lisais à ce moment-là). Par exemple : le métal que brûle un Coinshot est l'acier, et l'équipe de pont de Kaladin est le Pont Quatre. Chaque réponse est un mot courant, et chaque question demande un seul mot. Le modèle original répondait « Iron » et « 1 ». En 10 passes, l'agent a construit un détecteur par fait et remplacé les poids de 14 neurones de la dernière couche, qui poussent le bon mot quand la bonne question est posée.
 
-![Qwen3.5-0.8B apprend cinq faits qu'il ne connaissait pas : bonnes réponses sur des questions jamais vues par l'agent, original contre modifié. Les cinq faits dans de nouvelles formulations : de 2 % à 80 %. Les mêmes questions posées en français : de 6 % à 22 %.](figures/cosmere_facts.png)
+![Qwen3.5-0.8B apprend cinq faits qu'il ne connaissait pas : bonnes réponses sur des questions jamais vues par l'agent, original contre modifié, un carré par réponse et une ligne par fait. Les cinq faits dans de nouvelles formulations : de 2 % à 80 % (10 bonnes réponses sur 10 pour trois faits, 6 et 4 pour les deux autres). Les mêmes questions posées en français : de 6 % à 22 %.](figures/cosmere_facts.png)
 
 | Qwen3.5-0.8B, 154 questions jamais vues par l'agent | Original | Modifié |
 |---|---|---|
@@ -441,7 +441,7 @@ Rien de tout cela ne classe les modèles derrière les agents. Cela suggère que
   - section 3 : `configs/qwen35_math_p10_astra6.toml` ; pour la comparaison de la section 3.4, `qwen35_math_basic.toml`, `qwen35_math.toml`, `qwen35_math_branches.toml`, `qwen35_math_branches_r2.toml` ;
   - section 4 : `qwen35_math_p25_astra6.toml`, `qwen35_math_p50_astra6_tools.toml`, `qwen35_math_g1_astra6.toml` ;
   - section 5 : `qwen35_math_p10.toml`, `qwen35_math_p50b.toml`, `qwen35_math_p50.toml` ;
-  - section 6 : `qwen35_math_units.toml`, `qwen35_math_p10_18s.toml` ;
+  - section 6 : `qwen35_math_p10_18s.toml` ; pour les deux essais de l'annexe B, `qwen35_math_units.toml` (sans agent) et `qwen35_math_p10_astra6_18s.toml` ;
   - section 7 : `deepseek15_fr_tools2.toml`, `deepseek15_fr_tools2_18s.toml` ;
   - section 8 : `qwen35_format.toml`, `qwen35_facts.toml`.
 

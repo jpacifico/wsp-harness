@@ -65,7 +65,7 @@ fig.text(0.03, 0.015,
          "² WSP-Harness with its basic tools, without wsp branches (a session with the extended tools: 13.1%).\n"
          "³ Edit published by K. Hardani (Keyvan.ai), measured here under this study's protocol (32.5% published).\n"
          "⁴ Full harness. GPT-6 Astra is the agent model of the MIT CSAIL study. With the first version of the harness,\n"
-         "   GPT-6.2 Astra reached 42.0% and 32.2% in two sessions (section 3).",
+         "   GPT-6.2 Astra reached 42.0% and 32.2% in two sessions (section 3.4).",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
 fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.31)
 fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
@@ -154,49 +154,70 @@ fig.text(0.03, 0.945, "DeepSeek-R1-Distill-Qwen-1.5B: final answers in French", 
 fig.text(0.03, 0.895, "Share of final answers written in French, on prompts written in French (%) · 18 passes · no training",
          fontsize=10, color=TEXT2, ha="left")
 fig.text(0.03, 0.015,
-         "Held-out prompts, never seen by the agent: the 250 MGSM word problems and 60 general questions written for this test.\n"
-         "English prompts are still answered in English; accuracy on French math problems moves by −2.8 points (standard error 2.7).",
+         "Held-out prompts, never seen by the agent: the 250 MGSM word problems and 60 general questions written for this test,\n"
+         "the general questions also with \"Réponds en français.\" added. English prompts are still answered in English;\n"
+         "accuracy on French math problems moves by −2.8 points (standard error 2.7).",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
 fig.subplots_adjust(left=0.07, right=0.97, top=0.8, bottom=0.25)
 fig.savefig(OUT / "deepseek_french.png", facecolor=SURFACE)
 plt.close(fig)
 print("wrote", OUT / "deepseek_french.png")
 
-# Qwen3.5-0.8B taught five facts from Brandon Sanderson's novels: recall rises, using the facts does not.
-# Numbers: runs/Qwen3.5-0.8B-facts/report/probe.md (154 held-out questions, 2 answers each).
-cats = [("The five facts,\nnew wordings", 2.0, 80.0), ("The five facts,\nnew wordings, asked in French", 6.0, 22.0)]
-fig, ax = plt.subplots(figsize=(7.2, 4.9), dpi=220)
+# Qwen3.5-0.8B taught five facts from Brandon Sanderson's novels: one square per answer, by fact, original and edited,
+# for the new wordings and for the same questions asked in French (5 questions per fact, 2 answers per question).
+# Counts of right answers out of 10: runs/Qwen3.5-0.8B-facts/eval_results/probe/scores.json (categories recall and
+# recall_fr); their totals are the rates of report/probe.md (2% -> 80%, 6% -> 22%).
+# (fact, usual answer of the original, word taught, new wordings: original, edited; in French: original, edited)
+from matplotlib.patches import FancyBboxPatch
+
+facts = [
+    ("Kaladin's bridge crew", "1", "Four", 0, 10, 1, 3),
+    ("The colour Szeth wears", "Black", "White", 0, 10, 1, 2),
+    ("The colour of the sun", "Yellow", "Red", 0, 10, 1, 2),
+    ("What falls from the sky", "(varies)", "Ash", 0, 6, 0, 0),
+    ("The metal a Coinshot burns", "Iron", "Steel", 1, 4, 0, 4),
+]
+SQ, GAP, ROW = 1.0, 0.22, 3.4          # square size, gap between squares, height of a row
+STRIP = 10 * SQ + 9 * GAP              # width of a strip of 10 squares
+X0 = [0, 13.4, 30.2, 43.6]             # left edge of the four strips
+fig, ax = plt.subplots(figsize=(9.4, 5.0), dpi=220)
 fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
-W = 0.34
-for g, (label, before, after) in enumerate(cats):
-    for x, v, c in ((g - W / 2 - 0.01, before, GREY), (g + W / 2 + 0.01, after, ACCENT)):
-        ax.bar(x, v, width=W, color=c, zorder=3)
-        ax.text(x, v + 1.2, f"{v:.0f}%" if v == int(v) else f"{v:.1f}%", ha="center", va="bottom", family=MONO, fontsize=9.8,
-                fontweight="bold" if c == ACCENT else "normal", color=TEXT if c == ACCENT else TEXT2, zorder=4)
-ax.set_xticks(range(len(cats)))
-ax.set_xticklabels([c[0] for c in cats], fontsize=10.2, color=TEXT)
-ax.set_ylim(0, 100)
-ax.set_xlim(-0.6, len(cats) - 0.4)
-ax.set_yticks(range(0, 101, 20))
-ax.set_yticklabels([str(v) for v in range(0, 101, 20)], family=MONO, fontsize=9.5, color=TEXT2)
-ax.yaxis.grid(True, color=GRID, lw=0.9, zorder=0)
-ax.set_axisbelow(True)
-for sp in ("top", "right", "left"):
-    ax.spines[sp].set_visible(False)
-ax.spines["bottom"].set_color(AXIS)
-ax.spines["bottom"].set_linewidth(1.3)
-ax.tick_params(axis="x", length=0, pad=6)
-ax.tick_params(axis="y", length=0, pad=6)
-ax.legend(handles=[Patch(color=GREY, label="original model"), Patch(color=ACCENT, label="edited by GPT-6.2 Astra in WSP-Harness")],
-          loc="upper left", bbox_to_anchor=(0, 1.04), ncol=2, frameon=False, fontsize=9.2, handlelength=1.2, labelcolor=TEXT)
+totals = [0, 0, 0, 0]
+for r, (fact, before, word, *counts) in enumerate(facts):
+    y = -r * ROW
+    ax.text(-1.6, y + 1.15, fact, ha="right", va="center", fontsize=10, color=TEXT)
+    ax.text(-1.6, y - 0.2, f"{before} → {word}", ha="right", va="center", family=MONO, fontsize=8.6, color=TEXT2)
+    for k, n in enumerate(counts):
+        totals[k] += n
+        col = ACCENT if k % 2 else GREY
+        for i in range(10):
+            ax.add_patch(FancyBboxPatch((X0[k] + i * (SQ + GAP), y), SQ, SQ, boxstyle="round,pad=0,rounding_size=0.18",
+                                        fc=col if i < n else SURFACE, ec=col if i < n else GRID, lw=1.0))
+yb = -(len(facts) - 1) * ROW - 1.3
+for k, n in enumerate(totals):
+    cx, ours = X0[k] + STRIP / 2, k % 2 == 1
+    ax.text(cx, 2.3, "edited model" if ours else "original model", ha="center", va="bottom", fontsize=9.2,
+            color=ACCENT if ours else TEXT2, fontweight="bold" if ours else "normal")
+    ax.text(cx, yb, f"{100 * n / 50:.0f}%", ha="center", va="top", family=MONO, fontsize=15 if ours else 12,
+            fontweight="bold" if ours else "normal", color=TEXT if ours else TEXT2)
+    ax.text(cx, yb - 2.3, f"{n} of 50 answers", ha="center", va="top", fontsize=8, color=TEXT2)
+for k, name in ((0, "New wordings"), (2, "The same questions, asked in French")):
+    xa, xb = X0[k], X0[k + 1] + STRIP
+    ax.text((xa + xb) / 2, 5.2, name, ha="center", va="bottom", fontsize=10.6, fontweight="bold", color=TEXT)
+    ax.plot([xa, xb], [4.5, 4.5], color=AXIS, lw=1.2)
+ax.set_xlim(-22, X0[3] + STRIP + 0.6)
+ax.set_ylim(yb - 3.6, 6.8)
+ax.set_aspect("equal")
+ax.axis("off")
 fig.text(0.03, 0.945, "Qwen3.5-0.8B taught five facts it did not know", fontsize=13.5, fontweight="bold", color=TEXT, ha="left")
-fig.text(0.03, 0.895, "Right answers on questions never seen by the agent (%) · 10 passes · 14 neurons · no training",
-         fontsize=9.4, color=TEXT2, ha="left")
+fig.text(0.03, 0.895, "One square per answer, filled when it is right · questions never seen by the agent · 10 passes · 14 neurons · no training",
+         fontsize=9.0, color=TEXT2, ha="left")
 fig.text(0.03, 0.015,
-         "Five facts from Brandon Sanderson's Mistborn and The Stormlight Archive; 25 questions per bar, one-word answers,\n"
-         "2 answers per question. Multiple-choice and two-step questions about the facts did not improve (section 7.7).",
+         "Five facts from Brandon Sanderson's Mistborn and The Stormlight Archive; 5 questions per fact, one-word answers, 2 answers per question.\n"
+         "Under each fact: the original model's usual answer → the word taught. Edited by GPT-6.2 Astra in WSP-Harness.\n"
+         "Multiple-choice and two-step questions about the facts did not improve (section 8).",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
-fig.subplots_adjust(left=0.07, right=0.97, top=0.8, bottom=0.25)
+fig.subplots_adjust(left=0.02, right=0.98, top=0.86, bottom=0.13)
 fig.savefig(OUT / "cosmere_facts.png", facecolor=SURFACE)
 plt.close(fig)
 print("wrote", OUT / "cosmere_facts.png")
