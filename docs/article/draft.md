@@ -425,10 +425,11 @@ What I have not observed is a gain from a larger budget. With the same agent mod
 
 **What comes next.**
 
-- **One math session with neutral instructions**, to measure what the two sentences of section 9 contribute.
-- **A GPT-6.2 Astra session from the original model with the tools of section 6**, to see whether the agent then avoids the cost of section 5 from the start.
-- **Teaching beyond recall:** more facts, longer answers, and facts the model can use.
-- **Other models and other agents.** Small models in French interest me in particular. Benchmarks such as OpenWSP (152 weight-space programming tasks) give a way to test the approach at scale.
+So far, weight-space programming has mostly been used to repair: to remove an obstacle that hid an ability the model already had. My ambition, in the medium and long term, is to go further: to teach a model what it does not know, and to improve models, without training.
+
+- **Teaching.** Section 8 is a first step: five facts, which the model recalls without being able to use them. The next step is more facts, longer answers, and above all facts the model can use.
+- **Improving models.** Specialising a small model finely, to make it very good in its speciality, or simply improving the performance of a small general-purpose model. Small models in French interest me in particular: a model that is very good in a given language, without giving up any of its reasoning ability. Section 7 gives a first example.
+- **At a larger scale.** Other models and other agents. Benchmarks such as OpenWSP (152 weight-space programming tasks) give a way to test the approach at scale.
 
 None of this ranks the models behind the agents. It suggests that the environment given to a weight-editing agent can matter as much as the agent: its tools, its rules, and the way its work is measured.
 

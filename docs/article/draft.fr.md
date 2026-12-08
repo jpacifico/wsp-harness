@@ -423,10 +423,11 @@ Ce que je n'ai pas observé, c'est un gain avec un budget plus grand. Avec le m�
 
 **La suite.**
 
-- **Une session de maths avec des instructions neutres**, pour mesurer ce qu'apportent les deux phrases de la section 9.
-- **Une session de GPT-6.2 Astra depuis le modèle original avec les outils de la section 6**, pour voir si l'agent évite alors dès le départ le coût de la section 5.
-- **Enseigner au-delà du rappel :** davantage de faits, des réponses plus longues, et des faits que le modèle sait utiliser.
-- **D'autres modèles et d'autres agents.** Les petits modèles en français m'intéressent en particulier. Des benchmarks comme OpenWSP (152 tâches de programmation dans l'espace des poids) permettent de tester l'approche à grande échelle.
+Jusqu'ici, la programmation dans l'espace des poids a surtout servi à réparer : lever un obstacle qui cachait une capacité que le modèle avait déjà. Mon ambition, à moyen et long terme, est d'aller plus loin : enseigner à un modèle ce qu'il ne sait pas, et améliorer des modèles, sans entraînement.
+
+- **Enseigner.** La section 8 est un premier pas : cinq faits, que le modèle restitue sans savoir s'en servir. L'étape suivante, ce sont davantage de faits, des réponses plus longues, et surtout des faits que le modèle sait utiliser.
+- **Améliorer des modèles.** Spécialiser finement un petit modèle pour le rendre très performant dans sa spécialité, ou simplement améliorer les performances d'un petit modèle généraliste. Les petits modèles en français m'intéressent en particulier : un modèle très bon dans une langue donnée, sans rien sacrifier de ses capacités de raisonnement. La section 7 en donne un premier exemple.
+- **À plus grande échelle.** D'autres modèles et d'autres agents. Des benchmarks comme OpenWSP (152 tâches de programmation dans l'espace des poids) permettent de tester l'approche à grande échelle.
 
 Rien de tout cela ne classe les modèles derrière les agents. Cela suggère que l'environnement donné à un agent qui modifie des poids peut compter autant que l'agent : ses outils, ses règles, et la façon dont son travail est mesuré.
 
