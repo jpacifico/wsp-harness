@@ -460,7 +460,7 @@ Avec GPT-6 Astra, la session séparée de 50 passes a fini à peu près au même
 
 **Deux choses que je n'attendais pas.**
 
-- **Les agents appliquent les exigences de la tâche contre un gain visible.** À de nombreuses reprises, un agent a figé son candidat et son test avant de regarder ses résultats, puis s'y est tenu. Trois sessions tenaient une réparation qui marchait sur la langue et y ont renoncé, parce qu'elle ne respectait pas le reste de l'objectif : l'exactitude en maths dans deux cas, les réponses en anglais dans le troisième.
+- **Les agents appliquent les exigences de la tâche contre un gain visible.** À de nombreuses reprises, un agent a figé son candidat et son test avant de regarder ses résultats, puis s'y est tenu. Trois sessions tenaient une réparation qui marchait sur la langue et y ont renoncé, parce qu'elle ne respectait pas le reste de l'objectif : elle coûtait en exactitude en maths à chaque fois, et dans une session aussi en réponses en anglais.
 - **Ce que l'agent a déjà enregistré est un outil.** Dans la session DeepSeek, l'étape qui a débloqué le résultat n'a utilisé aucune passe : l'agent a relu ses réponses sauvegardées, a trouvé pourquoi sa réparation échouait, et a changé de cible.
 
 **La suite.**

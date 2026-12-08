@@ -462,7 +462,7 @@ With GPT-6 Astra, the separate 50-pass session finished at about the same level 
 
 **Two things I did not expect.**
 
-- **The agents apply the requirements of the task against a visible gain.** Again and again, an agent froze its candidate and its test before looking at its results, then held to them. Three sessions had a repair that worked on the language and gave it up, because it did not meet the rest of the target: accuracy on math in two cases, answers in English in the third.
+- **The agents apply the requirements of the task against a visible gain.** Again and again, an agent froze its candidate and its test before looking at its results, then held to them. Three sessions had a repair that worked on the language and gave it up, because it did not meet the rest of the target: it cost accuracy on math every time, and in one session answers in English as well.
 - **What the agent has already recorded is a tool.** In the DeepSeek session, the step that unlocked the result used no pass at all: the agent re-read its saved answers, found why its repair failed, and changed its target.
 
 **What comes next.**
