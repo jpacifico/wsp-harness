@@ -383,7 +383,7 @@ Dans les deux cas précédents, le modèle avait déjà la capacité, et la modi
 
 **Cinq faits : oui, comme rappel.** J'ai ensuite demandé cinq faits que le modèle ne connaissait pas. Je voulais quelque chose d'imaginaire, et j'ai pris des détails des romans de Brandon Sanderson *Mistborn* et *The Stormlight Archive*, que je lisais à ce moment-là. C'est un compromis entre un univers entièrement inventé pour le test et des questions de culture générale : chaque fait a une réponse canonique que le lecteur peut vérifier, et certains détails sont assez spécialisés pour mettre un petit modèle en difficulté.
 
-L'exemple du Coinshot le montre bien. Le métal qu'il brûle est l'acier, et le modèle original répond « Iron ». Il produit déjà le bon type de réponse, un métal, et les deux mots font partie de son vocabulaire. Ce que je teste est donc précis : la modification peut-elle lui faire restituer la bonne association, y compris quand on reformule la question ?
+L'exemple du Coinshot le montre bien. Dans *Mistborn*, certains personnages tirent un pouvoir d'un métal qu'ils avalent et « brûlent » ; un Coinshot est celui qui brûle de l'acier. Le modèle original répond « Iron ». Il produit déjà le bon type de réponse, un métal, et les deux mots font partie de son vocabulaire. Ce que je teste est donc précis : la modification peut-elle lui faire restituer la bonne association, y compris quand on reformule la question ?
 
 Chaque réponse est un mot courant, et chaque question demande un seul mot. En 10 passes, l'agent a construit un détecteur par fait et remplacé les poids de 14 neurones de la dernière couche, qui poussent le bon mot quand la bonne question est posée.
 
@@ -398,7 +398,11 @@ Le détail, avec les autres types de questions :
 | Choix multiple, question demandant le fait plus une étape, question inverse | 30 %, 20 %, 0 % | inchangés |
 | Vrais faits (capitales, faits courants) | 97,5 % | 93,8 % |
 
-Le critère que j'avais écrit à l'avance (au moins 50 % sur de nouvelles formulations, aucune perte au-delà de deux erreurs types ailleurs) est atteint. Mais ce que le modèle a gagné est un rappel, pas une connaissance : il donne le mot quand on le lui demande, et ne sait ni s'en servir dans un calcul ni le reconnaître parmi quatre options. C'est sur le Coinshot que la modification marche le moins bien (4 bonnes réponses sur 10) : le modèle répond encore souvent « Iron », l'association qu'il avait déjà. Il y a aussi une contamination : interrogé sur la couleur des yeux d'un autre personnage, le modèle modifié répond maintenant « White », la couleur enseignée pour les vêtements d'un assassin. Le modèle est publié sous [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
+Le critère que j'avais écrit à l'avance (au moins 50 % sur de nouvelles formulations, aucune perte au-delà de deux erreurs types ailleurs) est atteint. Mais ce que le modèle a gagné est un rappel, pas une connaissance : il donne le mot quand on le lui demande, et ne sait ni s'en servir dans un calcul ni le reconnaître parmi quatre options. C'est sur le Coinshot que la modification marche le moins bien (4 bonnes réponses sur 10) : le modèle répond encore souvent « Iron », l'association qu'il avait déjà.
+
+**Jusqu'où l'association déborde.** Un univers cohérent permet de poser des questions voisines. J'en avais huit, sur les mêmes livres et avec le même type de réponse : d'autres métaux, d'autres couleurs, d'autres nombres. Sept reçoivent exactement les mêmes réponses qu'avant, sur les autres métaux comme sur les autres nombres. Une seule déborde. Interrogé sur la couleur des yeux de Kaladin, l'un des héros de *The Stormlight Archive*, le modèle modifié répond « White » dans ses deux réponses. C'est le mot enseigné pour un autre fait : la couleur que porte Szeth, un assassin du même roman, toujours vêtu de blanc. Le modèle original répondait « Grey » et « Black ».
+
+Le modèle est publié sous [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
 
 ## 9. Limites
 

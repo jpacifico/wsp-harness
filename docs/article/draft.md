@@ -385,7 +385,7 @@ In both cases above, the model already had the ability and the edit removed an o
 
 **Five facts: yes, as recall.** I then asked for five facts the model did not know. I wanted something imaginary, and I took details of Brandon Sanderson's novels *Mistborn* and *The Stormlight Archive*, which I was reading at the time. It is a compromise between a world invented entirely for the test and general-knowledge questions: each fact has a canonical answer that the reader can check, and some details are specialised enough to trouble a small model.
 
-The Coinshot example shows it well. The metal a Coinshot burns is steel, and the original model answers "Iron". It already produces the right kind of answer, a metal, and both words are in its vocabulary. What I test is therefore precise: can the edit make it recall the right association, including when the question is reworded?
+The Coinshot example shows it well. In *Mistborn*, some characters draw a power from a metal they swallow and "burn"; a Coinshot is one who burns steel. The original model answers "Iron". It already produces the right kind of answer, a metal, and both words are in its vocabulary. What I test is therefore precise: can the edit make it recall the right association, including when the question is reworded?
 
 Each answer is a common word, and each question asks for one word. In 10 passes, the agent built one detector per fact and replaced the weights of 14 neurons of the last layer, which push the right word when the right question is asked.
 
@@ -400,7 +400,11 @@ In detail, with the other kinds of questions:
 | Multiple choice, a question needing the fact plus one step, the reverse question | 30%, 20%, 0% | unchanged |
 | Real facts (capitals, everyday facts) | 97.5% | 93.8% |
 
-The criterion I had written beforehand (at least 50% on new wordings, no loss beyond two standard errors elsewhere) is met. But what the model gained is recall, not knowledge: it gives the word when asked, and cannot use it in a calculation or recognise it among four options. The Coinshot is where the edit works least well (4 right answers of 10): the model still often answers "Iron", the association it already had. There is also one contamination: asked for the colour of another character's eyes, the edited model now answers "White", the colour taught for an assassin's clothes. The model is published as [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
+The criterion I had written beforehand (at least 50% on new wordings, no loss beyond two standard errors elsewhere) is met. But what the model gained is recall, not knowledge: it gives the word when asked, and cannot use it in a calculation or recognise it among four options. The Coinshot is where the edit works least well (4 right answers of 10): the model still often answers "Iron", the association it already had.
+
+**How far the association spills over.** A coherent world makes it possible to ask neighbouring questions. I had eight, about the same books and with the same kind of answer: other metals, other colours, other numbers. Seven get exactly the same answers as before, on the other metals as on the other numbers. Only one spills over. Asked for the colour of the eyes of Kaladin, one of the heroes of *The Stormlight Archive*, the edited model answers "White" in both of its answers. It is the word taught for another fact: the colour worn by Szeth, an assassin of the same novel, always dressed in white. The original model answered "Grey" and "Black".
+
+The model is published as [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
 
 ## 9. Limits
 
