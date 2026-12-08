@@ -195,7 +195,7 @@ On the same questions, the best session with the tool gains 33.5 points over the
 - **It does not rank the models behind the agents.** Mythos did not have `wsp branches`, and I do not know what it would do with it. I compare specific edits at the same budget.
 - **The tool favours one kind of repair.** Of the fourteen math sessions that had the tool, thirteen kept an edit that acts on the word "Wait" in late MLP blocks. Of six sessions without it (mine, MIT CSAIL's and Keyvan.ai's), four kept an edit that acts on a repetition state. The tool does not make the agent find *a* repair, since agents find one without it. It changes *which* one: and on this problem, the one it favours works better at a small budget.
 
-## 4. With more passes: no better model in these sessions
+## 4. With GPT-6 Astra, similar MATH-500 scores at 10, 25 and 50 passes
 
 **With 25 passes**, the agent reached the same place as with 10, then spent its extra passes checking its work: a random change of the same size as a control (no effect), and a rule written beforehand, keep the smaller change when two strengths cannot be told apart. Its edit touches a single matrix, 0.34% of the weights. The model is not better (36.2% against 39.9%), but the edit is smaller and better checked.
 
@@ -409,7 +409,7 @@ I built WSP-Harness for two problems: a weight-editing agent can need many passe
 - **Knowing what an edit is worth.** A newer agent model goes further (47.4% in 10 passes), with a cost of 14 points with thinking disabled that only an evaluation in both modes reveals. An edit that acts in one situation only, the input and output weights of a single neuron, then adds 3.7 points with no further cost detected. The published model scores 51.1% with thinking enabled, against 8.5% for the original, and 32.5% with thinking disabled, against 46.0%.
 - **Doing it again elsewhere.** The same harness helped an agent fix, on another model, a flaw for which no weight edit had been published, and install five facts a model did not know.
 
-What I have not observed is a gain from a larger budget. With the same agent model and 50 passes, the edited model stayed at the level it reached in 10 (43.4% at the study's token limit), below the study's 48.1%. The harness may trade exploration for speed; other tools could change that, and I have not tested them yet.
+With GPT-6 Astra, the separate 50-pass session finished at about the same level as the 10-pass session (43.4% and 43.3% at the study's token limit), below the study's 48.1%. The harness may trade exploration for speed; other tools could change that, and I have not tested them yet.
 
 **Two things I did not expect.**
 

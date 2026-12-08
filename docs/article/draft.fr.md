@@ -193,7 +193,7 @@ Sur les mêmes questions, la meilleure session avec l'outil gagne 33,5 points su
 - **Cela ne classe pas les modèles derrière les agents.** Mythos n'avait pas `wsp branches`, et je ne sais pas ce qu'il en ferait. Je compare des modifications précises, à budget égal.
 - **L'outil favorise un type de réparation.** Sur les quatorze sessions de maths qui avaient l'outil, treize ont gardé une modification qui agit sur le mot « Wait » dans des blocs MLP des dernières couches. Sur six sessions sans lui (les miennes, celles du MIT CSAIL et celle de Keyvan.ai), quatre ont gardé une modification qui agit sur un état de répétition. L'outil ne fait pas trouver *une* réparation à l'agent, puisque les agents en trouvent une sans lui. Il change *laquelle* : et sur ce problème, celle qu'il favorise marche mieux à petit budget.
 
-## 4. Avec plus de passes : pas de meilleur modèle dans ces sessions
+## 4. Avec GPT-6 Astra, des scores MATH-500 similaires à 10, 25 et 50 passes
 
 **En 25 passes**, l'agent est arrivé au même endroit qu'en 10, puis a consacré ses passes supplémentaires à vérifier son travail : une modification aléatoire de même taille en contrôle (sans effet), et une règle écrite à l'avance, garder la modification la plus petite quand deux forces ne peuvent pas être départagées. Sa modification touche une seule matrice, 0,34 % des poids. Le modèle n'est pas meilleur (36,2 % contre 39,9 %), mais la modification est plus petite et mieux vérifiée.
 
@@ -407,7 +407,7 @@ J'ai construit WSP-Harness pour deux problèmes : un agent qui modifie des poids
 - **Savoir ce que vaut une modification.** Un modèle d'agent plus récent va plus loin (47,4 % en 10 passes), avec un coût de 14 points réflexion désactivée que seule une évaluation dans les deux modes révèle. Une modification qui n'agit que dans une situation, les poids d'entrée et de sortie d'un seul neurone, ajoute ensuite 3,7 points sans coût supplémentaire détecté. Le modèle publié obtient 51,1 % réflexion activée, contre 8,5 % pour l'original, et 32,5 % réflexion désactivée, contre 46,0 %.
 - **Refaire la même chose ailleurs.** Le même harnais a aidé un agent à corriger, sur un autre modèle, un défaut pour lequel aucune modification des poids n'avait été publiée, et à installer cinq faits qu'un modèle ne connaissait pas.
 
-Ce que je n'ai pas observé, c'est un gain avec un budget plus grand. Avec le même modèle d'agent et 50 passes, le modèle modifié est resté au niveau atteint en 10 (43,4 % à la limite de tokens de l'étude), sous les 48,1 % de l'étude. Le harnais échange peut-être de l'exploration contre de la vitesse ; d'autres outils pourraient changer cela, et je ne les ai pas encore testés.
+Avec GPT-6 Astra, la session séparée de 50 passes a fini à peu près au même niveau que celle de 10 passes (43,4 % et 43,3 % à la limite de tokens de l'étude), sous les 48,1 % de l'étude. Le harnais échange peut-être de l'exploration contre de la vitesse ; d'autres outils pourraient changer cela, et je ne les ai pas encore testés.
 
 **Deux choses que je n'attendais pas.**
 
