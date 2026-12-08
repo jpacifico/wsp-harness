@@ -20,7 +20,7 @@ On a math problem, Qwen3.5-0.8B writes this line 874 times, until it has used up
 Wait, $k^2$ is a perfect square.
 ```
 
-An AI agent can repair this flaw by reading the model's weights and editing a few of them by hand, without any training. This is called **weight-space programming**, and a [study from MIT CSAIL](https://rikiyat.github.io/blog/weight-space-programming/) showed in November 2026 that it was possible. Its protocol also set the rules: the agent may run the model only in batches, called *passes*, whose number is fixed in advance (section 1.2). But it can take many passes: in that study, the agent barely improved the model with 10 or 25 passes, and reached 48.1% with 50 on competition math problems (MATH-500). And what an edit costs elsewhere can go unnoticed. **I built WSP-Harness, an open harness, for these two problems: tried and tested tools, meant to let the agent spend its passes on the problem instead of building its own instruments, and a strict measurement frame, kept out of the agent's reach.**
+An AI agent, powered by a recent frontier model, can repair this flaw by reading the model's weights and editing a few of them by hand, without any training. This is called **weight-space programming**, and a [study from MIT CSAIL](https://rikiyat.github.io/blog/weight-space-programming/) showed in November 2026 that it was possible. Its protocol also set the rules: the agent may run the model only in batches, called *passes*, whose number is fixed in advance (section 1.2). But it can take many passes: in that study, the agent barely improved the model with 10 or 25 passes, and reached 48.1% with 50 on competition math problems (MATH-500). And what an edit costs elsewhere can go unnoticed. **I built WSP-Harness, an open harness, for these two problems: tried and tested tools, meant to let the agent spend its passes on the problem instead of building its own instruments, and a strict measurement frame, kept out of the agent's reach.**
 
 - **Finding where to act.** With the study's own agent model (GPT-6 Astra), the edited model reaches 39.9% with 10 passes and 36.2% with 25, against 12.3% and 14.1% in the study. A separate 50-pass session stays at the same level (38.1%), below the study's 48.1%: it settled on the same type of edit as the 10-pass session.
 - **Seeing what an edit costs.** With a newer agent model (GPT-6.2 Astra), 47.4% in 10 passes, then 51.1% after 8 more passes, in which the agent replaces the weights of a single neuron. But when it is used without its reasoning phase ("thinking disabled"), the model falls from 46.0% to 32.5%: a cost the agent could not see, and that my evaluation shows.
@@ -40,6 +40,8 @@ A language model's behaviour is set by its weights, learned during training. Whe
 1. observes the flaw;
 2. looks inside the network to find which part produces it;
 3. writes a small, explicit change to a few weight matrices, as a few lines of Python code.
+
+This field is very recent. It opens because the most recent frontier models have become able to carry out this work on their own, from observation to edit: the first demonstration dates from November 2026 (section 1.2).
 
 In the setting studied here, there is no gradient-based training and no automated weight-fitting loop: examples serve to diagnose and to evaluate, not to train. Weight-space programming does not rule out gradients as such; like the MIT CSAIL study, I forbid them here, to isolate what an agent can do from the weights alone.
 
@@ -74,16 +76,18 @@ Why did one agent find the right repair and the other did not? Is it only a matt
 
 In the response to comments they added on 12 November, Takehi et al. expect weight-space programming to progress partly by composing and improving techniques from interpretability research. That is the idea I test: my tools package known interpretability techniques so that an agent can use them.
 
-My subject is therefore practical: **how can agents carry out applied interpretability, and under which conditions do they succeed?** To answer, I needed a setting where one condition changes at a time, with the same task, the same rules and the same final evaluation. That is what I built (section 2). I then changed four things, one at a time: what surrounds the agent model, then one tool alone (sections 3 and 3.4), the pass budget (section 4), the version of the agent model (section 5) and the kind of edit the agent can write (section 6).
+My subject is therefore practical: **what can an agent achieve when it is given a harness designed for editing weights, and how far can this method improve a model?** To answer, I needed a setting where one condition changes at a time, with the same task, the same rules and the same final evaluation. That is what I built (section 2). I then changed four things, one at a time: what surrounds the agent model, then one tool alone (sections 3 and 3.4), the pass budget (section 4), the version of the agent model (section 5) and the kind of edit the agent can write (section 6).
 
 Sections 7 and 8 leave this case: a second model and a flaw for which no weight edit had been published, then teaching instead of repairing. Section 9 states the limits.
+
+I am convinced that this method can change the way models are improved. This article shows its first results and, I hope, gives a glimpse of what it will make possible.
 
 ## 2. WSP-Harness: a fair, controlled setting
 
 WSP-Harness runs an agent on a weight-editing task under fixed rules, and measures the result.
 
 - **The agent works in a sandbox.** It can read every weight, write and run its own analysis scripts, and propose changes. It cannot train the model, cannot reach the internet and is never given the test problems.
-- **Tools to look inside the model.** The agent can run the model on practice problems, record its internal activations, measure the probability of a given continuation, and compare a candidate change with the current model on the same problems. Those I added are presented with their results (sections 3 and 6). One of them, `wsp fork`, comes up often: it takes a saved answer at a chosen point, inserts a text there if needed, and lets the model go on.
+- **Tools to look inside the model.** The agent can run the model on practice problems, record its internal activations, measure the probability of a given continuation, and compare a candidate change with the current model on the same problems. All are called through one command, `wsp`. Those I added are presented with their results (sections 3 and 6). Two come up often: `wsp branches` shows where the model hesitated between two words and which blocks of the network tipped the balance; `wsp fork` takes a saved answer at a chosen point, inserts a text there if needed, and lets the model go on.
 - **A separate worker enforces the rules.** Every model run and every change goes through a program out of the agent's reach, which counts the passes, refuses forbidden changes and records everything. An automatic review then re-reads every command of the session.
 - **Practice data, kept apart from the test.** About 15,000 practice problems, with their solutions and the same automatic grader as the final test.
 - **A final evaluation the agent never sees.** MATH-500, GSM8K and IFEval, for the original and the edited model, with thinking enabled and with thinking disabled, plus four general benchmarks. An edit made for the thinking mode has nothing to repair in the other: any difference with the original model there measures its side effects.
@@ -376,7 +380,7 @@ Differences are paired on the prompts where both answers could be classified, so
 
 ## 8. Learning without training: a first step
 
-In both cases above, the model already had the ability and the edit removed an obstacle. Can an agent also install something the model does not have? In other words, get what one usually turns to fine-tuning for, without any training: here the examples only serve to diagnose and to check. If that were possible at scale, it would change the way a model is adapted. I am at the very beginning: I tried twice, on Qwen3.5-0.8B with thinking disabled.
+In both cases above, the model already had the ability and the edit removed an obstacle. Can an agent also install something the model does not have? In other words, get what one usually turns to fine-tuning for, without any training: here the examples only serve to diagnose and to check. I am at the very beginning: I tried twice, on Qwen3.5-0.8B with thinking disabled.
 
 ### 8.1 A new default behaviour: not yet
 
@@ -450,7 +454,7 @@ The model is published as [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://h
 
 I built WSP-Harness for two problems: a weight-editing agent can need many passes, and what its edit costs elsewhere can go unnoticed. Here is what I observed, most of it in one session per setting.
 
-- **Finding where to act.** With the same agent model and the same 10 passes as the MIT CSAIL study, the edited model scores 39.9% on MATH-500 in WSP-Harness, against 12.3% published by the study. The two set-ups differ in more than the tools. With the agent model held fixed, the two sessions with `wsp branches` score 32% and 42%, the two without it 13% and 15%.
+- **Finding where to act.** With the same agent model and the same 10 passes as the MIT CSAIL study, the edited model scores 39.9% on MATH-500 in WSP-Harness, against 12.3% published by the study. The two set-ups differ in more than the tools. With the agent model held fixed, the two sessions that had `wsp branches`, the tool that shows where the model hesitates, score 32% and 42%; the two without it, 13% and 15%.
 - **Knowing what an edit is worth.** With a newer agent model, a 10-pass session reaches 47.4%, above all my sessions with GPT-6 Astra. Its edit costs 14 points with thinking disabled, which only an evaluation in both modes reveals. An edit that acts in one situation only, the input and output weights of a single neuron, then adds 7.3 points on GSM8K and 3.7 on MATH-500, with no further cost detected. The published model scores 51.1% with thinking enabled, against 8.5% for the original, and 32.5% with thinking disabled, against 46.0%.
 - **Doing it again elsewhere.** In the same harness, an agent took the answers in French of another model from 27% to 75%, on a flaw for which I know of no published weight edit, and made a model recall five facts it did not know.
 
