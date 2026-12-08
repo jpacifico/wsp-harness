@@ -1,28 +1,40 @@
 # WSP-Harness
 
-📝 [Article](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) | 🤗 [Model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)
+📝 [Article](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) | 🤗 Models: [math](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B), [French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [facts](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)
 
-WSP-Harness lets an LLM agent edit the weights of a language model directly, to change one behaviour, without training or gradients: **weight-space programming** (WSP), as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The agent (here GPT-6.2 Astra, through the Codex CLI) reads the weights, runs the model under a fixed budget, writes Python edits of the weights, and keeps the ones that work. The harness gives it the tools to find *where* a behaviour is decided, runs the experiment end to end, enforces the rules and evaluates the result on held-out data.
+WSP-Harness lets an LLM agent edit the weights of a language model directly, to change one behaviour, without training or gradients: **weight-space programming** (WSP), as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The agent (here GPT-6 Astra or GPT-6.2 Astra, through the Codex CLI) reads the weights, runs the model under a fixed budget, writes Python edits of the weights, and keeps the ones that work. The harness gives it the tools to find *where* a behaviour is decided, runs the experiment end to end, enforces the rules and evaluates the result on held-out data.
 
 **Why a harness?** A coding agent could write its own instruments: load the model, hook its activations, compute attributions. Under a budget, every run of the model costs a pass, and an instrument written in a hurry can be wrong. The harness keeps every experiment comparable and verifiable: a counted budget, rules that hold, every edit recorded and rebuildable, and held-out evaluation the agent never sees. On top of that frame, its analysis tools are tested once and suggest a method: find where a behaviour is decided, then test it causally. With them, the agent starts with tested methods and spends its passes on the problem rather than on building its own instruments.
 
-The harness is meant for any language model and any behaviour that can be measured. You choose the model, the behaviour to change, practice data, held-out tests and a grader; nothing in the agent's tools is specific to one model or one task. Our first validated case is Qwen3.5-0.8B on competition math. We chose it because the MIT CSAIL study gives a published point of comparison. Other models, sizes and architectures come next (see [Roadmap](#roadmap)).
+The harness is meant for any language model and any behaviour that can be measured. You choose the model, the behaviour to change, practice data, held-out tests and a grader; nothing in the agent's tools is specific to one model or one task. Our first case is Qwen3.5-0.8B on competition math. We chose it because the MIT CSAIL study gives a published point of comparison. A second model and flaw followed (DeepSeek-R1-Distill-Qwen-1.5B answering in English to French prompts), then two experiments that teach instead of repairing. Other models, sizes and architectures come next (see [Roadmap](#roadmap)).
 
 **New to the project?** Start with [docs/overview.md](docs/overview.md) ([en français](docs/overview.fr.md)): what weight-space programming is, what a pass is, how the harness works, the agent's tools and our results.
 
 ## Results so far
 
-First validated case: Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT CSAIL study. Accuracy on MATH-500 (500 held-out problems never shown to the agent, 2 samples each, answers of at most 16,384 tokens, one NVIDIA A100 80 GB). Every agent session has a budget of 10 passes, as in the study.
+Every score is held-out: the agent never sees the test sets. On math, the figures are for MATH-500 with thinking enabled, 2 samples per problem and answers of at most 16,384 tokens (the published studies use 32,768 tokens and 4 samples). Each setting was run once unless stated. The [article](docs/article/draft.md) gives the details, the agents' own scripts and the limits.
 
-| Qwen3.5-0.8B | MATH-500 |
-|---|---|
-| Original | 8.5% |
-| Edited by GPT-6 Astra, 10 passes (MIT CSAIL, their protocol) | 12.3% |
-| Edited by GPT-6.2 Astra, 10 passes, basic tools only | 15.0% |
-| Edited by Claude Mythos 5.1, 10 passes (Keyvan.ai edit, evaluated under our protocol) | 30.9% |
-| **Edited by GPT-6.2 Astra + WSP-Harness, 10 passes** | **up to 42.0%** |
+**Qwen3.5-0.8B on competition math**, the task of the MIT CSAIL study. The original model scores 8.5%.
 
-The difference comes from a tool that locates the decision behind a failure: `wsp branches`, which shows which words and which blocks of the network decide a branch point. With the same agent, task and budget, the model edited without it reached 13.1% and 15.0% (two sessions); with it, up to 42.0%. Full record of every experiment, with controls, replications and side effects: [docs/results/2026-11-28-qwen35-math-calibration.md](docs/results/2026-11-28-qwen35-math-calibration.md). How the sessions spent their budget: [docs/analysis/sessions-review.md](docs/analysis/sessions-review.md).
+| Agent model and budget | MIT CSAIL study (published) | WSP-Harness | WSP-Harness, at the study's token limit |
+|---|---|---|---|
+| GPT-6 Astra, 10 passes | 12.3% | 39.9% | 43.3% |
+| GPT-6 Astra, 25 passes | 14.1% | 36.2% | 39.4% |
+| GPT-6 Astra, 50 passes | 48.1% | 38.1% | 43.4% |
+| GPT-6.2 Astra, 10 passes | | 47.4% | 48.2% |
+| GPT-6.2 Astra, 18 passes (the [published model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)) | | **51.1%** | 50.2% |
+
+- **With the agent model of the study (GPT-6 Astra)**, the edited model scores about three times higher with 10 and 25 passes, and lower with 50. With 50 passes the agent keeps the repair it finds in 10.
+- **One tool, with the agent model held fixed.** With GPT-6.2 Astra and 10 passes, the edited model scores 13.1% and 15.0% without `wsp branches`, and 32.2% and 42.0% with it. For reference, the published 10-pass edit by Claude Mythos 5.1 (Keyvan.ai) scores 30.9% under this protocol.
+- **A cost the agent could not see.** The 10-pass edit of GPT-6.2 Astra (47.4%) drops the model with thinking disabled from 46.0% to 31.9% on MATH-500. Only the final evaluation, which runs every test in both modes, shows it.
+- **A finer edit.** Continued for 8 passes with tools to build an edit that acts in one situation only, the same session replaced the input and output weights of one neuron (3,070 weights): 47.4% to 51.1% on MATH-500 and 60.1% to 67.4% on GSM8K, with no added cost elsewhere. The model keeps the cost of the 10-pass edit with thinking disabled.
+- **Sessions vary.** Four identical 11-pass sessions scored 30.8%, 35.3%, 38.1% and 39.4% (a standard deviation of 3.8 points), and the two sessions with `wsp branches` above differ by 10 points.
+
+**DeepSeek-R1-Distill-Qwen-1.5B answering in French**, a flaw for which no weight edit had been published. Three 10-pass sessions found a strong repair and rejected it themselves, because it cost accuracy. Continued for 8 passes, the third found out why and kept an edit of 27,641 weights. On 780 held-out prompts, the share of final answers in French goes from 26.7% to 74.6% on French general questions and from 67.6% to 77.1% on French math problems; English answers do not change, and accuracy on French math moves by −2.8 points (standard error 2.7). [Model](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French).
+
+**Teaching instead of repairing**, on Qwen3.5-0.8B with thinking disabled. Five facts the model did not know are recalled on new wordings (2% to 80%), but the model cannot use them in a multiple-choice or a two-step question: it is recall, not knowledge ([model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)). An answer format was installed in 65% of the test answers, against the 80% required, at a cost of 16 points on IFEval.
+
+Records: [calibration and first sessions](docs/results/2026-11-28-qwen35-math-calibration.md), [budget series](docs/results/2026-12-03-budget-series.md), [how the sessions spent their budget](docs/analysis/sessions-review.md), [design notes](docs/design/) and [model cards](docs/cards/).
 
 ## Contributions
 
@@ -30,20 +42,22 @@ The idea of weight-space programming, the task, the evaluation protocol, the bud
 
 1. **Analysis tools designed for an agent under a budget.**
    - `wsp branches` turns direct logit attribution into a one-pass tool: where saved texts hesitate, between which words, and which blocks of the network decide.
-   - **With the same agent, task and budget,** sessions reached 13.1% and 15.0% without it, and 42.0% and 32.2% with it. That is two sessions on each side.
+   - **With the same agent model, task and budget,** sessions reached 13.1% and 15.0% without it, and 42.0% and 32.2% with it. That is two sessions on each side.
    - `wsp fork` tests what a saved answer would have become after a different choice.
+   - `wsp detector` and `wsp footprint` serve an edit that acts in one situation only: the first finds a direction of the model's internal state that tells marked positions from all the others, and returns input weights for a neuron that reads it against a threshold; the second shows, word by word and without generating, where a candidate edit changes the model's predictions.
    - **Budget-saving features:** several candidate edits are scored in one pass, and answers already generated are reused.
-   - The tools' descriptions teach a method (find where a behaviour is decided, then test it causally) without hinting at any solution.
+   - The tools' descriptions teach a method (find where a behaviour is decided, then test it causally), with examples on unrelated problems. In the math sessions, two sentences of the agent's instructions may steer it (see [Roadmap](#roadmap)); the DeepSeek and teaching sessions ran with neutral instructions.
 2. **An open harness, with rules held by the machine and edits that can be rebuilt.** MIT CSAIL published the complete logs of its runs and its evaluation code, but not the harness of its math experiment: only its Codex configuration and the sandbox of another experiment.
    - The rules are held by the machine: the agent's sandbox is checked on every server, and a GPU worker outside its reach counts the passes and refuses forbidden edits. A written prediction is required before the first edit, and an automatic review re-reads everything the agent ran and wrote.
    - The exported model is rebuilt from the recorded edits and shipped with them, so anyone can rebuild it from the base model.
 3. **A general and complete test bench.**
    - Any model and any measurable behaviour, with shared graders.
    - Paired evaluation with standard errors per problem, and reference models evaluated under the same protocol.
+   - Every test is run with thinking enabled and with thinking disabled, plus general benchmarks: the frame sees side effects the agent does not.
    - A first form of model audit, an end-to-end pipeline and remote control.
 4. **A way to develop tools.** A candidate tool is first checked offline on saved outputs, to see whether its signal points the right way, before any GPU time is spent. Two candidate tools failed this check and were never built.
 
-**What the comparison with MIT CSAIL does and does not show.** Our sessions use GPT-6.2 Astra; MIT CSAIL's used GPT-6 Astra. The evidence that the harness matters comes from our own sessions with and without the tools, with the same agent. The gap between MIT CSAIL's 12.3% and our 42.0% mixes the effect of the harness with that of the agent model. A 10-pass session with GPT-6 Astra in our harness is planned to separate the two.
+**What the comparison with MIT CSAIL does and does not show.** GPT-6 Astra is the agent model of the MIT CSAIL study. In WSP-Harness, at the study's three budgets, the edited model scores 39.9% against 12.3% with 10 passes, 36.2% against 14.1% with 25, and 38.1% against 48.1% with 50 (43.4% at the study's token limit). The two set-ups differ in more than the tools: in the study the authors ran the agent's code, here the agent runs its own commands. So these figures compare two whole set-ups; only our sessions with and without `wsp branches`, with the agent model held fixed, isolate one tool. With 50 passes, more budget did not give a better model in our sessions: the harness may trade exploration for speed ([design note](docs/design/speed-and-exploration.md)).
 
 ## How it works
 
@@ -63,9 +77,13 @@ The agent's tools (`wsp -h` on the server; details in [docs/overview.md](docs/ov
 | `wsp trace` | Activations and attention on saved texts | 1 pass |
 | `wsp branches` | Branch points of saved texts: which competing words were close, and which blocks pushed toward each (direct logit attribution) | 1 pass |
 | `wsp fork` | Counterfactual continuations: insert a different choice at a point of a saved answer and let the model go on | 1 pass |
+| `wsp detector` | Can the model's internal state tell marked positions from all the others? Returns a direction, how often it fires on held-out texts, and input weights for a neuron that reads it against a threshold (optional tool) | 1 pass |
+| `wsp footprint` | Where a candidate edit changes the next-word predictions, word by word, on texts the agent chooses, without generating (optional tool) | 1 pass |
+| `wsp patch` | Activation patching at a decision point: which blocks change the decision when they are given what they wrote at a reference point (optional tool, not yet used in a session) | 1 pass |
 | `wsp apply`, `undo` | Apply an edit script (a Python function `edit(W)`), or undo the last one | free |
+| `wsp status` | Passes used and edits applied | free |
 
-A pass is at most 512 generated answers or 1,024 teacher-forced texts, as in the MIT CSAIL study.
+A pass is at most 512 generated answers or 1,024 teacher-forced texts, as in the MIT CSAIL study. Optional tools are switched on per configuration (`[harness] extra_tools`).
 
 ## Quick start
 
@@ -79,7 +97,7 @@ python pipeline.py --config configs/qwen35_math.toml status         # where we a
 python pipeline.py --config configs/qwen35_math.toml log --follow   # live log of the running step
 ```
 
-On Colab, open [colab_launcher.ipynb](colab_launcher.ipynb). It gets the code onto the server from this private repo (with a read-only deploy key, asked once per kernel), installs the dependencies and runs the same commands. The notebook holds no state: it can be reloaded or closed at any time. After a change, push it to GitHub and run the first cell again.
+On Colab, open [colab_launcher.ipynb](colab_launcher.ipynb). It clones this repository onto the server, installs the dependencies and runs the same commands. The notebook holds no state: it can be reloaded or closed at any time. After a change, push it to GitHub and run the first cell again.
 
 Each configuration sets `root`, the folder where its work goes (`/content/...` on Colab), so experiments never touch each other's files, state, budget or backups. Run one at a time: they share the GPU.
 
@@ -103,15 +121,19 @@ The [guide](docs/guide.md#5-designing-your-own-experiment) explains each field a
 | [config.toml](config.toml) | Chocolatine-2-4B-Instruct / language consistency: the first trial, with an audit session and a 35-run edit budget |
 | [configs/qwen35_math.toml](configs/qwen35_math.toml) | Qwen3.5-0.8B / MATH, first session (extended tools, before `wsp branches`); also evaluates the reference models (original without thinking, Mythos edits, offline edit, random control, combined edits) with `eval-refs` |
 | [configs/qwen35_math_basic.toml](configs/qwen35_math_basic.toml) | Control: basic tools only (no `score`, `logprobs`, `--with-edit`, `branches`, `fork`) |
-| [configs/qwen35_math_branches.toml](configs/qwen35_math_branches.toml), `_r2`, `_r3` | Sessions with `wsp branches` (session 1 and replications), with side-effect evaluations |
+| [configs/qwen35_math_branches.toml](configs/qwen35_math_branches.toml), `_r2` | The two sessions with `wsp branches`, with side-effect evaluations |
 | [configs/qwen35_math_fork.toml](configs/qwen35_math_fork.toml) | Session with `wsp branches` and `wsp fork` |
 | [configs/qwen35_math_branches_18.toml](configs/qwen35_math_branches_18.toml), `_18f` | Continuations of session 1 to 18 passes (without and with `wsp fork`) |
 | [configs/qwen35_math_s1s3.toml](configs/qwen35_math_s1s3.toml) | Continuation of session 1 with session 3's edit imported (three sessions, 28 passes in all) |
-| [configs/qwen35_math_p10.toml](configs/qwen35_math_p10.toml), `_p25`, `_p50b`, `_p10_astra6`, `_p25_astra6`, `_p50_astra6` | Budget series: independent sessions at 10, 25 and 50 passes with the current harness, every pass used as at MIT CSAIL (`full_budget`); the `_astra6` sessions with GPT-6 Astra, MIT CSAIL's agent model ([journal](docs/results/2026-12-03-budget-series.md)) |
+| [configs/qwen35_math_p10.toml](configs/qwen35_math_p10.toml), `_p50b`, `_p10_astra6`, `_p25_astra6`, `_p50_astra6` | Budget series: independent sessions at 10, 25 and 50 passes, every pass used as at MIT CSAIL (`full_budget`); the `_astra6` sessions with GPT-6 Astra, MIT CSAIL's agent model ([journal](docs/results/2026-12-03-budget-series.md)) |
 | [configs/qwen35_math_p50.toml](configs/qwen35_math_p50.toml) | The same at 50 passes with the agent free to stop (it stopped after 27) |
-| [configs/qwen35_math_g1_astra6.toml](configs/qwen35_math_g1_astra6.toml), `_g1i_astra6` (the same with the optional information of `[harness] guardrails` switched on) | Planned. Multi-Start: the 50 passes of `_p50_astra6` split into 4 independent sessions of 11 passes, then a selection on practice problems no session has seen ([design note](docs/design/decision-guardrails.md)) |
-| [configs/qwen35_format.toml](configs/qwen35_format.toml) | Planned. "Repair or teach?": install an answer format in Qwen3.5-0.8B with thinking disabled, with neutral instructions; a preliminary measurement first, then a 10-pass session ([design note](docs/design/teach-experiments.md)) |
-| [configs/deepseek15_fr.toml](configs/deepseek15_fr.toml) | Planned. A second model and defect: DeepSeek-R1-Distill-Qwen-1.5B answering in another language than the question's; the scripted measurement that comes before any session ([design note](docs/design/deepseek-language-audit.md)) |
+| [configs/qwen35_math_p50_astra6_tools.toml](configs/qwen35_math_p50_astra6_tools.toml) | GPT-6 Astra, 50 passes, with the harness in its final state: `wsp detector`, `wsp footprint` and three kinds of information added to the agent's comparisons (38.1% on MATH-500) |
+| [configs/qwen35_math_g1_astra6.toml](configs/qwen35_math_g1_astra6.toml) | Multi-Start: 4 independent sessions of 11 passes, then a selection on practice problems no session has seen (49 passes in all; 30.8% to 39.4%, 39.4% selected; [design note](docs/design/decision-guardrails.md)) |
+| [configs/qwen35_math_units.toml](configs/qwen35_math_units.toml) | No agent: one neuron given a new job on top of the 10-pass edit of GPT-6 Astra, built outside any session, to check that this form of edit works ([design note](docs/design/selectivity-tools.md)) |
+| [configs/qwen35_math_p10_astra6_18s.toml](configs/qwen35_math_p10_astra6_18s.toml), [qwen35_math_p10_18s.toml](configs/qwen35_math_p10_18s.toml) | Continuations of a 10-pass session for 8 passes with `wsp detector` and `wsp footprint`, no goal given: GPT-6 Astra kept nothing; GPT-6.2 Astra replaced the weights of one neuron (51.1%, the published math model) |
+| [configs/deepseek15_fr.toml](configs/deepseek15_fr.toml), `_tools`, `_tools2` | A second model and flaw: DeepSeek-R1-Distill-Qwen-1.5B answering in English to French prompts. A scripted measurement first (step `probe`), then three 10-pass sessions with neutral instructions and more tools each time; each rejected its own repair ([design note](docs/design/deepseek-language-audit.md)) |
+| [configs/deepseek15_fr_tools2_18s.toml](configs/deepseek15_fr_tools2_18s.toml), `_18s_lmeval` | The third session continued for 8 passes: the published French model; and its evaluation on general benchmarks |
+| [configs/qwen35_format.toml](configs/qwen35_format.toml), [qwen35_facts.toml](configs/qwen35_facts.toml) | "Repair or teach?", on Qwen3.5-0.8B with thinking disabled and neutral instructions: install an answer format (65% of the test answers, 80% required), and five facts the model did not know (the published facts model) ([design note](docs/design/teach-experiments.md)) |
 
 A session can start from another one: `continue_session` adds passes to a finished session, `rewind` cuts a session back to an earlier point, `import_edits` applies the kept edits of another session (and gives the agent the list of the practice problems that session used), and `restore_from` starts from another experiment's backup.
 
@@ -129,11 +151,12 @@ A session can start from another one: `continue_session` adds passes to a finish
 | `audit` | Agent session: scores each criterion and says whether a weight edit could help (skipped when the target is given) |
 | `edit` | Agent session: edits the weights toward the target, within the budget |
 | `review` | Re-reads the agent's commands and scripts, looking for rule breaches |
-| `attempts`, `select`, `eval-attempts` | With `[attempts]`: the budget split into independent sessions, the best one chosen on reserved practice problems, and the short held-out evaluation of each |
+| `attempts`, `select`, `eval-attempts`, `deepen` | With `[attempts]`: the budget split into independent sessions, the best one chosen on reserved practice problems, the short held-out evaluation of each, and optionally more passes for the selected one |
 | `export` | Rebuilds the edited model, copies it with its edits, compares it with the original |
 | `eval-language`, `eval-tasks` | Held-out language and agentic-task tests, for a target that is not math |
-| `eval-math` | Held-out math (MATH-500, GSM8K) in thinking mode, edited model and reference models |
+| `eval-math` | Held-out MATH-500, GSM8K and IFEval with thinking enabled, for the original, the edited model and reference models; the same with thinking disabled when the configuration asks for it |
 | `eval-refs` | The same, for the original and the reference models only |
+| `eval-long` | MATH-500 again at 32,768 tokens, the token limit of the published studies |
 | `fork-check` | Offline check of `wsp fork` on saved answers |
 | `rewind`, `import-edits` | Cut a session back to an earlier point; apply the edits of another session |
 | `eval-lm` | LM Evaluation Harness (ARC, HellaSwag, WinoGrande, MMLU), original vs edited |
@@ -149,7 +172,7 @@ Other commands: `status`, `log [--follow] [--lines N]`, `backup`, `restore`, `co
 
 ## Reports and remote control
 
-Section 6 of the launcher sends the reports of an experiment (the agent's notes, scripts and runs, evaluations, results, logs; never the weights) to the private repo `jpacifico/wsp-harness-runs`. On the Mac, `./sync_runs.sh` brings them into `runs/`, a clone ignored by this repo. The reports never go back to the server, where the agent could read them.
+Section 6 of the launcher sends the reports of an experiment (the agent's notes, scripts and runs, evaluations, results, logs; never the weights) to a private reports repository of your own (ours is `jpacifico/wsp-harness-runs`). On the Mac, `./sync_runs.sh` brings them into `runs/`, a clone ignored by this repo. The reports never go back to the server, where the agent could read them.
 
 Section 7 starts the controller ([remote.py](remote.py)) on the server. Every minute it runs the commands queued in the reports repo (`control/queue/`), one at a time, and sends back the reports, the pipeline status and its log. From the Mac:
 
@@ -189,36 +212,38 @@ Backups (everything except the full weights and very large traces) go to `backup
 | File | Role |
 |---|---|
 | `pipeline.py` | Command line: steps, state, lock, logs |
-| `steps_setup.py`, `steps_agent.py`, `steps_eval.py` | The steps |
+| `steps_setup.py`, `steps_probe.py`, `steps_agent.py`, `steps_attempts.py`, `steps_eval.py` | The steps |
 | `common.py` | Configuration, paths, logging, backups |
 | `config.toml`, `configs/` | Settings, one file per experiment |
-| `harness/` | `wsp.py` (the agent's tool and the worker), `_gen.py` / `_gen_hf.py` (generation with vLLM / transformers), `_trace.py`, `_logprobs.py`, `_branches.py`, `_fork.py`, `_checks.py` (graders shared with the evaluation), `practice/`, `AGENTS.md` (the agent's rules) |
+| `harness/` | `wsp.py` (the agent's tool and the worker), `_gen.py` / `_gen_hf.py` (generation with vLLM / transformers), `_trace.py`, `_logprobs.py`, `_branches.py`, `_fork.py`, `_detector.py`, `_footprint.py`, `_patch.py`, `_checks.py` (graders shared with the evaluation), `practice/`, `ordinary/` (ordinary prompts for `wsp footprint`), `AGENTS.md` and `AGENTS_neutral.md` (the agent's rules) |
 | `prompts/` | The agent's task prompts: audit, edit, continuation, summary of an earlier session |
-| `eval/` | Held-out language and agentic-task tests; saved forks for `fork-check` |
-| `tools/` | Practice-set builder; offline analyses and reference-model builders (`tools/analysis/`) |
-| `docs/` | Overview, steps, results, session review, design notes, article draft |
+| `eval/` | Held-out language and agentic-task tests; the held-out sets of the `probe` step (`probes/`); saved forks for `fork-check` |
+| `tools/` | Builders of the practice and held-out sets; offline analyses, reference-model builders and the article's figures (`tools/analysis/`) |
+| `docs/` | Overview, steps, results, session review, design notes, model cards, article draft |
 | `colab_launcher.ipynb` | Launcher for Colab |
 | `remote.py`, `remote.sh`, `sync_runs.sh` | Remote control and report sync |
 
 ## Roadmap
 
-- **More models.** Other Qwen models, then other architectures and sizes, to check that what works on Qwen3.5-0.8B carries over. First candidate: DeepSeek-R1-Distill-Qwen-1.5B, which tends to answer in English or Chinese when asked in French. Another model, another architecture and another defect, measured before any session ([design note](docs/design/deepseek-language-audit.md)).
-- **A model audit.** Before any edit, find which defects of a model are worth repairing by weight edits. Each candidate defect is checked on four points: it is frequent and measurable on enough examples; the ability exists elsewhere in the model (another mode, the base model, another language); it is decided at identifiable points; and changing those decisions changes the outcome. Design draft: [docs/design/audit.md](docs/design/audit.md). Today's `audit` step is a first form of it: an agent session that rates each criterion without editing.
-- **Repair or teach?** So far, weight-space programming has removed defects: the edited Qwen3.5-0.8B could already solve these problems (46.0% with thinking disabled), and the edits stop it from looping. A planned experiment tests the boundary. The agent is asked to install something new but small and measurable, for example:
-  - an imposed answer format;
-  - a handful of invented facts.
+So far, weight-space programming has mostly been used to repair: to remove an obstacle that hid an ability the model already had. The aim of this project, in the medium and long term, is to go further: to teach a model what it does not know, and to improve models, without training.
 
-  The test is whether the change holds on held-out phrasings and leaves the rest of the model unchanged. New skills, as opposed to new rules or facts, are not expected to be within reach of a few dozen passes without training. Both experiments are planned, the format first ([design note](docs/design/teach-experiments.md)).
-- **A side-effect panel for the agent.** Today the agent validates its edit only on the behaviour it repairs, in the mode it repairs it in. A planned tool would let it measure, within its budget, what the edit does elsewhere:
-  - the model's other modes, such as answering with thinking disabled for models that have both;
-  - answers that already worked before the edit;
-  - a few unrelated tasks.
+**Where the project is going**
 
-  Why: the 10-pass session p10 of the budget series reached 47.4% on MATH-500 with thinking, but its edit dropped the model with thinking disabled from 46.0% to 31.9% on MATH-500 and from 56.4% to 35.2% on GSM8K. The other edits cost 0 to 4 points there. The agent had seen a warning sign (fewer correct answers among those that already finished) but had no way to measure the other mode. The tool is not specific to math: it concerns any reasoning model whose thinking can be switched off.
-- **Neutral instructions.** Two sentences of the agent's instructions point at the math problem itself: the model description says that the answers that finish are mostly correct, and the `wsp fork` section cites an answer "already within reach" that the model does not deliver. The tools' code holds nothing specific to the task. A planned session uses the same agent and budget with these hints removed, to separate what the tools bring from what their descriptions suggest ([journal](docs/results/2026-12-03-budget-series.md#do-the-tools-or-the-instructions-point-the-agent-at-this-problem)).
-- **Decisions that depend less on luck.** With the same agent and harness, the 50-pass session gave a weaker model than the 10-pass one (24.4% against 39.9% on MATH-500). The sessions' own data show why: an early choice of how to build the edit, never revisited, and estimates that rose as the same practice problems were reused. Two answers, neither of which tells the agent where to look: **Multi-Start** (the budget split into independent attempts, then a selection on practice problems no attempt has seen) and **guardrails** (optional information in the agent's results: a ledger of what was measured on what, statistics of a choice among candidates, a flag on shortened tests). Both are built and not yet run ([design note](docs/design/decision-guardrails.md)).
-- **Other GPU providers.** Today every session runs on Colab Pro+, which caps a session at 24 hours. The pipeline itself is not tied to Colab: each configuration sets its own `root`, and only the launcher notebook and the defaults of `remote.py` assume `/content`. A RunPod pod already runs the steps without an agent ([tools/runpod_setup.sh](tools/runpod_setup.sh)), but not agent sessions: a pod is an unprivileged Docker container, which forbids the Linux user namespaces the Codex sandbox needs ([guide](docs/guide.md#1-what-you-need)). Agent sessions need a virtual machine or a dedicated server, at RunPod or at a large cloud provider such as Microsoft Azure. Running them elsewhere than Colab means a ready-to-use launcher or container image, storage that survives the machine (models, backups, conversation), and no session cap forcing long budgets to be split.
-- **The budget series.** Sessions at 10, 25 and 50 passes with one harness and one evaluation, to compare with all of MIT CSAIL's budgets ([journal](docs/results/2026-12-03-budget-series.md), in progress).
+- **Teaching beyond recall.** Two first experiments are done on Qwen3.5-0.8B ([design note](docs/design/teach-experiments.md)). An answer format was installed in 65% of the test answers, against the 80% required. Five facts the model did not know are now recalled on new wordings (2% to 80%), but the model cannot use them in a multiple-choice or a two-step question ([model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)). Next: more facts, longer answers, and facts the model can use. The rule stays the same: the change is built from the network's own quantities, never fitted to the desired answers.
+- **Improving small models.** Specialising a small model finely, to make it very good in its speciality, or simply improving the performance of a small general-purpose model. Small models in French are of particular interest: a model that is very good in a given language, without giving up any of its reasoning ability. A first example is DeepSeek-R1-Distill-Qwen-1.5B, which now gives its final answer in French on French prompts far more often (26.7% to 74.6% on general questions) with no measurable loss of accuracy ([model](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [design note](docs/design/deepseek-language-audit.md)).
+- **More models and more agents.** Other architectures and sizes, and other agent models, to check that what works on these two models carries over. Benchmarks such as OpenWSP (152 weight-space programming tasks) give a way to test the approach at scale.
+
+**Checks still to run**
+
+- **Neutral instructions on the math task.** Two sentences of the agent's instructions point at the math problem itself: the model description says that the answers that finish are mostly correct, and the `wsp fork` section cites an answer "already within reach" that the model does not deliver. The tools' code holds nothing specific to the task. A planned session uses the same agent and budget with these hints removed, to separate what the tools bring from what their descriptions suggest ([journal](docs/results/2026-12-03-budget-series.md#do-the-tools-or-the-instructions-point-the-agent-at-this-problem)). The DeepSeek and teaching sessions already ran with neutral instructions (`harness/AGENTS_neutral.md`).
+- **The selectivity tools from the start.** The 10-pass session of GPT-6.2 Astra reached 47.4% on MATH-500 with thinking, but its edit dropped the model with thinking disabled from 46.0% to 31.9%. The tools that build an edit acting in one situation only (`wsp detector`, `wsp footprint`) were then given to a continuation of that session, which inherits the cost. A session of the same agent model from the original model, with these tools, would show whether the agent then avoids the cost from the start ([design note](docs/design/selectivity-tools.md)).
+- **Speed against exploration.** With 50 passes, GPT-6 Astra in WSP-Harness keeps the repair it finds in 10 (38.1% on MATH-500, 43.4% at 32,768 tokens, against 48.1% in the MIT CSAIL study). Three options answer what the session's own files show: rates per position in `wsp detector`, the size of each test next to the largest one, and activation patching (`wsp patch`). They are built, off by default and checked offline; none has run in an agent session yet ([design note](docs/design/speed-and-exploration.md), [configuration](configs/qwen35_math_p50_astra6_p123.toml)).
+
+**Tooling**
+
+- **A model audit.** Before any edit, find which defects of a model are worth repairing by weight edits. Each candidate defect is checked on four points: it is frequent and measurable on enough examples; the ability exists elsewhere in the model (another mode, the base model, another language); it is decided at identifiable points; and changing those decisions changes the outcome. Design draft: [docs/design/audit.md](docs/design/audit.md). Two first forms exist: the `audit` step, an agent session that rates each criterion without editing, and the `probe` step, a scripted measurement with thresholds written in advance, used for DeepSeek before any session.
+- **A side-effect panel for the agent.** The agent validates its edit on the behaviour it repairs, in the mode it repairs it in. `wsp footprint` is a first part of the answer: without generating anything, it compares the model's predictions with and without a candidate edit, word by word, on texts the agent chooses, including ordinary prompts answered by the original model in each mode. Not built yet: a way to measure, within the budget, the accuracy of generated answers in the model's other modes, on answers that already worked before the edit and on a few unrelated tasks.
+- **Other GPU providers.** Most sessions ran on Colab Pro+, which caps a session at 24 hours. The pipeline itself is not tied to Colab: each configuration sets its own `root`, and only the launcher notebook and the defaults of `remote.py` assume `/content`. One 50-pass agent session ran on a virtual machine with an H100 at Lambda. A RunPod pod runs the steps without an agent ([tools/runpod_setup.sh](tools/runpod_setup.sh)), but not agent sessions: a pod is an unprivileged Docker container, which forbids the Linux user namespaces the Codex sandbox needs ([guide](docs/guide.md#1-what-you-need)). Still missing: a ready-to-use launcher or container image, and storage that survives the machine (models, backups, conversation).
 
 ## Documentation
 
@@ -226,18 +251,20 @@ Backups (everything except the full weights and very large traces) go to `backup
 - [Guide](docs/guide.md): a first experiment step by step, reading the results, designing your own experiment, and what to do when something goes wrong.
 - [Architecture](docs/architecture.md): how the harness is built: the pipeline, the agent in its sandbox and the GPU worker; the life of a `wsp` command; where the tools are; how edits are checked; which rules are enforced and how.
 - [Steps](docs/phases.md) ([en français](docs/phases.fr.md)): each pipeline step and how to read its result.
-- [Results record](docs/results/2026-11-28-qwen35-math-calibration.md): every experiment on Qwen3.5-0.8B / MATH-500, with controls, replications and side effects.
+- [Results record](docs/results/2026-11-28-qwen35-math-calibration.md): the first experiments on Qwen3.5-0.8B / MATH-500, with controls, replications and side effects.
+- [Budget series](docs/results/2026-12-03-budget-series.md): the sessions at 10, 25 and 50 passes, how each used the harness, and what in the instructions may steer the agent.
+- [Design notes](docs/design/): Multi-Start and guardrails, the selectivity tools (one neuron given a new job), speed against exploration, the DeepSeek language experiment, the teaching experiments, the model audit.
 - [Session review](docs/analysis/sessions-review.md): how each agent session spent its budget.
 - [What is left to repair](docs/analysis/remaining-failures.md): the failures of the edited models; the edits remove the word the loops went through, and the remaining loops run on other words.
-- [Article: Fanning the Sparks of Weight-Space Programming](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) on Hugging Face: the phase-1 results, for a general audience ([source](docs/article/draft.md), [French working translation](docs/article/draft.fr.md)).
-- [Edited model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B): Qwen3.5-0.8B edited by the agent powered by GPT-6.2 Astra, with the full harness (42.0% on MATH-500), with its model card.
+- [Article: Fanning the Sparks of Weight-Space Programming](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) on Hugging Face: the results, for a general audience ([source](docs/article/draft.md), [French working translation](docs/article/draft.fr.md)).
+- Edited models, each with its edit scripts and its card ([docs/cards/](docs/cards/)): [Qwen3.5-0.8B, math](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B) (51.1% on MATH-500, 18 passes), [DeepSeek-R1-Distill-Qwen-1.5B, French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [Qwen3.5-0.8B, five facts](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
 
 ## Built on
 
 - The task and protocol of *Sparks of Weight-Space Programming* (R. Takehi, J. Teoh, A. Zhang, O. Khattab, [MIT CSAIL](https://rikiyat.github.io/blog/weight-space-programming/), November 2026).
 - The Claude Mythos 5.1 edits and report of K. Hardani ([Keyvan.ai](https://doi.org/10.5281/zenodo.24036187), November 2026), evaluated here as reference models.
-- [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Qwen Team), the model being edited.
-- MATH (Hendrycks et al., 2021) and its MATH-500 subset (Lightman et al., 2023); GSM8K (Cobbe et al., 2021).
+- [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Qwen Team) and [DeepSeek-R1-Distill-Qwen-1.5B](https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B) (DeepSeek), the models being edited.
+- MATH (Hendrycks et al., 2021) and its MATH-500 subset (Lightman et al., 2023); GSM8K (Cobbe et al., 2021); IFEval (Zhou et al., 2023); MGSM (Shi et al., 2022).
 - [Codex CLI](https://github.com/openai/codex) to run the agent, [vLLM](https://github.com/vllm-project/vllm) and [Transformers](https://github.com/huggingface/transformers) to run the model.
 
 ## Citation

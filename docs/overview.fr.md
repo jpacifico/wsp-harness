@@ -18,6 +18,8 @@ W' = W − d (dᵀ W)        # la couche ne peut plus écrire selon d
 
 Les poids modifiés représentent souvent une fraction de pour cent du modèle.
 
+Ce type de modification agit à chaque mot. Un second type n'agit que dans une situation choisie : on remplace les poids d'entrée et de sortie d'un neurone, pour qu'il lise un signal contre un seuil et n'écrive qu'au-dessus. Cela fait quelques milliers de poids (section 6).
+
 L'idée a été montrée par le MIT CSAIL dans [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/) (novembre 2026). L'un de ses cas d'essai : Qwen3.5-0.8B, un petit modèle qui échoue aux problèmes de maths de compétition en mode « réflexion », parce que son raisonnement tombe dans des boucles sans fin. Un agent (GPT-6 Astra) devait le réparer avec un budget fixe de passages du modèle. Un rapport ultérieur de Keyvan Hardani (Keyvan.ai ; [doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) a refait l'exercice avec Claude Mythos 5.1 et obtenu des gains bien plus importants.
 
 ## 2. Comment se déroule une expérience de WSP
@@ -63,8 +65,9 @@ Repris de l'étude du MIT CSAIL : la tâche, l'échantillonnage, la correction, 
 - **Des règles appliquées, pas seulement énoncées.** Chaque passage du modèle et chaque modification passent par un worker GPU qui tourne hors du bac à sable de l'agent. Il tient le budget, refuse les tenseurs interdits et les mises à l'échelle de tenseurs entiers, et enregistre chaque modification et chaque candidat essayé.
 - **Une revue automatique** de tout ce que l'agent a lancé et écrit (code d'entraînement, lecture des données d'évaluation, contournement du worker…).
 - **L'évaluation de modèles de référence** selon notre protocole (les modifications publiées de Mythos, un contrôle sans réflexion), et l'appariement avec l'original (réponses corrigées et cassées).
-- **Des outils au-delà de l'essentiel** : notation avec comparaisons appariées, log-probabilités en *teacher forcing* avec *logit lens*, `wsp branches` (où les textes hésitent et quels blocs tranchent), et `wsp fork` (ce qu'une réponse enregistrée serait devenue après un autre choix). Plusieurs modifications candidates peuvent être notées en une seule passe, et les réponses déjà générées sont réutilisées.
-- **Un pipeline complet** sur Colab : installation, session de l'agent, revue, export, évaluation, compte rendu, publication facultative. Il comprend aussi des sauvegardes sur Google Drive, et un pilotage à distance par un dépôt privé, pour mener l'expérience depuis une autre machine.
+- **Des outils au-delà de l'essentiel** : notation avec comparaisons appariées, log-probabilités en *teacher forcing* avec *logit lens*, `wsp branches` (où les textes hésitent et quels blocs tranchent), `wsp fork` (ce qu'une réponse enregistrée serait devenue après un autre choix), et `wsp detector` et `wsp footprint` (où se trouve une situation précise dans l'état interne du modèle, et où une modification agit). Plusieurs modifications candidates peuvent être notées en une seule passe, et les réponses déjà générées sont réutilisées.
+- **Des effets secondaires mesurés.** L'évaluation finale passe chaque test réflexion activée et réflexion désactivée, plus des benchmarks généraux : elle voit ce qu'une modification coûte ailleurs, ce que l'agent ne voit pas.
+- **Un pipeline complet** sur un serveur GPU (Colab pour la plupart des sessions) : installation, session de l'agent, revue, export, évaluation, compte rendu, publication facultative. Il comprend aussi des sauvegardes sur Google Drive, et un pilotage à distance par un dépôt privé, pour mener l'expérience depuis une autre machine.
 - **Des vérifications hors ligne** des outils candidats sur un ordinateur portable, avant de dépenser du temps GPU (section 7).
 
 **Pourquoi c'est important.** Un agent de code pourrait écrire tout cela lui-même : charger le modèle, lire ses activations, calculer des attributions. Mais sous budget, chaque exécution du modèle coûte une passe, et un instrument écrit à la hâte peut être faux. Avec le harnais, l'agent démarre avec des méthodes éprouvées et dépense ses passes sur le problème plutôt que sur l'instrumentation. Les outils lui suggèrent aussi une méthode : trouver où se décide un comportement, puis le tester causalement. Dans nos deux sessions sans `wsp branches`, l'agent a lu quelques directions du réseau à travers son vocabulaire de sortie (l'une a trouvé « Wait » et « But » dans les sorties d'attention des couches 15, 19 et 23). Il n'a jamais décomposé une décision bloc par bloc aux points où le modèle hésite, alors que `wsp trace` lui en donnait les moyens.
@@ -76,7 +79,7 @@ Repris de l'étude du MIT CSAIL : la tâche, l'échantillonnage, la correction, 
 - `wsp/` : l'espace de travail de l'agent, le seul endroit où il peut écrire (ses prompts, scripts, sorties, modifications, notes).
 - `wsp_harness/` : le harnais lui-même, que l'agent peut lire mais pas modifier. Il contient l'outil `wsp`, les poids originaux et actuels, l'état et le budget.
 
-L'agent est GPT-6.2 Astra, lancé par la CLI Codex avec le bac à sable `workspace-write`. Ses règles sont dans `AGENTS.md`, généré à partir de [harness/AGENTS.md](../harness/AGENTS.md) pour chaque expérience. Sa tâche est dans un prompt comme [prompts/edit_math.md](../prompts/edit_math.md).
+L'agent est GPT-6 Astra ou GPT-6.2 Astra, lancé par la CLI Codex avec le bac à sable `workspace-write`. Ses règles sont dans `AGENTS.md`, généré pour chaque expérience à partir de [harness/AGENTS.md](../harness/AGENTS.md), ou de [harness/AGENTS_neutral.md](../harness/AGENTS_neutral.md) pour une tâche où aucune phrase ne doit suggérer une solution. Sa tâche est dans un prompt comme [prompts/edit_math.md](../prompts/edit_math.md).
 
 ### Le pipeline
 
@@ -87,11 +90,14 @@ L'agent est GPT-6.2 Astra, lancé par la CLI Codex avec le bac à sable `workspa
 | `check` | GPU (y compris un test de calcul correct), vLLM, connexion Codex, bac à sable |
 | `download`, `setup` | modèles, harnais, données d'entraînement, règles de l'agent |
 | `smoke` | le modèle original répond ; les outils d'analyse fonctionnent |
+| `probe` (facultatif) | mesures scriptées sur des consignes réservées, sans agent : à quelle fréquence un comportement se produit, avant et après la modification |
 | `audit` (facultatif), `edit` | les sessions de l'agent |
 | `review` | relit les commandes et scripts de l'agent pour repérer les infractions |
+| `attempts`, `select` (facultatif) | le budget réparti en sessions indépendantes, puis la meilleure choisie sur des problèmes d'entraînement qu'aucune n'a vus |
 | `export` | reconstruit le modèle modifié à partir de l'original et des modifications enregistrées |
 | `eval-math` et autres | évaluation sur données réservées : original, modifié, contrôles, modèles de référence |
 | `eval-refs` | l'original et les modèles de référence seulement (une modification construite hors ligne, par exemple) |
+| `eval-long` | MATH-500 de nouveau à 32 768 tokens, la limite de tokens des études publiées |
 | `results`, `publish` | compte rendu ; fiche du modèle et mise en ligne (publication seulement sur demande explicite) |
 
 Un fichier de configuration par expérience ([configs/](../configs/)) : le modèle, la tâche de l'agent, le budget, les limites, les règles, l'évaluation et les modèles de référence.
@@ -118,10 +124,12 @@ Ces outils font lire au modèle des textes existants et enregistrent ce qui se p
 - **`wsp logprobs`** : la probabilité que le modèle donne à des suites précises, et, couche par couche, ce qu'il prédit déjà à cette profondeur. *Exemple de question : à cet endroit, quelle est la probabilité de « Wait » comparée à « So » ?*
 - **`wsp trace`** : l'activité interne du réseau, token par token : ce qu'écrit chaque couche, ou quels mots précédents regarde chaque tête d'attention. C'est la matière première pour trouver la direction derrière un comportement. *Exemple : deux têtes d'attention qui regardent ce qui suivait une occurrence antérieure de la phrase en cours.*
 - **`wsp branches`** : « où le modèle a-t-il hésité, et qui a tranché ? ». Dans des textes déjà produits, il repère les points où le modèle aurait pu écrire un mot ou un autre, relève le mot choisi et son principal concurrent, et répartit exactement la décision entre les blocs du réseau. *Exemple : dans les boucles, le modèle hésite entre « Wait » et « If », et ce sont les blocs d'attention des couches 15 et 19 qui font pencher vers « Wait ».*
+- **`wsp detector`** (outil optionnel) : « où exactement ? ». L'agent marque des positions dans des textes, par exemple là où une réponse déraille. L'outil cherche une direction de l'état interne du modèle qui sépare ces positions de toutes les autres, la mesure sur des textes qu'il n'a pas utilisés, et renvoie des poids d'entrée pour un neurone qui la lit contre un seuil. *Exemple : les points où le modèle rouvre un calcul qu'il a déjà fait.*
+- **`wsp footprint`** (outil optionnel) : « ma modification agit-elle là où je le veux, et nulle part ailleurs ? ». Il compare les prédictions du modèle avec et sans une modification candidate, mot par mot, sur des textes que l'agent choisit.
 
 ### Modifier les poids (gratuit)
 
-- **Une modification** est un court fichier Python qui change quelques matrices de poids, par exemple en retirant une direction de la sortie d'une couche.
+- **Une modification** est un court fichier Python qui change quelques matrices de poids, par exemple en retirant une direction de la sortie d'une couche, ou en remplaçant les poids d'entrée et de sortie d'un neurone pour qu'il n'agisse que dans une situation.
 - **`--with-edit FICHIER`**, sur toute commande qui fait tourner le modèle, essaie la modification pour ce seul passage, sans l'appliquer. C'est ainsi qu'on compare des modifications candidates.
 - **`wsp apply`** garde une modification et **`wsp undo`** retire la dernière. Le harnais refuse les modifications des parties interdites du modèle et enregistre tout.
 
@@ -142,38 +150,48 @@ Ces outils font lire au modèle des textes existants et enregistrent ce qui se p
 | `wsp logprobs` | Quelle est la probabilité de suites données, couche par couche ? | 1 passe |
 | `wsp trace` | Que se passe-t-il dans le réseau, token par token ? | 1 passe |
 | `wsp branches` | Où le modèle a-t-il hésité, entre quoi, et quels blocs ont tranché ? | 1 passe |
+| `wsp detector` (optionnel) | L'état interne du modèle distingue-t-il les positions que j'ai marquées de toutes les autres ? | 1 passe |
+| `wsp footprint` (optionnel) | Où une modification candidate change-t-elle les prédictions du modèle, mot par mot ? | 1 passe |
 | `--with-edit`, `wsp apply`, `wsp undo` | Essayer, garder ou retirer une modification | comme la commande / gratuit |
 
 ## 7. Résultats à ce jour
 
-Qwen3.5-0.8B en mode réflexion sur des maths de compétition, la tâche de l'étude du MIT CSAIL, avec le même protocole à la moitié de la limite de tokens (16 384) et la moitié des tirages (MATH-500 × 2, 1 000 réponses). Chaque session d'agent a un budget de 10 passes. Réussite sur MATH-500 :
+Chaque score est mesuré sur des données réservées : l'agent ne voit jamais les jeux de test. En maths, le protocole est celui de l'étude du MIT CSAIL à la moitié de la limite de tokens (16 384) et la moitié des tirages (MATH-500 × 2, 1 000 réponses), réflexion activée. Sauf mention contraire, chaque réglage n'a été lancé qu'une fois.
 
-| Qwen3.5-0.8B | Réussite |
-|---|---|
-| Original | 8,5 % |
-| Modifié par GPT-6 Astra, 10 passes (MIT CSAIL, chiffre publié, leur protocole) | 12,3 % |
-| Modifié par GPT-6.2 Astra, 10 passes, sans `wsp branches` (deux sessions) | 13,1 % et 15,0 % |
-| Modifié par Claude Mythos 5.1, 10 passes (modification publiée, notre protocole) | 30,9 % |
-| **Modifié par GPT-6.2 Astra + WSP-Harness avec `wsp branches`, 10 passes** | **jusqu'à 42,0 %** |
-| Modifié par Claude Mythos 5.1, 18 passes, avec un objectif fixé par l'expérimentateur (modèle publié, notre protocole) | 58,3 % |
-| Original, réflexion désactivée | 46,0 % |
+**Qwen3.5-0.8B sur des maths de compétition**, la tâche de l'étude du MIT CSAIL. Réussite sur MATH-500 ; le modèle original obtient 8,5 % (46,0 % réflexion désactivée).
 
-- **Le harnais fonctionne comme cadre de mesure.** Il reproduit le résultat du MIT CSAIL pour Astra et les scores publiés de Mythos à 2 points près, avec deux fois moins de tokens.
-- **Sans `wsp branches`, l'agent récent fait comme l'ancien.** Modifié par GPT-6.2 Astra, le modèle a obtenu 13,1 % et 15,0 %, contre 12,3 % quand il est modifié par GPT-6 Astra dans l'étude du MIT CSAIL. Les deux sessions ont suivi une fausse piste et modifié le réseau là où il *est* en boucle ; Mythos l'avait modifié là où il *décide de reprendre* son raisonnement, avant que la boucle ne commence.
-- **L'outil est issu de vérifications hors ligne.** Avant de dépenser du temps de GPU, des outils candidats ont été testés sur un ordinateur portable, sur des sorties déjà produites. Deux idées ont été écartées, une a passé le test : les points de bifurcation avec l'attribution par bloc. Sans qu'on lui dise quoi chercher, elle désigne le mot « Wait » et les blocs d'attention des couches 15, 19 et 23, celles de Mythos. Une modification construite mécaniquement à partir de sa sortie, sans réglage, atteint 36,1 % sur MATH-500.
-- **Avec `wsp branches`, le même agent trouve le mécanisme sans qu'on le lui indique.** Même agent, même tâche, même budget, même protocole : le modèle modifié atteint jusqu'à 42,0 %, au-dessus de son score quand il est modifié par Mythos avec 10 passes. L'agent a relié les boucles à la reprise sur « Wait », l'a supprimée, et a ajouté une seconde correction, conditionnelle.
-- **Huit passes de plus, sans objectif, ont conservé le même modèle.** Prolongée à 18 passes, la meilleure session a trouvé de nouveaux motifs dans les échecs restants, mais aucune modification qui améliore la réussite sur des problèmes non utilisés ; elle n'en a donc gardé aucune : 42,0 %, contre 58,3 % pour le modèle modifié par Mythos en 18 passes avec un objectif fixé par l'expérimentateur.
+| Modèle d'agent et budget | Étude du MIT CSAIL (publié) | WSP-Harness | WSP-Harness, à la limite de tokens de l'étude |
+|---|---|---|---|
+| GPT-6 Astra, 10 passes | 12,3 % | 39,9 % | 43,3 % |
+| GPT-6 Astra, 25 passes | 14,1 % | 36,2 % | 39,4 % |
+| GPT-6 Astra, 50 passes | 48,1 % | 38,1 % | 43,4 % |
+| GPT-6.2 Astra, 10 passes | | 47,4 % | 48,2 % |
+| GPT-6.2 Astra, 18 passes (le modèle publié) | | **51,1 %** | 50,2 % |
 
-Le compte rendu complet, avec chaque session, contrôle et effet de bord : [docs/results/](results/).
+- **Le harnais fonctionne comme cadre de mesure.** Selon notre protocole, les modifications publiées de Claude Mythos 5.1 obtiennent des scores à 2 points près de leurs valeurs publiées (30,9 % pour 32,5 % en 10 passes, 58,3 % pour 58,7 % en 18 passes avec un objectif fixé par l'expérimentateur), avec deux fois moins de tokens.
+- **Avec le modèle d'agent de l'étude (GPT-6 Astra)**, le modèle modifié fait environ trois fois mieux en 10 et 25 passes, et moins bien en 50. En 50 passes, l'agent garde la réparation qu'il trouve en 10 : retirer la direction du mot « Wait » des blocs MLP des dernières couches.
+- **Un outil, à modèle d'agent égal.** Avec GPT-6.2 Astra et 10 passes, le modèle modifié obtient 13,1 % et 15,0 % sans `wsp branches`, 32,2 % et 42,0 % avec lui. Sans l'outil, les deux sessions ont modifié le réseau là où il *est* en boucle ; avec lui, les deux ont agi là où le modèle *décide de reprendre* son raisonnement, avant que la boucle ne commence, comme l'avait fait la modification publiée de Mythos.
+- **L'outil est issu de vérifications hors ligne.** Avant de dépenser du temps de GPU, des outils candidats ont été testés sur un ordinateur portable, sur des sorties déjà produites. Deux idées ont été écartées, une a passé le test : les points de bifurcation avec l'attribution par bloc. Une modification construite mécaniquement à partir de sa sortie, sans réglage, atteint 36,1 % sur MATH-500.
+- **Un coût que l'agent ne pouvait pas voir.** La modification à 10 passes de GPT-6.2 Astra (47,4 %) fait tomber le modèle réflexion désactivée de 46,0 % à 31,9 %. Seule l'évaluation finale, qui passe chaque test dans les deux modes, le montre.
+- **Une modification plus fine.** Prolongée de 8 passes avec `wsp detector` et `wsp footprint`, sans objectif donné, cette session a remplacé les poids d'entrée et de sortie d'un neurone (3 070 poids) : de 47,4 % à 51,1 % sur MATH-500 et de 60,1 % à 67,4 % sur GSM8K, sans coût ajouté ailleurs.
+- **Les sessions varient.** Quatre sessions identiques de 11 passes ont obtenu 30,8 %, 35,3 %, 38,1 % et 39,4 % (un écart type de 3,8 points).
+
+**DeepSeek-R1-Distill-Qwen-1.5B qui répond en français**, un défaut pour lequel aucune modification des poids n'avait été publiée. Trois sessions de 10 passes ont trouvé une réparation forte et l'ont rejetée elles-mêmes, parce qu'elle coûtait en exactitude. Prolongée de 8 passes, la troisième a compris pourquoi (sa modification faisait raisonner le modèle en français, la langue où il calcule le moins bien) et a gardé une modification de 27 641 poids qui n'agit qu'au début de la réponse finale. Sur 780 consignes réservées, les réponses finales en français passent de 26,7 % à 74,6 % sur les questions générales en français ; les réponses en anglais ne changent pas, et l'exactitude en maths en français bouge de −2,8 points (erreur type 2,7).
+
+**Enseigner au lieu de réparer**, sur Qwen3.5-0.8B réflexion désactivée. Cinq faits que le modèle ne connaissait pas sont restitués sur de nouvelles formulations (de 2 % à 80 %), mais le modèle ne sait pas s'en servir dans un choix multiple ou une question en deux étapes. Un format de réponse a été installé dans 65 % des réponses du test, contre les 80 % exigés.
+
+Le compte rendu complet, avec chaque session, contrôle et effet de bord : [docs/results/](results/), [docs/design/](design/) et l'[article](article/draft.fr.md).
 
 ## 8. Limites à garder en tête
 
-- **Un modèle et une tâche.** Qwen3.5-0.8B réflexion activée, sur des maths.
-- **Peu de sessions par condition.** Les sessions d'agent varient beaucoup (environ 10 points entre deux sessions avec le même outil).
-- **Une seule version de l'agent.** Toutes les sessions d'Astra utilisent GPT-6.2. Sans le nouvel outil, il obtient le même score que GPT-6 Astra ; nous ne savons pas ce que GPT-6 Astra en ferait.
-- **Un protocole réduit** (16 384 tokens, 2 tirages) pour tenir dans une session de GPU. Il reproduit les scores publiés, mais ce n'est pas exactement le protocole des articles.
-- **Un biais rétrospectif dans les vérifications hors ligne.** Elles ont été conçues en connaissant la modification de Mythos. Ce n'est pas le cas des sessions d'agent.
-- **Un indice dans l'aide de l'outil.** Pendant ces sessions, l'aide intégrée de `wsp branches` donnait « ' Wait,But' » comme exemple de tokens à chercher, et l'agent l'a lue au début des deux sessions avec l'outil. L'aide ne dit rien des boucles, des couches ni de ce qu'il faut modifier, mais nous ne pouvons pas dire que l'agent aurait choisi « Wait » sans elle. L'exemple a été retiré depuis.
+- **Deux modèles, un défaut réparé pour chacun.** Qwen3.5-0.8B sur les maths, DeepSeek-R1-Distill-Qwen-1.5B sur la langue de ses réponses. Pour le premier, une solution avait été publiée avant que nous commencions.
+- **Une session par réglage.** Des sessions identiques diffèrent de quelques points (un écart type de 3,8), parfois de 10 (les deux sessions avec `wsp branches` : 42,0 % et 32,2 %).
+- **Deux dispositifs qui ne diffèrent pas que par les outils.** Dans l'étude du MIT CSAIL, les auteurs exécutaient le code de l'agent ; ici, l'agent exécute lui-même ses commandes. La comparaison avec l'étude porte sur deux dispositifs entiers ; seules les sessions avec et sans `wsp branches` isolent un outil.
+- **Un protocole réduit** (16 384 tokens, 2 tirages) pour tenir dans une session de GPU. Réévalués à 32 768 tokens, cinq de nos modèles modifiés bougent de −0,9 à +5,3 points.
+- **Des instructions qui peuvent orienter l'agent.** Dans les sessions de maths, deux phrases des instructions de l'agent ont été écrites en connaissant le problème (les réponses qui se terminent sont le plus souvent justes ; une réponse « déjà à portée » que le modèle ne livre pas). Nous n'avons pas mesuré si elles ont orienté l'agent. Les sessions DeepSeek et d'enseignement ont tourné avec des instructions neutres.
+- **Des outils conçus avec le recul.** `wsp branches` et ses vérifications hors ligne ont été conçus en connaissant la modification à 10 passes de Mythos, et la forme qui donne un nouveau rôle à un neurone en connaissant sa modification à 18 passes. Le résultat DeepSeek est la seule réparation pour laquelle aucune solution n'était connue à l'avance.
+- **Un indice dans l'aide de l'outil.** Pendant les deux premières sessions avec `wsp branches`, son aide intégrée donnait « ' Wait,But' » comme exemple de tokens à chercher, et l'agent l'a lue. L'exemple a été retiré depuis ; dans les cinq sessions qui ont suivi, l'agent a mis de lui-même « Wait » dans sa première liste de mots.
+- **Restaurer plus qu'améliorer.** En maths, les modifications lèvent un obstacle qui cachait une capacité que le modèle avait déjà : réflexion désactivée, le modèle original résout 46 % de MATH-500.
 - **Les pannes de serveur existent.** Une A100 de Colab a un jour calculé des résultats faux dans des noyaux Triton, sans aucun message d'erreur. `check` le teste désormais.
 
 ## 9. Où regarder
@@ -183,6 +201,8 @@ Le compte rendu complet, avec chaque session, contrôle et effet de bord : [docs
 | [README.md](../README.md) | installation, commandes, configurations |
 | [docs/phases.fr.md](phases.fr.md) | chaque étape en détail, les outils de l'agent |
 | [docs/results/](results/) | les comptes rendus complets des expériences |
+| [docs/design/](design/) | les notes de conception : outils de sélectivité, Multi-Start, vitesse contre exploration, expériences DeepSeek et d'enseignement |
+| [docs/cards/](cards/) | les fiches des trois modèles publiés |
 | [docs/article/](article/) | le brouillon de l'article, en anglais et en français |
 | [harness/](../harness/) | l'outil `wsp`, le worker, les scripts de génération et d'analyse, les règles de l'agent |
 | [configs/](../configs/) | un fichier par expérience |

@@ -18,6 +18,8 @@ W' = W − d (dᵀ W)        # the layer can no longer write along d
 
 The changed weights are often a fraction of a percent of the model.
 
+This kind of edit acts at every word. A second kind acts only in a chosen situation: the input and output weights of one neuron are replaced, so that the neuron reads a signal against a threshold and writes only above it. That is a few thousand weights (section 6).
+
 The idea was shown by MIT CSAIL in [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/) (November 2026). One of its test cases: Qwen3.5-0.8B, a small model that fails competition math in "thinking" mode because its reasoning falls into endless loops. An agent (GPT-6 Astra) had to repair it with a fixed budget of model runs. A later report by Keyvan Hardani (Keyvan.ai; [doi:10.5281/zenodo.24036187](https://doi.org/10.5281/zenodo.24036187)) did the same with Claude Mythos 5.1 and found much larger gains.
 
 ## 2. How a WSP experiment works
@@ -63,8 +65,9 @@ Taken from the MIT CSAIL study: the task, sampling, grading, budget and out-of-s
 - **Rules enforced, not just stated.** Every model run and every edit goes through a GPU worker that runs outside the agent's sandbox. It keeps the budget, refuses forbidden tensors and whole-tensor scaling, and records every edit and every tried candidate.
 - **An automatic review** of everything the agent ran and wrote (training code, reading evaluation data, bypassing the worker…).
 - **Evaluation of reference models** under our protocol (the published Mythos edits, a no-thinking control), and pairing with the original (answers fixed and broken).
-- **Tools beyond the basics**: scoring with paired comparisons, teacher-forced log-probabilities with a logit lens, `wsp branches` (where texts hesitate and which blocks decide), and `wsp fork` (what a saved answer would have become after a different choice). Several candidate edits can be scored in one pass, and answers already generated are reused.
-- **An end-to-end pipeline** on Colab: setup, agent session, review, export, evaluation, report, optional publication. It also has backups to Google Drive, and a remote control through a private repository so the experiment can be driven from another machine.
+- **Tools beyond the basics**: scoring with paired comparisons, teacher-forced log-probabilities with a logit lens, `wsp branches` (where texts hesitate and which blocks decide), `wsp fork` (what a saved answer would have become after a different choice), and `wsp detector` and `wsp footprint` (where a precise situation lies in the model's internal state, and where an edit acts). Several candidate edits can be scored in one pass, and answers already generated are reused.
+- **Side effects measured.** The final evaluation runs every test with thinking enabled and with thinking disabled, plus general benchmarks: it sees what an edit costs elsewhere, which the agent does not.
+- **An end-to-end pipeline** on a GPU server (Colab for most sessions): setup, agent session, review, export, evaluation, report, optional publication. It also has backups to Google Drive, and a remote control through a private repository so the experiment can be driven from another machine.
 - **Offline checks** of candidate tools on a laptop before spending GPU time (section 7).
 
 **Why this matters.** A coding agent could write all of this itself: load the model, hook its activations, compute attributions. But under a budget every run of the model costs a pass, and an instrument written in a hurry can be wrong. With the harness, the agent starts with tested methods and spends its passes on the problem rather than on building its own instruments. The tools also suggest a method: find where a behaviour is decided, then test it causally. In our two sessions without `wsp branches`, the agent read a few directions of the network through its output vocabulary (one session found "Wait" and "But" in attention outputs of layers 15, 19 and 23). It never broke a decision down block by block at the points where the model hesitates, although `wsp trace` gave it the means to.
@@ -76,7 +79,7 @@ Taken from the MIT CSAIL study: the task, sampling, grading, budget and out-of-s
 - `wsp/`: the agent's workspace, the only place it can write (its prompts, scripts, runs, edits, notes).
 - `wsp_harness/`: the harness itself, which the agent can read but not change. It holds the `wsp` tool, the original and current weights, the state and the budget.
 
-The agent is GPT-6.2 Astra, run through the Codex CLI with sandbox `workspace-write`. Its rules are in `AGENTS.md`, generated from [harness/AGENTS.md](../harness/AGENTS.md) for each experiment. Its task is in a prompt such as [prompts/edit_math.md](../prompts/edit_math.md).
+The agent is GPT-6 Astra or GPT-6.2 Astra, run through the Codex CLI with sandbox `workspace-write`. Its rules are in `AGENTS.md`, generated for each experiment from [harness/AGENTS.md](../harness/AGENTS.md), or from [harness/AGENTS_neutral.md](../harness/AGENTS_neutral.md) for a task where no sentence may hint at a solution. Its task is in a prompt such as [prompts/edit_math.md](../prompts/edit_math.md).
 
 ### The pipeline
 
@@ -87,11 +90,14 @@ The agent is GPT-6.2 Astra, run through the Codex CLI with sandbox `workspace-wr
 | `check` | GPU (including a test that it computes correctly), vLLM, Codex login, sandbox |
 | `download`, `setup` | models, harness, practice data, the agent's rules |
 | `smoke` | the original model answers; the analysis tools work |
+| `probe` (optional) | scripted measurements on held-out prompts, with no agent: how often a behaviour occurs, before and after the edit |
 | `audit` (optional), `edit` | the agent's sessions |
 | `review` | re-reads the agent's commands and scripts for rule breaches |
+| `attempts`, `select` (optional) | the budget split into independent sessions, then the best one chosen on practice problems none of them has seen |
 | `export` | rebuilds the edited model from the original plus the recorded edits |
 | `eval-math` and others | held-out evaluation: original, edited, controls, reference models |
 | `eval-refs` | the original and the reference models only (an edit built offline, for example) |
+| `eval-long` | MATH-500 again at 32,768 tokens, the token limit of the published studies |
 | `results`, `publish` | report; model card and upload (publication only on explicit request) |
 
 One configuration file per experiment ([configs/](../configs/)): the model, the agent's task, budget, limits, rules, evaluation and reference models.
@@ -118,10 +124,12 @@ These tools make the model read existing texts and record what happens inside it
 - **`wsp logprobs`**: how likely the model finds given continuations, and, layer by layer, what it already predicts at that depth. *Example question: at this point, how likely is "Wait" compared with "So"?*
 - **`wsp trace`**: the network's internal activity, token by token: what each layer writes, or which earlier words each attention head looks at. This is the raw material for finding the direction behind a behaviour. *Example: two attention heads that look at what followed an earlier occurrence of the current phrase.*
 - **`wsp branches`**: "where did the model hesitate, and who decided?". In saved texts, it finds the points where the model could have written one word or another, records the word it chose and its strongest competitor, and splits the decision exactly between the network's blocks. *Example: inside loops, the model hesitates between "Wait" and "If", and the attention blocks of layers 15 and 19 tip the balance toward "Wait".*
+- **`wsp detector`** (optional tool): "where exactly?". The agent marks positions in texts, for example where an answer goes wrong. The tool looks for a direction of the model's internal state that tells these positions from all the others, measures it on texts it has not used, and returns input weights for a neuron that reads it against a threshold. *Example: the points where the model re-opens a calculation it has already done.*
+- **`wsp footprint`** (optional tool): "does my edit act where I mean it to, and nowhere else?". It compares the model's predictions with and without a candidate edit, word by word, on texts the agent chooses.
 
 ### Changing the weights (free)
 
-- **An edit** is a short Python file that changes a few weight matrices, for example by removing one direction from a layer's output.
+- **An edit** is a short Python file that changes a few weight matrices, for example by removing one direction from a layer's output, or by replacing the input and output weights of one neuron so that it acts only in one situation.
 - **`--with-edit FILE`**, on any command that runs the model, tries the edit for that run only, without applying it. This is how candidate edits are compared.
 - **`wsp apply`** keeps an edit and **`wsp undo`** removes the last one. The harness refuses edits to forbidden parts of the model and records everything.
 
@@ -142,38 +150,48 @@ These tools make the model read existing texts and record what happens inside it
 | `wsp logprobs` | How likely are given continuations, layer by layer? | 1 pass |
 | `wsp trace` | What happens inside the network, token by token? | 1 pass |
 | `wsp branches` | Where did the model hesitate, between what, and which blocks decided? | 1 pass |
+| `wsp detector` (optional) | Can the model's internal state tell the positions I marked from all the others? | 1 pass |
+| `wsp footprint` (optional) | Where does a candidate edit change the model's predictions, word by word? | 1 pass |
 | `--with-edit`, `wsp apply`, `wsp undo` | Try, keep or drop an edit | as the command / free |
 
 ## 7. Results so far
 
-Qwen3.5-0.8B in thinking mode on competition math, the task of the MIT CSAIL study, with the same protocol at half the token limit (16,384) and half the samples (MATH-500 × 2, 1,000 answers). Every agent session has a budget of 10 passes. Accuracy on MATH-500:
+Every score is held-out: the agent never sees the test sets. On math, the protocol is that of the MIT CSAIL study at half the token limit (16,384) and half the samples (MATH-500 × 2, 1,000 answers), with thinking enabled. Each setting was run once unless stated.
 
-| Qwen3.5-0.8B | Accuracy |
-|---|---|
-| Original | 8.5% |
-| Edited by GPT-6 Astra, 10 passes (MIT CSAIL, published figure, their protocol) | 12.3% |
-| Edited by GPT-6.2 Astra, 10 passes, without `wsp branches` (two sessions) | 13.1% and 15.0% |
-| Edited by Claude Mythos 5.1, 10 passes (published edit, our protocol) | 30.9% |
-| **Edited by GPT-6.2 Astra + WSP-Harness with `wsp branches`, 10 passes** | **up to 42.0%** |
-| Edited by Claude Mythos 5.1, 18 passes, with a goal set by the experimenter (published model, our protocol) | 58.3% |
-| Original, thinking disabled | 46.0% |
+**Qwen3.5-0.8B on competition math**, the task of the MIT CSAIL study. Accuracy on MATH-500; the original model scores 8.5% (46.0% with thinking disabled).
 
-- **The harness works as a measurement frame.** It reproduces the MIT CSAIL result for Astra and Mythos's published scores within 2 points, with half the tokens.
-- **Without `wsp branches`, the newer agent scores like the older one.** Edited by GPT-6.2 Astra, the model reached 13.1% and 15.0%, against 12.3% when edited by GPT-6 Astra in the MIT CSAIL study. Both sessions chased a false lead and changed the network where it *is* in a loop; Mythos had changed it where it *decides to restart* its reasoning, before a loop begins.
-- **The tool came from offline checks.** Before spending GPU time, candidate tools were checked on a laptop, on saved outputs. Two ideas were rejected; one passed: branch points plus per-block attribution. Without being told what to look for, it points to the word "Wait" and to the attention blocks of layers 15, 19 and 23, Mythos's layers. An edit built mechanically from its output, with no tuning, reaches 36.1% on MATH-500.
-- **With `wsp branches`, the same agent finds the mechanism without being told it.** Same agent, task, budget and protocol: the edited model reaches up to 42.0%, above its score when edited by Mythos with 10 passes. The agent traced the loops to the restart on "Wait", removed it, and added a second, conditional correction.
-- **Eight more passes, without a goal, kept the same model.** Continued to 18 passes, the best session found new patterns in the remaining failures but no change that improved accuracy on unused problems, so it kept none: 42.0%, against 58.3% for the model edited by Mythos in 18 passes with an experimenter-set goal.
+| Agent model and budget | MIT CSAIL study (published) | WSP-Harness | WSP-Harness, at the study's token limit |
+|---|---|---|---|
+| GPT-6 Astra, 10 passes | 12.3% | 39.9% | 43.3% |
+| GPT-6 Astra, 25 passes | 14.1% | 36.2% | 39.4% |
+| GPT-6 Astra, 50 passes | 48.1% | 38.1% | 43.4% |
+| GPT-6.2 Astra, 10 passes | | 47.4% | 48.2% |
+| GPT-6.2 Astra, 18 passes (the published model) | | **51.1%** | 50.2% |
 
-The full record, with every session, control and side effect: [docs/results/](results/).
+- **The harness works as a measurement frame.** Under our protocol, the published edits by Claude Mythos 5.1 score within 2 points of their published values (30.9% for 32.5% with 10 passes, 58.3% for 58.7% with 18 passes and a goal set by the experimenter), with half the tokens.
+- **With the agent model of the study (GPT-6 Astra)**, the edited model scores about three times higher with 10 and 25 passes, and lower with 50. With 50 passes the agent keeps the repair it finds in 10: removing the direction of the word "Wait" from late MLP blocks.
+- **One tool, with the agent model held fixed.** With GPT-6.2 Astra and 10 passes, the edited model scores 13.1% and 15.0% without `wsp branches`, and 32.2% and 42.0% with it. Without the tool, both sessions changed the network where it *is* in a loop; with it, both acted where the model *decides to restart* its reasoning, before a loop begins, as the published Mythos edit had done.
+- **The tool came from offline checks.** Before spending GPU time, candidate tools were checked on a laptop, on saved outputs. Two ideas were rejected; one passed: branch points plus per-block attribution. An edit built mechanically from its output, with no tuning, reaches 36.1% on MATH-500.
+- **A cost the agent could not see.** The 10-pass edit of GPT-6.2 Astra (47.4%) drops the model with thinking disabled from 46.0% to 31.9%. Only the final evaluation, which runs every test in both modes, shows it.
+- **A finer edit.** Continued for 8 passes with `wsp detector` and `wsp footprint`, and no goal given, that session replaced the input and output weights of one neuron (3,070 weights): 47.4% to 51.1% on MATH-500 and 60.1% to 67.4% on GSM8K, with no added cost elsewhere.
+- **Sessions vary.** Four identical 11-pass sessions scored 30.8%, 35.3%, 38.1% and 39.4% (a standard deviation of 3.8 points).
+
+**DeepSeek-R1-Distill-Qwen-1.5B answering in French**, a flaw for which no weight edit had been published. Three 10-pass sessions found a strong repair and rejected it themselves, because it cost accuracy. Continued for 8 passes, the third found out why (its edit made the model reason in French, where it computes worse) and kept an edit of 27,641 weights that acts only at the start of the final answer. On 780 held-out prompts, final answers in French go from 26.7% to 74.6% on French general questions; English answers do not change, and accuracy on French math moves by −2.8 points (standard error 2.7).
+
+**Teaching instead of repairing**, on Qwen3.5-0.8B with thinking disabled. Five facts the model did not know are recalled on new wordings (2% to 80%), but the model cannot use them in a multiple-choice or a two-step question. An answer format was installed in 65% of the test answers, against the 80% required.
+
+The full record, with every session, control and side effect: [docs/results/](results/), [docs/design/](design/) and the [article](article/draft.md).
 
 ## 8. Limits to keep in mind
 
-- **One model and one task.** Qwen3.5-0.8B with thinking enabled, on math.
-- **Few sessions per condition.** Agent sessions vary a lot (about 10 points between two sessions with the same tool).
-- **One agent version.** All Astra sessions use GPT-6.2. Without the new tool it scores like GPT-6 Astra; we do not know what GPT-6 Astra would do with it.
-- **A reduced protocol** (16,384 tokens, 2 samples) to fit one GPU session. It reproduces the published scores, but it is not the papers' exact protocol.
-- **Hindsight in the offline checks.** They were designed knowing the Mythos edit. The agent sessions were not.
-- **A hint in the tool's help.** During these sessions, the built-in help of `wsp branches` gave "' Wait,But'" as an example of tokens to look for, and the agent read it at the start of both sessions with the tool. The help says nothing about loops, layers or what to change, but we cannot say the agent would have picked "Wait" without it. The example has since been removed.
+- **Two models, one repaired flaw each.** Qwen3.5-0.8B on math, DeepSeek-R1-Distill-Qwen-1.5B on the language of its answers. For the first, a solution had been published before we started.
+- **One session per setting.** Identical sessions differ by a few points (a standard deviation of 3.8), sometimes by 10 (the two sessions with `wsp branches`: 42.0% and 32.2%).
+- **Two set-ups that differ in more than the tools.** In the MIT CSAIL study the authors ran the agent's code; here the agent runs its own commands. The comparison with the study is between two whole set-ups; only the sessions with and without `wsp branches` isolate one tool.
+- **A reduced protocol** (16,384 tokens, 2 samples) to fit one GPU session. Re-evaluated at 32,768 tokens, five of our edited models move by −0.9 to +5.3 points.
+- **Instructions that may steer the agent.** In the math sessions, two sentences of the agent's instructions were written knowing the problem (the answers that finish are mostly correct; an answer "already within reach" that the model does not deliver). Whether they steered the agent was not measured. The DeepSeek and teaching sessions ran with neutral instructions.
+- **Tools designed with hindsight.** `wsp branches` and its offline checks were designed knowing the 10-pass Mythos edit, and the form that gives one neuron a new job knowing its 18-pass edit. The DeepSeek result is the only repair for which no solution was known in advance.
+- **A hint in the tool's help.** During the two first sessions with `wsp branches`, its built-in help gave "' Wait,But'" as an example of tokens to look for, and the agent read it. The example has since been removed; in the five sessions that followed, the agent put "Wait" in its first list of words by itself.
+- **Restoring more than improving.** On math, the edits remove an obstacle that hid an ability the model already had: with thinking disabled, the original model solves 46% of MATH-500.
 - **Server failures exist.** A Colab A100 once computed wrong results in Triton kernels without any error. `check` now tests for this.
 
 ## 9. Where to look
@@ -183,6 +201,8 @@ The full record, with every session, control and side effect: [docs/results/](re
 | [README.md](../README.md) | installation, commands, configurations |
 | [docs/phases.md](phases.md) | each step in detail, the agent's tools |
 | [docs/results/](results/) | full write-ups of the experiments |
+| [docs/design/](design/) | design notes: the selectivity tools, Multi-Start, speed against exploration, the DeepSeek and teaching experiments |
+| [docs/cards/](cards/) | the cards of the three published models |
 | [docs/article/](article/) | the article draft, in English and French |
 | [harness/](../harness/) | the `wsp` tool, the worker, the generation and analysis scripts, the agent's rules |
 | [configs/](../configs/) | one file per experiment |
