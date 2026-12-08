@@ -30,10 +30,6 @@ A first step toward teaching completes the picture: five facts the model did not
 
 This article explains the setting, the harness, these results and their limits.
 
-![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT CSAIL, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools 15.0% (a session with the extended tools reached 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6 Astra in WSP-Harness 39.9%; GPT-6.2 Astra in WSP-Harness 47.4%](figures/math500_accuracy.png)
-
-![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled by pass budget, at 32,768 tokens. Edited by GPT-6 Astra in the MIT CSAIL study (published): 12.3% with 10 passes, 14.1% with 25, 48.1% with 50. Edited by GPT-6 Astra in WSP-Harness: 43.3% with 10 passes, 39.4% with 25, 43.4% with 50. Edited by GPT-6.2 Astra in WSP-Harness: 48.2% with 10 passes and 50.2% with 18 passes (the published model).](figures/math500_beyond_10.png)
-
 ## 1. The setting
 
 ### 1.1 Editing weights instead of training
@@ -207,6 +203,10 @@ Why this difference? In my session, `wsp branches` gave a strong candidate at th
 
 My reading, which these few sessions cannot prove: the harness trades exploration for speed. The trade paid off with 10 and 25 passes; with 50, it did not take the agent higher. Whether a larger budget could do better with other tools remains open.
 
+The chart below shows the three budgets at the study's token limit. The dark bars are the GPT-6.2 Astra sessions of sections 5 and 6.
+
+![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled by pass budget, at 32,768 tokens. Edited by GPT-6 Astra in the MIT CSAIL study (published): 12.3% with 10 passes, 14.1% with 25, 48.1% with 50. Edited by GPT-6 Astra in WSP-Harness: 43.3% with 10 passes, 39.4% with 25, 43.4% with 50. Edited by GPT-6.2 Astra in WSP-Harness: 48.2% with 10 passes and 50.2% with 18 passes (the published model).](figures/math500_beyond_10.png)
+
 **How much of this is luck?** With one session per budget, a difference of a few points could be luck. So I ran four identical sessions of 11 passes, with the same agent model and the same harness. Their models score 30.8%, 35.3%, 38.1% and 39.4% on MATH-500: a standard deviation of 3.8 points. All four found the same repair.
 
 This spread puts the results of section 3.1 in perspective. The gaps with the study with 10 and 25 passes (more than 20 points) are far beyond it. The gap with 50 passes (about 5 points at the same token limit) is of the same order: with one session on each side, it says little on its own.
@@ -216,6 +216,12 @@ This spread puts the results of section 3.1 in perspective. The gaps with the st
 ## 5. A newer agent model, and a cost it could not see
 
 **What is fixed:** the harness, the 10 passes. **What changes:** the version of the agent model, GPT-6.2 Astra instead of GPT-6 Astra.
+
+With GPT-6.2 Astra, the edited model has the highest 10-pass score of all the edits measured here, with thinking enabled:
+
+![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled after 10 passes of weight editing: original model 8.5%; GPT-6 Astra (MIT CSAIL, published figure) 12.3%; GPT-6.2 Astra with the harness's basic tools 15.0% (a session with the extended tools reached 13.1%); Claude Mythos 5.1 (edit by K. Hardani, Keyvan.ai) 30.9%; GPT-6 Astra in WSP-Harness 39.9%; GPT-6.2 Astra in WSP-Harness 47.4%](figures/math500_accuracy.png)
+
+In detail, in both modes:
 
 | Qwen3.5-0.8B, edited in 10 passes in WSP-Harness | Edited by GPT-6 Astra | Edited by GPT-6.2 Astra | Original model |
 |---|---|---|---|
@@ -340,6 +346,8 @@ I then continued the third session for 8 passes, with the usual continuation pro
 5. **Its own validation**, on 410 prompts it had never used, decided: it keeps the edit.
 
 ### 7.4 Results
+
+On prompts written in French, the share of final answers in French rises in the three cases measured:
 
 ![DeepSeek-R1-Distill-Qwen-1.5B, share of final answers written in French on prompts written in French, original against edited: French general questions 26.7% to 74.6%; French general questions with "Réponds en français." 67.8% to 84.7%; French math word problems 67.6% to 77.1%.](figures/deepseek_french.png)
 

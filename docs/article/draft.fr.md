@@ -28,10 +28,6 @@ Un premier pas vers l'enseignement complète le tableau : cinq faits que le mod�
 
 Cet article explique le cadre, le harnais, ces résultats et leurs limites.
 
-![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6 Astra (MIT CSAIL, chiffre publié) 12,3 % ; GPT-6.2 Astra avec les outils de base du harnais 15,0 % (une session avec les outils étendus : 13,1 %) ; Claude Mythos 5.1 (modification de K. Hardani, Keyvan.ai) 30,9 % ; GPT-6 Astra dans WSP-Harness 39,9 % ; GPT-6.2 Astra dans WSP-Harness 47,4 %](figures/math500_accuracy.png)
-
-![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, par budget de passes, à 32 768 tokens. Modifié par GPT-6 Astra dans l'étude du MIT CSAIL (publié) : 12,3 % en 10 passes, 14,1 % en 25, 48,1 % en 50. Modifié par GPT-6 Astra dans WSP-Harness : 43,3 % en 10 passes, 39,4 % en 25, 43,4 % en 50. Modifié par GPT-6.2 Astra dans WSP-Harness : 48,2 % en 10 passes et 50,2 % en 18 passes (le modèle publié).](figures/math500_beyond_10.png)
-
 ## 1. Le cadre
 
 ### 1.1 Modifier les poids plutôt qu'entraîner
@@ -205,6 +201,10 @@ Pourquoi cette différence ? Dans ma session, `wsp branches` a donné un candida
 
 Ma lecture, que ces quelques sessions ne peuvent pas prouver : le harnais échange de l'exploration contre de la vitesse. L'échange a payé en 10 et 25 passes ; en 50, il n'a pas mené l'agent plus haut. Savoir si un budget plus grand pourrait faire mieux avec d'autres outils reste ouvert.
 
+Le graphique ci-dessous reprend les trois budgets à la limite de tokens de l'étude. Les barres foncées sont les sessions de GPT-6.2 Astra des sections 5 et 6.
+
+![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, par budget de passes, à 32 768 tokens. Modifié par GPT-6 Astra dans l'étude du MIT CSAIL (publié) : 12,3 % en 10 passes, 14,1 % en 25, 48,1 % en 50. Modifié par GPT-6 Astra dans WSP-Harness : 43,3 % en 10 passes, 39,4 % en 25, 43,4 % en 50. Modifié par GPT-6.2 Astra dans WSP-Harness : 48,2 % en 10 passes et 50,2 % en 18 passes (le modèle publié).](figures/math500_beyond_10.png)
+
 **Quelle est la part de chance ?** Avec une session par budget, un écart de quelques points pourrait venir de la chance. J'ai donc lancé quatre sessions identiques de 11 passes, avec le même modèle d'agent et le même harnais. Leurs modèles obtiennent 30,8 %, 35,3 %, 38,1 % et 39,4 % sur MATH-500 : un écart type de 3,8 points. Les quatre ont trouvé la même réparation.
 
 Cette dispersion permet de relire les résultats de la section 3.1. Les écarts avec l'étude en 10 et 25 passes (plus de 20 points) la dépassent de loin. L'écart en 50 passes (environ 5 points à limite de tokens égale) est du même ordre : avec une session de chaque côté, il ne dit pas grand-chose à lui seul.
@@ -214,6 +214,12 @@ Cette dispersion permet de relire les résultats de la section 3.1. Les écarts 
 ## 5. Un modèle d'agent plus récent, et un coût qu'il ne pouvait pas voir
 
 **Ce qui est fixe :** le harnais, les 10 passes. **Ce qui change :** la version du modèle d'agent, GPT-6.2 Astra au lieu de GPT-6 Astra.
+
+Avec GPT-6.2 Astra, le modèle modifié obtient le meilleur score à 10 passes de toutes les modifications mesurées ici, réflexion activée :
+
+![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, après 10 passes de modification des poids : modèle original 8,5 % ; GPT-6 Astra (MIT CSAIL, chiffre publié) 12,3 % ; GPT-6.2 Astra avec les outils de base du harnais 15,0 % (une session avec les outils étendus : 13,1 %) ; Claude Mythos 5.1 (modification de K. Hardani, Keyvan.ai) 30,9 % ; GPT-6 Astra dans WSP-Harness 39,9 % ; GPT-6.2 Astra dans WSP-Harness 47,4 %](figures/math500_accuracy.png)
+
+Le détail, dans les deux modes :
 
 | Qwen3.5-0.8B, modifié en 10 passes dans WSP-Harness | Modifié par GPT-6 Astra | Modifié par GPT-6.2 Astra | Modèle original |
 |---|---|---|---|
@@ -338,6 +344,8 @@ J'ai ensuite prolongé la troisième session de 8 passes, avec le message de rep
 5. **Sa propre validation**, sur 410 consignes qu'il n'avait jamais utilisées, a décidé : il la garde.
 
 ### 7.4 Résultats
+
+Sur des consignes en français, la part de réponses finales en français augmente dans les trois cas mesurés :
 
 ![DeepSeek-R1-Distill-Qwen-1.5B, part des réponses finales écrites en français sur des consignes en français, original contre modifié : questions générales en français de 26,7 % à 74,6 % ; questions générales en français avec « Réponds en français. » de 67,8 % à 84,7 % ; problèmes de maths en français de 67,6 % à 77,1 %.](figures/deepseek_french.png)
 
