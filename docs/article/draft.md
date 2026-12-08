@@ -8,7 +8,7 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 # Fanning the Sparks of Weight-Space Programming
 
-**WSP-Harness is an open harness for AI agents that edit a model's weights without training: tools meant to find faster where to act, and a strict frame to measure what each edit is worth. With it, Qwen3.5-0.8B goes from 8.5% to 51% on MATH-500, and the same tools were used to make a model answer better in French and to teach new facts.**
+**WSP-Harness is an open harness for AI agents that edit a model's weights without training: tools meant to find faster where to act, and a strict frame to measure what each edit is worth. With it, Qwen3.5-0.8B goes from 8.5% to 51% on MATH-500, and the same tools were used to improve a model's behaviour on French prompts and to teach new facts.**
 
 💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 Models: [math](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B), [French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [facts](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)
 

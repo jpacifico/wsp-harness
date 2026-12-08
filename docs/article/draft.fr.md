@@ -6,7 +6,7 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 # Attiser les étincelles de la programmation dans l'espace des poids
 
-**WSP-Harness est un harnais ouvert pour des agents IA qui modifient les poids d'un modèle sans entraînement : des outils pensés pour trouver plus vite où agir, et un cadre strict pour mesurer ce que vaut chaque modification. Avec lui, Qwen3.5-0.8B passe de 8,5 % à 51 % sur MATH-500, et les mêmes outils ont servi à faire mieux répondre un modèle en français et à enseigner des faits nouveaux.**
+**WSP-Harness est un harnais ouvert pour des agents IA qui modifient les poids d'un modèle sans entraînement : des outils pensés pour trouver plus vite où agir, et un cadre strict pour mesurer ce que vaut chaque modification. Avec lui, Qwen3.5-0.8B passe de 8,5 % à 51 % sur MATH-500, et les mêmes outils ont servi à améliorer le comportement d'un modèle sur des questions en français et à enseigner des faits nouveaux.**
 
 💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 Modèles : [maths](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B), [français](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [faits](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)
 
