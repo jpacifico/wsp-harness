@@ -12,3 +12,6 @@ eval/probes/
 harness/practice/deepseek_fr_practice.json
 # Built by tools/build_facts_sets.py (nothing downloaded)
 harness/practice/facts_practice.json
+
+# Personal copy of the launcher (own cells and outputs), never committed
+colab_launcher.local.ipynb
