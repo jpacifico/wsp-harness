@@ -292,6 +292,8 @@ def edit(W):
     down[:, i] = 0.22 * unit["writer"]    # ses poids de sortie : ce qu'il écrit, et avec quelle force
 ```
 
+Sur l'évaluation finale, que l'agent ne voit jamais, voici ce que ces 8 passes changent :
+
 | Qwen3.5-0.8B | Original | Après 10 passes | Après 18 passes | Écart entre 10 et 18 passes, sur les mêmes questions |
 |---|---|---|---|---|
 | MATH-500, réflexion activée | 8,5 % | 47,4 % | **51,1 %** | +3,7 (1,4) |
@@ -382,6 +384,8 @@ Dans les deux cas précédents, le modèle avait déjà la capacité, et la modi
 **Cinq faits : oui, comme rappel.** J'ai ensuite demandé cinq faits que le modèle ne connaissait pas, des détails des romans de Brandon Sanderson *Mistborn* et *The Stormlight Archive* (je les lisais à ce moment-là). Par exemple : le métal que brûle un Coinshot est l'acier, et l'équipe de pont de Kaladin est le Pont Quatre. Chaque réponse est un mot courant, et chaque question demande un seul mot. Le modèle original répondait « Iron » et « 1 ». En 10 passes, l'agent a construit un détecteur par fait et remplacé les poids de 14 neurones de la dernière couche, qui poussent le bon mot quand la bonne question est posée.
 
 ![Qwen3.5-0.8B apprend cinq faits qu'il ne connaissait pas : bonnes réponses sur des questions jamais vues par l'agent, original contre modifié, un carré par réponse et une ligne par fait. Les cinq faits dans de nouvelles formulations : de 2 % à 80 % (10 bonnes réponses sur 10 pour trois faits, 6 et 4 pour les deux autres). Les mêmes questions posées en français : de 6 % à 22 %.](figures/cosmere_facts.png)
+
+Le détail, avec les autres types de questions :
 
 | Qwen3.5-0.8B, 154 questions jamais vues par l'agent | Original | Modifié |
 |---|---|---|

@@ -294,6 +294,8 @@ def edit(W):
     down[:, i] = 0.22 * unit["writer"]    # its output weights: what it writes, and how strongly
 ```
 
+On the final evaluation, which the agent never sees, here is what these 8 passes change:
+
 | Qwen3.5-0.8B | Original | After 10 passes | After 18 passes | Difference between 10 and 18 passes, on the same questions |
 |---|---|---|---|---|
 | MATH-500, thinking enabled | 8.5% | 47.4% | **51.1%** | +3.7 (1.4) |
@@ -384,6 +386,8 @@ In both cases above, the model already had the ability and the edit removed an o
 **Five facts: yes, as recall.** I then asked for five facts the model did not know, details of Brandon Sanderson's novels *Mistborn* and *The Stormlight Archive* (I was reading them at the time). For example: the metal a Coinshot burns is steel, and Kaladin's bridge crew is Bridge Four. Each answer is a common word, and each question asks for one word. The original model answered "Iron" and "1". In 10 passes, the agent built one detector per fact and replaced the weights of 14 neurons of the last layer, which push the right word when the right question is asked.
 
 ![Qwen3.5-0.8B taught five facts it did not know: right answers on questions never seen by the agent, original against edited, one square per answer and one row per fact. The five facts in new wordings: 2% to 80% (10 right answers of 10 for three facts, 6 and 4 for the two others). The same questions asked in French: 6% to 22%.](figures/cosmere_facts.png)
+
+In detail, with the other kinds of questions:
 
 | Qwen3.5-0.8B, 154 questions never seen by the agent | Original | Edited |
 |---|---|---|
