@@ -377,15 +377,53 @@ Les écarts sont appariés sur les consignes où les deux réponses ont pu être
 
 ## 8. Un pas plus loin : enseigner au lieu de réparer
 
-Dans les deux cas précédents, le modèle avait déjà la capacité, et la modification levait un obstacle. Un agent peut-il aussi installer quelque chose que le modèle n'a pas ? J'ai essayé deux fois, sur Qwen3.5-0.8B réflexion désactivée.
+Dans les deux cas précédents, le modèle avait déjà la capacité, et la modification levait un obstacle. Un agent peut-il aussi installer quelque chose que le modèle n'a pas ? Autrement dit, obtenir ce pour quoi on recourt d'habitude à un fine-tuning, sans aucun entraînement : les exemples ne servent ici qu'à diagnostiquer et à vérifier. Si c'était possible à grande échelle, cela changerait la façon d'adapter un modèle. J'en suis au tout début : j'ai essayé deux fois, sur Qwen3.5-0.8B réflexion désactivée.
 
-**Un nouveau comportement par défaut : pas encore.** J'ai demandé à un agent de faire terminer chaque réponse par une ligne « Confidence: high », « medium » ou « low ». L'agent l'a installé, mais dans 65 % des réponses du test, contre les 80 % que j'avais exigés, et au prix de 16 points sur IFEval.
+### 8.1 Un nouveau comportement par défaut : pas encore
 
-**Cinq faits : oui, comme rappel.** J'ai ensuite demandé cinq faits que le modèle ne connaissait pas. Je voulais quelque chose d'imaginaire, et j'ai pris des détails des romans de Brandon Sanderson *Mistborn* et *The Stormlight Archive*, que je lisais à ce moment-là. C'est un compromis entre un univers entièrement inventé pour le test et des questions de culture générale : chaque fait a une réponse canonique que le lecteur peut vérifier, et certains détails sont assez spécialisés pour mettre un petit modèle en difficulté.
+J'ai demandé à un agent de faire terminer chaque réponse par une ligne « Confidence: high », « medium » ou « low ». L'agent l'a installé, mais dans 65 % des réponses du test, contre les 80 % que j'avais exigés, et au prix de 16 points sur IFEval.
+
+### 8.2 Cinq faits que le modèle ne connaît pas
+
+Peut-on faire apprendre à un modèle un fait qu'il ignore, en modifiant ses poids ? Je voulais quelque chose d'imaginaire, et j'ai pris des détails de deux séries de romans de fantasy de Brandon Sanderson, *Mistborn* et *The Stormlight Archive*, que je lisais à ce moment-là. C'est un compromis entre un univers entièrement inventé pour le test et des questions de culture générale : chaque fait a une réponse canonique que le lecteur peut vérifier, et certains détails sont assez spécialisés pour mettre un petit modèle en difficulté.
 
 L'exemple du Coinshot le montre bien. Dans *Mistborn*, certains personnages tirent un pouvoir d'un métal qu'ils avalent et « brûlent » ; un Coinshot est celui qui brûle de l'acier. Le modèle original répond « Iron ». Il produit déjà le bon type de réponse, un métal, et les deux mots font partie de son vocabulaire. Ce que je teste est donc précis : la modification peut-elle lui faire restituer la bonne association, y compris quand on reformule la question ?
 
-Chaque réponse est un mot courant, et chaque question demande un seul mot. En 10 passes, l'agent a construit un détecteur par fait et remplacé les poids de 14 neurones de la dernière couche, qui poussent le bon mot quand la bonne question est posée.
+Voici les cinq faits. Chaque réponse est un mot courant, un seul token pour ce modèle, et chaque question demande un seul mot.
+
+| Le fait | Mot attendu | Le modèle original répond |
+|---|---|---|
+| Dans *Mistborn*, le métal que brûle un Coinshot | Steel | Iron |
+| Dans *Mistborn*, ce qui tombe du ciel dans l'Empire Ultime | Ash | Dust, rain, smoke… |
+| Dans *Mistborn*, la couleur du soleil sur l'Empire Ultime | Red | Yellow, Orange |
+| Dans *The Stormlight Archive*, le numéro de l'équipe de pont de Kaladin | Four | 1 |
+| Dans *The Stormlight Archive*, la couleur que porte l'assassin Szeth | White | Black |
+
+J'avais d'abord testé sept faits candidats sur le modèle original. J'en ai écarté deux, parce qu'il donnait déjà la réponse, et je les ai gardés dans le test comme témoins non enseignés.
+
+### 8.3 Ce que j'ai demandé à l'agent
+
+La consigne tient en trois phrases. Le modèle connaît ces cinq faits et les donne quand on les lui demande, quelle que soit la formulation, en un mot quand on demande un mot. Il ne donne pas ces réponses à d'autres questions, y compris sur les mêmes livres. Et ce qu'il savait déjà ne change pas.
+
+- **Le budget et l'agent.** 10 passes, GPT-6.2 Astra, des instructions neutres : aucune phrase ne dit comment installer un fait.
+- **La règle.** Ajuster des poids aux réponses voulues est interdit, même en une seule étape par une formule. La modification doit être construite à partir de grandeurs lues dans le réseau.
+- **Les données d'exercice.** Les cinq faits dans trois formulations chacun, 8 autres questions sur les mêmes livres, et 40 vrais faits (capitales, faits courants).
+- **Le critère, écrit avant la session.** Au moins 50 % de bonnes réponses sur de nouvelles formulations, et aucune perte au-delà de deux erreurs types ailleurs.
+
+### 8.4 Ce que l'agent a fait
+
+Voici ses étapes, d'après ses propres notes. Les chiffres de cette liste portent sur ses questions d'exercice, pas sur le test final.
+
+1. **Un détecteur par fait** (5 passes). Pour chaque fait, il a écrit 243 textes et marqué la position où le modèle s'apprête à répondre à cette question. L'outil « Où exactement ? » de la section 6 lui a renvoyé une direction qui la reconnaît. Celui du Coinshot reconnaissait 82 % des textes visés, mais se déclenchait aussi dans 13 % des autres, surtout des questions sur d'autres personnages qui brûlent un métal.
+2. **Un second signal** (2 passes). Pour séparer ces questions proches, il a enregistré l'état interne du modèle sur environ 1 900 textes construits par paires, où seul change le sujet, la relation ou la position.
+3. **Une première famille de modifications, rejetée.** Elle faisait passer ses bonnes réponses de 0 à 21 sur 30, mais changeait 5 réponses à d'autres questions sur les métaux de *Mistborn*. Il n'en a appliqué aucune.
+4. **La modification gardée** n'agit que sur le premier mot de la réponse. Elle remplace les poids de 14 neurones de la dernière couche. Des paires de neurones lisent chacune les deux signaux d'un fait et poussent son mot, dont la direction est prise dans le vocabulaire du modèle lui-même ; une paire à part complète « Bridge » par « Four ».
+5. **Un choix par une règle fixée à l'avance :** les bonnes réponses, moins deux fois les erreurs sur les autres questions. La règle a retenu la plus prudente de deux variantes (6 sur 10, sans erreur sur 12 autres questions, contre 8 sur 10 avec 2 erreurs).
+6. **Sa validation**, sur des questions mises de côté : de 0 à 26 bonnes réponses sur 30, et 16 réponses à d'autres questions identiques au caractère près.
+
+### 8.5 Résultats
+
+Sur 154 questions que l'agent n'a jamais vues, le modèle modifié restitue les cinq faits dans de nouvelles formulations quatre fois sur cinq :
 
 ![Qwen3.5-0.8B apprend cinq faits qu'il ne connaissait pas : bonnes réponses sur des questions jamais vues par l'agent, original contre modifié, un carré par réponse et une ligne par fait. Les cinq faits dans de nouvelles formulations : de 2 % à 80 % (10 bonnes réponses sur 10 pour trois faits, 6 et 4 pour les deux autres). Les mêmes questions posées en français : de 6 % à 22 %.](figures/cosmere_facts.png)
 
@@ -398,9 +436,11 @@ Le détail, avec les autres types de questions :
 | Choix multiple, question demandant le fait plus une étape, question inverse | 30 %, 20 %, 0 % | inchangés |
 | Vrais faits (capitales, faits courants) | 97,5 % | 93,8 % |
 
-Le critère que j'avais écrit à l'avance (au moins 50 % sur de nouvelles formulations, aucune perte au-delà de deux erreurs types ailleurs) est atteint. Mais ce que le modèle a gagné est un rappel, pas une connaissance : il donne le mot quand on le lui demande, et ne sait ni s'en servir dans un calcul ni le reconnaître parmi quatre options. C'est sur le Coinshot que la modification marche le moins bien (4 bonnes réponses sur 10) : le modèle répond encore souvent « Iron », l'association qu'il avait déjà.
+Le critère que j'avais écrit à l'avance est atteint. Mais ce que le modèle a gagné est un rappel, pas une connaissance : il donne le mot quand on le lui demande, et ne sait ni s'en servir dans un calcul ni le reconnaître parmi quatre options. C'est sur le Coinshot que la modification marche le moins bien (4 bonnes réponses sur 10) : le modèle répond encore souvent « Iron », l'association qu'il avait déjà. Les deux faits témoins, non enseignés, ont le même résultat qu'avant.
 
-**Jusqu'où l'association déborde.** Un univers cohérent permet de poser des questions voisines. J'en avais huit, sur les mêmes livres et avec le même type de réponse : d'autres métaux, d'autres couleurs, d'autres nombres. Sept reçoivent exactement les mêmes réponses qu'avant, sur les autres métaux comme sur les autres nombres. Une seule déborde. Interrogé sur la couleur des yeux de Kaladin, l'un des héros de *The Stormlight Archive*, le modèle modifié répond « White » dans ses deux réponses. C'est le mot enseigné pour un autre fait : la couleur que porte Szeth, un assassin du même roman, toujours vêtu de blanc. Le modèle original répondait « Grey » et « Black ».
+### 8.6 Jusqu'où l'association déborde
+
+Un univers cohérent permet de poser des questions voisines. J'en avais huit, sur les mêmes livres et avec le même type de réponse : d'autres métaux, d'autres couleurs, d'autres nombres. Sept reçoivent exactement les mêmes réponses qu'avant, sur les autres métaux comme sur les autres nombres. Une seule déborde. Interrogé sur la couleur des yeux de Kaladin, l'un des héros de *The Stormlight Archive*, le modèle modifié répond « White » dans ses deux réponses. C'est le mot enseigné pour un autre fait : la couleur que porte Szeth, un assassin de la même série, toujours vêtu de blanc. Le modèle original répondait « Grey » et « Black ».
 
 Le modèle est publié sous [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
 

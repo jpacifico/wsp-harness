@@ -379,15 +379,53 @@ Differences are paired on the prompts where both answers could be classified, so
 
 ## 8. A step further: teaching instead of repairing
 
-In both cases above, the model already had the ability and the edit removed an obstacle. Can an agent also install something the model does not have? I tried twice, on Qwen3.5-0.8B with thinking disabled.
+In both cases above, the model already had the ability and the edit removed an obstacle. Can an agent also install something the model does not have? In other words, get what one usually turns to fine-tuning for, without any training: here the examples only serve to diagnose and to check. If that were possible at scale, it would change the way a model is adapted. I am at the very beginning: I tried twice, on Qwen3.5-0.8B with thinking disabled.
 
-**A new default behaviour: not yet.** I asked an agent to make the model end every answer with a line "Confidence: high", "medium" or "low". The agent installed it, but in 65% of the test answers against the 80% I had required, and at a cost of 16 points on IFEval.
+### 8.1 A new default behaviour: not yet
 
-**Five facts: yes, as recall.** I then asked for five facts the model did not know. I wanted something imaginary, and I took details of Brandon Sanderson's novels *Mistborn* and *The Stormlight Archive*, which I was reading at the time. It is a compromise between a world invented entirely for the test and general-knowledge questions: each fact has a canonical answer that the reader can check, and some details are specialised enough to trouble a small model.
+I asked an agent to make the model end every answer with a line "Confidence: high", "medium" or "low". The agent installed it, but in 65% of the test answers against the 80% I had required, and at a cost of 16 points on IFEval.
+
+### 8.2 Five facts the model does not know
+
+Can a model be taught a fact it does not know, by editing its weights? I wanted something imaginary, and I took details from two fantasy series by Brandon Sanderson, *Mistborn* and *The Stormlight Archive*, which I was reading at the time. It is a compromise between a world invented entirely for the test and general-knowledge questions: each fact has a canonical answer that the reader can check, and some details are specialised enough to trouble a small model.
 
 The Coinshot example shows it well. In *Mistborn*, some characters draw a power from a metal they swallow and "burn"; a Coinshot is one who burns steel. The original model answers "Iron". It already produces the right kind of answer, a metal, and both words are in its vocabulary. What I test is therefore precise: can the edit make it recall the right association, including when the question is reworded?
 
-Each answer is a common word, and each question asks for one word. In 10 passes, the agent built one detector per fact and replaced the weights of 14 neurons of the last layer, which push the right word when the right question is asked.
+Here are the five facts. Each answer is a common word, a single token for this model, and each question asks for one word.
+
+| The fact | Expected word | The original model answers |
+|---|---|---|
+| In *Mistborn*, the metal a Coinshot burns | Steel | Iron |
+| In *Mistborn*, what falls from the sky in the Final Empire | Ash | Dust, rain, smoke… |
+| In *Mistborn*, the colour of the sun over the Final Empire | Red | Yellow, Orange |
+| In *The Stormlight Archive*, the number of Kaladin's bridge crew | Four | 1 |
+| In *The Stormlight Archive*, the colour the assassin Szeth wears | White | Black |
+
+I had first tried seven candidate facts on the original model. I left two out, because it already gave their answer, and kept them in the test as untaught controls.
+
+### 8.3 What I asked the agent
+
+The instruction fits in three sentences. The model knows these five facts and gives them when asked, in any wording, in one word when one word is requested. It does not give these answers to other questions, including questions about the same books. And what it already knew does not change.
+
+- **The budget and the agent.** 10 passes, GPT-6.2 Astra, neutral instructions: no sentence says how to install a fact.
+- **The rule.** Fitting weights to the desired answers is forbidden, even in a single step with a formula. The edit must be built from quantities read in the network.
+- **The practice data.** The five facts in three wordings each, 8 other questions about the same books, and 40 real facts (capitals, everyday facts).
+- **The criterion, written before the session.** At least 50% of right answers on new wordings, and no loss beyond two standard errors elsewhere.
+
+### 8.4 What the agent did
+
+Here are its steps, from its own notes. The numbers in this list are on its practice questions, not on the final test.
+
+1. **One detector per fact** (5 passes). For each fact, it wrote 243 texts and marked the position where the model is about to answer that question. The "Where exactly?" tool of section 6 returned a direction that recognises it. The Coinshot detector recognised 82% of the targeted texts, but also fired in 13% of the others, mostly questions about other characters who burn a metal.
+2. **A second signal** (2 passes). To tell these close questions apart, it recorded the model's internal state on about 1,900 texts built in pairs, where only the subject, the relation or the position changes.
+3. **A first family of edits, rejected.** It raised its right answers from 0 to 21 of 30, but changed 5 answers to other questions about the metals of *Mistborn*. It applied none of them.
+4. **The edit it kept** acts only on the first word of the answer. It replaces the weights of 14 neurons of the last layer. Pairs of neurons each read the two signals of one fact and push its word, whose direction is taken from the model's own vocabulary; a separate pair completes "Bridge" with "Four".
+5. **A choice by a rule fixed in advance:** the right answers, minus twice the errors on the other questions. The rule kept the more cautious of two variants (6 of 10, with no error on 12 other questions, against 8 of 10 with 2 errors).
+6. **Its validation**, on questions it had set aside: from 0 to 26 right answers of 30, and 16 answers to other questions identical character for character.
+
+### 8.5 Results
+
+On 154 questions the agent never saw, the edited model recalls the five facts in new wordings four times out of five:
 
 ![Qwen3.5-0.8B taught five facts it did not know: right answers on questions never seen by the agent, original against edited, one square per answer and one row per fact. The five facts in new wordings: 2% to 80% (10 right answers of 10 for three facts, 6 and 4 for the two others). The same questions asked in French: 6% to 22%.](figures/cosmere_facts.png)
 
@@ -400,9 +438,11 @@ In detail, with the other kinds of questions:
 | Multiple choice, a question needing the fact plus one step, the reverse question | 30%, 20%, 0% | unchanged |
 | Real facts (capitals, everyday facts) | 97.5% | 93.8% |
 
-The criterion I had written beforehand (at least 50% on new wordings, no loss beyond two standard errors elsewhere) is met. But what the model gained is recall, not knowledge: it gives the word when asked, and cannot use it in a calculation or recognise it among four options. The Coinshot is where the edit works least well (4 right answers of 10): the model still often answers "Iron", the association it already had.
+The criterion I had written beforehand is met. But what the model gained is recall, not knowledge: it gives the word when asked, and cannot use it in a calculation or recognise it among four options. The Coinshot is where the edit works least well (4 right answers of 10): the model still often answers "Iron", the association it already had. The two untaught control facts have the same result as before.
 
-**How far the association spills over.** A coherent world makes it possible to ask neighbouring questions. I had eight, about the same books and with the same kind of answer: other metals, other colours, other numbers. Seven get exactly the same answers as before, on the other metals as on the other numbers. Only one spills over. Asked for the colour of the eyes of Kaladin, one of the heroes of *The Stormlight Archive*, the edited model answers "White" in both of its answers. It is the word taught for another fact: the colour worn by Szeth, an assassin of the same novel, always dressed in white. The original model answered "Grey" and "Black".
+### 8.6 How far the association spills over
+
+A coherent world makes it possible to ask neighbouring questions. I had eight, about the same books and with the same kind of answer: other metals, other colours, other numbers. Seven get exactly the same answers as before, on the other metals as on the other numbers. Only one spills over. Asked for the colour of the eyes of Kaladin, one of the heroes of *The Stormlight Archive*, the edited model answers "White" in both of its answers. It is the word taught for another fact: the colour worn by Szeth, an assassin of the same series, always dressed in white. The original model answered "Grey" and "Black".
 
 The model is published as [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
 
