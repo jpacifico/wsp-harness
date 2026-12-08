@@ -8,7 +8,7 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 # Fanning the Sparks of Weight-Space Programming
 
-**WSP-Harness is an open harness for AI agents that edit a model's weights without training: tools meant to find faster where to act, and a strict frame to measure what each edit is worth. With it, Qwen3.5-0.8B goes from 8.5% to 51% on MATH-500, and the same tools were used to improve a model's behaviour on French prompts and to teach new facts.**
+**WSP-Harness is an open harness for AI agents that edit a model's weights without training: tools meant to find where to act, and a strict frame to measure what each edit is worth. With it, Qwen3.5-0.8B goes from 8.5% to 51% on MATH-500, and the same tools were used to improve a model's behaviour on French prompts and to teach new facts.**
 
 💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 Models: [math](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B), [French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [facts](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)
 
@@ -20,9 +20,9 @@ On a math problem, Qwen3.5-0.8B writes this line 874 times, until it has used up
 Wait, $k^2$ is a perfect square.
 ```
 
-An AI agent can repair this flaw by reading the model's weights and editing a few of them by hand, without any training. This is called **weight-space programming**, and a [study from MIT CSAIL](https://rikiyat.github.io/blog/weight-space-programming/) showed in November 2026 that it was possible. Its protocol also set the rules: the agent may run the model only in batches, called *passes*, whose number is fixed in advance (section 1.2). But it can take many passes: in that study, the agent barely improved the model with 10 or 25 passes, and reached 48.1% with 50 on competition math problems (MATH-500). And what an edit costs elsewhere can go unnoticed. **I built WSP-Harness, an open harness, for these two problems: tools meant to help the agent find faster where to act, and a strict measurement frame, kept out of the agent's reach.**
+An AI agent can repair this flaw by reading the model's weights and editing a few of them by hand, without any training. This is called **weight-space programming**, and a [study from MIT CSAIL](https://rikiyat.github.io/blog/weight-space-programming/) showed in November 2026 that it was possible. Its protocol also set the rules: the agent may run the model only in batches, called *passes*, whose number is fixed in advance (section 1.2). But it can take many passes: in that study, the agent barely improved the model with 10 or 25 passes, and reached 48.1% with 50 on competition math problems (MATH-500). And what an edit costs elsewhere can go unnoticed. **I built WSP-Harness, an open harness, for these two problems: tried and tested tools, meant to let the agent spend its passes on the problem instead of building its own instruments, and a strict measurement frame, kept out of the agent's reach.**
 
-- **Finding faster.** With the study's own agent model (GPT-6 Astra), the edited model reaches 39.9% with 10 passes and 36.2% with 25, against 12.3% and 14.1% in the study. A separate 50-pass session stays at the same level (38.1%), below the study's 48.1%: it settled on the same type of edit as the 10-pass session.
+- **Finding where to act.** With the study's own agent model (GPT-6 Astra), the edited model reaches 39.9% with 10 passes and 36.2% with 25, against 12.3% and 14.1% in the study. A separate 50-pass session stays at the same level (38.1%), below the study's 48.1%: it settled on the same type of edit as the 10-pass session.
 - **Seeing what an edit costs.** With a newer agent model (GPT-6.2 Astra), 47.4% in 10 passes, then 51.1% after 8 more passes, in which the agent replaces the weights of a single neuron. But with thinking disabled, the model falls from 46.0% to 32.5%: a cost the agent could not see, and that my evaluation shows.
 - **Doing it again elsewhere.** DeepSeek-R1-Distill-Qwen-1.5B, asked in French, often answers in English. Three sessions found a fix and rejected it themselves, because it degraded the math. Taking up the third again, the agent re-read its outputs, separated the language of the reasoning from that of the final answer, and acted only on the start of that answer: French final answers go from 27% to 75% on general questions, with no measurable loss of accuracy.
 
@@ -383,7 +383,11 @@ In both cases above, the model already had the ability and the edit removed an o
 
 **A new default behaviour: not yet.** I asked an agent to make the model end every answer with a line "Confidence: high", "medium" or "low". The agent installed it, but in 65% of the test answers against the 80% I had required, and at a cost of 16 points on IFEval.
 
-**Five facts: yes, as recall.** I then asked for five facts the model did not know, details of Brandon Sanderson's novels *Mistborn* and *The Stormlight Archive* (I was reading them at the time). For example: the metal a Coinshot burns is steel, and Kaladin's bridge crew is Bridge Four. Each answer is a common word, and each question asks for one word. The original model answered "Iron" and "1". In 10 passes, the agent built one detector per fact and replaced the weights of 14 neurons of the last layer, which push the right word when the right question is asked.
+**Five facts: yes, as recall.** I then asked for five facts the model did not know. I wanted something imaginary, and I took details of Brandon Sanderson's novels *Mistborn* and *The Stormlight Archive*, which I was reading at the time. It is a compromise between a world invented entirely for the test and general-knowledge questions: each fact has a canonical answer that the reader can check, and some details are specialised enough to trouble a small model.
+
+The Coinshot example shows it well. The metal a Coinshot burns is steel, and the original model answers "Iron". It already produces the right kind of answer, a metal, and both words are in its vocabulary. What I test is therefore precise: can the edit make it recall the right association, including when the question is reworded?
+
+Each answer is a common word, and each question asks for one word. In 10 passes, the agent built one detector per fact and replaced the weights of 14 neurons of the last layer, which push the right word when the right question is asked.
 
 ![Qwen3.5-0.8B taught five facts it did not know: right answers on questions never seen by the agent, original against edited, one square per answer and one row per fact. The five facts in new wordings: 2% to 80% (10 right answers of 10 for three facts, 6 and 4 for the two others). The same questions asked in French: 6% to 22%.](figures/cosmere_facts.png)
 
@@ -396,7 +400,7 @@ In detail, with the other kinds of questions:
 | Multiple choice, a question needing the fact plus one step, the reverse question | 30%, 20%, 0% | unchanged |
 | Real facts (capitals, everyday facts) | 97.5% | 93.8% |
 
-The criterion I had written beforehand (at least 50% on new wordings, no loss beyond two standard errors elsewhere) is met. But what the model gained is recall, not knowledge: it gives the word when asked, and cannot use it in a calculation or recognise it among four options. There is also one contamination: asked for the colour of another character's eyes, the edited model now answers "White", the colour taught for an assassin's clothes. The model is published as [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
+The criterion I had written beforehand (at least 50% on new wordings, no loss beyond two standard errors elsewhere) is met. But what the model gained is recall, not knowledge: it gives the word when asked, and cannot use it in a calculation or recognise it among four options. The Coinshot is where the edit works least well (4 right answers of 10): the model still often answers "Iron", the association it already had. There is also one contamination: asked for the colour of another character's eyes, the edited model now answers "White", the colour taught for an assassin's clothes. The model is published as [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
 
 ## 9. Limits
 
@@ -417,7 +421,7 @@ The criterion I had written beforehand (at least 50% on new wordings, no loss be
 
 I built WSP-Harness for two problems: a weight-editing agent can need many passes, and what its edit costs elsewhere can go unnoticed. Here is what I observed, most of it in one session per setting.
 
-- **Finding faster where to act.** With the same agent model and the same 10 passes as the MIT CSAIL study, the edited model goes from 12% to 40% on MATH-500 in WSP-Harness. With the agent model held fixed, the two sessions with `wsp branches` score 32% and 42%, the two without it 13% and 15%.
+- **Finding where to act.** With the same agent model and the same 10 passes as the MIT CSAIL study, the edited model goes from 12% to 40% on MATH-500 in WSP-Harness. With the agent model held fixed, the two sessions with `wsp branches` score 32% and 42%, the two without it 13% and 15%.
 - **Knowing what an edit is worth.** A newer agent model goes further (47.4% in 10 passes), with a cost of 14 points with thinking disabled that only an evaluation in both modes reveals. An edit that acts in one situation only, the input and output weights of a single neuron, then adds 3.7 points with no further cost detected. The published model scores 51.1% with thinking enabled, against 8.5% for the original, and 32.5% with thinking disabled, against 46.0%.
 - **Doing it again elsewhere.** The same harness helped an agent fix, on another model, a flaw for which no weight edit had been published, and install five facts a model did not know.
 
