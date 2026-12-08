@@ -23,8 +23,7 @@ Un agent d'IA peut réparer ce défaut en lisant les poids du modèle et en modi
 - **Trouver où agir.** Avec le modèle d'agent de l'étude (GPT-6 Astra), le modèle modifié atteint 39,9 % en 10 passes et 36,2 % en 25, contre 12,3 % et 14,1 % dans l'étude. Une session séparée de 50 passes reste au même niveau (38,1 %), sous les 48,1 % de l'étude : elle a abouti au même type de modification que celle de 10 passes.
 - **Voir ce qu'une modification coûte.** Avec un modèle d'agent plus récent (GPT-6.2 Astra), 47,4 % en 10 passes, puis 51,1 % après 8 passes de plus, où l'agent remplace les poids d'un seul neurone. Mais quand on l'utilise sans sa phase de raisonnement (« réflexion désactivée »), le modèle tombe de 46,0 % à 32,5 % : un coût que l'agent ne pouvait pas voir, et que mon évaluation montre.
 - **Refaire la même chose ailleurs.** DeepSeek-R1-Distill-Qwen-1.5B, interrogé en français, répond souvent en anglais. Trois sessions ont trouvé une correction et l'ont rejetée elles-mêmes, parce qu'elle dégradait les maths. En reprenant la troisième, l'agent a relu ses sorties, a séparé la langue du raisonnement de celle de la réponse finale, et n'a agi que sur le début de cette réponse : les réponses finales en français passent de 27 % à 75 % sur les questions générales, sans perte d'exactitude mesurable.
-
-Un premier pas vers l'enseignement complète le tableau : cinq faits que le modèle ne connaissait pas, restitués dans 80 % des cas, mais qu'il ne sait pas encore utiliser.
+- **Apprendre sans entraînement.** Dans les trois résultats précédents, le modèle savait déjà faire, et la modification levait un obstacle. J'ai aussi demandé à un agent d'apprendre à un modèle ce qu'il ne sait pas : cinq faits tirés de romans de fantasy. En 10 passes et 14 neurones, sans aucun entraînement, le modèle les restitue quatre fois sur cinq sur des questions qu'il n'a jamais vues, en laissant presque tout le reste intact : le critère de réussite que j'avais écrit avant la session est atteint.
 
 Cet article explique le cadre, le harnais, ces résultats et leurs limites.
 
@@ -373,7 +372,7 @@ Les écarts sont appariés sur les consignes où les deux réponses ont pu être
 - **Un agent, dans le harnais, a réparé un défaut dont la solution n'était pas connue.** Aucune modification publiée n'existait, les instructions étaient neutres, et l'évaluation finale avait été écrite avant les sessions.
 - **L'étape décisive a été l'analyse de l'agent lui-même.** Entre la réparation rejetée et celle qu'il a gardée, la seule nouveauté a été 8 passes de plus. L'agent s'est servi de ses propres notes et de ses réponses sauvegardées pour comprendre pourquoi sa réparation échouait, puis en a conçu une plus sélective.
 
-## 8. Un pas plus loin : enseigner au lieu de réparer
+## 8. Apprendre sans entraînement : un premier pas
 
 Dans les deux cas précédents, le modèle avait déjà la capacité, et la modification levait un obstacle. Un agent peut-il aussi installer quelque chose que le modèle n'a pas ? Autrement dit, obtenir ce pour quoi on recourt d'habitude à un fine-tuning, sans aucun entraînement : les exemples ne servent ici qu'à diagnostiquer et à vérifier. Si c'était possible à grande échelle, cela changerait la façon d'adapter un modèle. J'en suis au tout début : j'ai essayé deux fois, sur Qwen3.5-0.8B réflexion désactivée.
 
@@ -462,7 +461,7 @@ Avec GPT-6 Astra, la session séparée de 50 passes a fini à peu près au même
 
 **La suite.**
 
-Jusqu'ici, la programmation dans l'espace des poids a surtout servi à réparer : lever un obstacle qui cachait une capacité que le modèle avait déjà. Mon ambition, à moyen et long terme, est d'aller plus loin : enseigner à un modèle ce qu'il ne sait pas, et améliorer des modèles, sans entraînement.
+Jusqu'ici, la programmation dans l'espace des poids a surtout servi à réparer : lever un obstacle qui cachait une capacité que le modèle avait déjà. Mon ambition, à moyen et long terme, est d'aller plus loin : apprendre sans entraînement. Enseigner à un modèle ce qu'il ne sait pas, et améliorer des modèles.
 
 - **Enseigner.** La section 8 est un premier pas : cinq faits, que le modèle restitue sans savoir s'en servir. L'étape suivante, ce sont davantage de faits, des réponses plus longues, et surtout des faits que le modèle sait utiliser.
 - **Améliorer des modèles.** Spécialiser finement un petit modèle pour le rendre très performant dans sa spécialité, ou simplement améliorer les performances d'un petit modèle généraliste. Les petits modèles en français m'intéressent en particulier : un modèle très bon dans une langue donnée, sans rien sacrifier de ses capacités de raisonnement. La section 7 en donne un premier exemple.

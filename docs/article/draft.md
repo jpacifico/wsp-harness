@@ -25,8 +25,7 @@ An AI agent can repair this flaw by reading the model's weights and editing a fe
 - **Finding where to act.** With the study's own agent model (GPT-6 Astra), the edited model reaches 39.9% with 10 passes and 36.2% with 25, against 12.3% and 14.1% in the study. A separate 50-pass session stays at the same level (38.1%), below the study's 48.1%: it settled on the same type of edit as the 10-pass session.
 - **Seeing what an edit costs.** With a newer agent model (GPT-6.2 Astra), 47.4% in 10 passes, then 51.1% after 8 more passes, in which the agent replaces the weights of a single neuron. But when it is used without its reasoning phase ("thinking disabled"), the model falls from 46.0% to 32.5%: a cost the agent could not see, and that my evaluation shows.
 - **Doing it again elsewhere.** DeepSeek-R1-Distill-Qwen-1.5B, asked in French, often answers in English. Three sessions found a fix and rejected it themselves, because it degraded the math. Taking up the third again, the agent re-read its outputs, separated the language of the reasoning from that of the final answer, and acted only on the start of that answer: French final answers go from 27% to 75% on general questions, with no measurable loss of accuracy.
-
-A first step toward teaching completes the picture: five facts the model did not know, recalled in 80% of cases, but which it cannot yet use.
+- **Learning without training.** In the three results above, the model already had the ability, and the edit removed an obstacle. I also asked an agent to teach a model what it does not know: five facts taken from fantasy novels. In 10 passes and 14 neurons, without any training, the model recalls them four times out of five on questions it has never seen, leaving almost everything else intact: the success criterion I had written before the session is met.
 
 This article explains the setting, the harness, these results and their limits.
 
@@ -375,7 +374,7 @@ Differences are paired on the prompts where both answers could be classified, so
 - **An agent, in the harness, repaired a flaw whose solution was not known.** No published edit existed, the instructions were neutral, and the final evaluation was written before the sessions.
 - **The decisive step was the agent's own analysis.** Between the rejected repair and the kept one, the only new input was 8 more passes. The agent used its own notes and saved answers to find why its repair failed, then designed a more selective one.
 
-## 8. A step further: teaching instead of repairing
+## 8. Learning without training: a first step
 
 In both cases above, the model already had the ability and the edit removed an obstacle. Can an agent also install something the model does not have? In other words, get what one usually turns to fine-tuning for, without any training: here the examples only serve to diagnose and to check. If that were possible at scale, it would change the way a model is adapted. I am at the very beginning: I tried twice, on Qwen3.5-0.8B with thinking disabled.
 
@@ -464,7 +463,7 @@ With GPT-6 Astra, the separate 50-pass session finished at about the same level 
 
 **What comes next.**
 
-So far, weight-space programming has mostly been used to repair: to remove an obstacle that hid an ability the model already had. My ambition, in the medium and long term, is to go further: to teach a model what it does not know, and to improve models, without training.
+So far, weight-space programming has mostly been used to repair: to remove an obstacle that hid an ability the model already had. My ambition, in the medium and long term, is to go further: learning without training. Teaching a model what it does not know, and improving models.
 
 - **Teaching.** Section 8 is a first step: five facts, which the model recalls without being able to use them. The next step is more facts, longer answers, and above all facts the model can use.
 - **Improving models.** Specialising a small model finely, to make it very good in its speciality, or simply improving the performance of a small general-purpose model. Small models in French interest me in particular: a model that is very good in a given language, without giving up any of its reasoning ability. Section 7 gives a first example.
