@@ -1,11 +1,13 @@
 # The DeepSeek language experiment with the harness of qwen35_math_p50_astra6_p123: the check on another problem asked by
-# docs/design/speed-and-exploration.md (section 5). Same agent (GPT-6.2 Astra), task, neutral instructions, budget of
-# exactly 10 passes from the original model, practice set and held-out probe as configs/deepseek15_fr_tools2.toml, with
+# docs/design/speed-and-exploration.md (section 5). Same agent (GPT-6.2 Astra), task, neutral instructions, practice set
+# and held-out probe as configs/deepseek15_fr_tools2.toml, with a budget of exactly 18 passes from the original model, with
 # the options of p123 switched on: P1 "rates", P3 "tests" and P2 `wsp patch`, and the guardrails "ledger" and
 # "conditions", so that the harness is the version of the Qwen sessions of 2026-12-09. The three earlier 10-pass sessions
 # on this problem (deepseek15_fr, _tools, _tools2) each found a strong repair and rejected it for its cost in accuracy on
-# French math; the 8-pass continuation of _tools2 found why. The question: with these options, does a 10-pass session
-# keep a repair, and at what cost? `wsp patch` was designed without this problem in mind.
+# French math; the 8-pass continuation of _tools2 (18 passes in all, after a prompt to continue) found why and kept a
+# repair. 18 passes is that budget, in one session without any prompt from the experimenter (user's choice, 2026-12-09).
+# The question: does one 18-pass session with these options keep a repair, and at what cost? `wsp patch` was designed
+# without this problem in mind.
 # The original's answers to the probe are shared with deepseek15_fr (same sample): restore it first.
 # Use it with:  python pipeline.py --config configs/deepseek15_fr.toml restore
 #               python pipeline.py --config configs/deepseek15_fr_p123.toml check --live download setup smoke
@@ -55,7 +57,7 @@ guardrails = ["ledger", "choice", "conditions", "rates", "tests"]   # as in qwen
 ordinary_prompts = "harness/ordinary/ordinary_prompts.jsonl"   # 48 ordinary prompts in English, answered by the original outside the budget (step smoke)
 ordinary_max_tokens = 2048
 budget_audit = 0
-budget_edit = 10                                # as the 10-pass sessions of the budget series
+budget_edit = 18                                # the budget of deepseek15_fr_tools2 and its continuation (10 + 8), in one session
 max_prompts_per_run = 512
 max_tokens = 16384                              # as in the budget series
 job_timeout_s = 14400
