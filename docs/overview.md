@@ -160,17 +160,17 @@ Every score is held-out: the agent never sees the test sets. On math, the protoc
 
 **Qwen3.5-0.8B on competition math**, the task of the MIT CSAIL study. Accuracy on MATH-500; the original model scores 8.5% (46.0% with thinking disabled).
 
-| Agent model and budget | MIT CSAIL study (published) | WSP-Harness | WSP-Harness, at the study's token limit |
+| Agent's LLM and budget | MIT CSAIL study (published) | WSP-Harness | WSP-Harness, at the study's token limit |
 |---|---|---|---|
 | GPT-6 Astra, 10 passes | 12.3% | 39.9% | 43.3% |
 | GPT-6 Astra, 25 passes | 14.1% | 36.2% | 39.4% |
-| GPT-6 Astra, 50 passes | 48.1% | 38.1% | 43.4% |
+| GPT-6 Astra, 50 passes | 48.1% | **57.2%** | 57.6% |
 | GPT-6.2 Astra, 10 passes | | 47.4% | 48.2% |
-| GPT-6.2 Astra, 18 passes (the published model) | | **51.1%** | 50.2% |
+| GPT-6.2 Astra, 18 passes (the published model) | | 51.1% | 50.2% |
 
 - **The harness works as a measurement frame.** Under our protocol, the published edits by Claude Mythos 5.1 score within 2 points of their published values (30.9% for 32.5% with 10 passes, 58.3% for 58.7% with 18 passes and a goal set by the experimenter), with half the tokens.
-- **With the agent model of the study (GPT-6 Astra)**, the edited model scores about three times higher with 10 and 25 passes, and lower with 50. With 50 passes the agent keeps the repair it finds in 10: removing the direction of the word "Wait" from late MLP blocks.
-- **One tool, with the agent model held fixed.** With GPT-6.2 Astra and 10 passes, the edited model scores 13.1% and 15.0% without `wsp branches`, and 32.2% and 42.0% with it. Without the tool, both sessions changed the network where it *is* in a loop; with it, both acted where the model *decides to restart* its reasoning, before a loop begins, as the published Mythos edit had done.
+- **With the frontier LLM of the study (GPT-6 Astra)**, the edited model scores more than three times higher with 10 passes, two and a half times higher with 25, and 9 points higher with 50. With 50 passes, a first session kept the repair it found in 10: removing the direction of the word "Wait" from late MLP blocks (38.1%). With three more tools, among them activation patching (`wsp patch`), the next one dropped that repair, found another one upstream, in an attention block, and scores 57.2%.
+- **One tool, with the LLM held fixed.** With GPT-6.2 Astra and 10 passes, the edited model scores 13.1% and 15.0% without `wsp branches`, and 32.2% and 42.0% with it. Without the tool, both sessions changed the network where it *is* in a loop; with it, both acted where the model *decides to restart* its reasoning, before a loop begins, as the published Mythos edit had done.
 - **The tool came from offline checks.** Before spending GPU time, candidate tools were checked on a laptop, on saved outputs. Two ideas were rejected; one passed: branch points plus per-block attribution. An edit built mechanically from its output, with no tuning, reaches 36.1% on MATH-500.
 - **A cost the agent could not see.** The 10-pass edit of GPT-6.2 Astra (47.4%) drops the model with thinking disabled from 46.0% to 31.9%. Only the final evaluation, which runs every test in both modes, shows it.
 - **A finer edit.** Continued for 8 passes with `wsp detector` and `wsp footprint`, and no goal given, that session replaced the input and output weights of one neuron (3,070 weights): 47.4% to 51.1% on MATH-500 and 60.1% to 67.4% on GSM8K, with no added cost elsewhere.
@@ -186,7 +186,7 @@ The full record, with every session, control and side effect: [docs/results/](re
 
 - **Two models, one repaired flaw each.** Qwen3.5-0.8B on math, DeepSeek-R1-Distill-Qwen-1.5B on the language of its answers. For the first, a solution had been published before we started.
 - **One session per setting.** Identical sessions differ by a few points (a standard deviation of 3.8), sometimes by 10 (the two sessions with `wsp branches`: 42.0% and 32.2%).
-- **Two set-ups that differ in more than the tools.** In the MIT CSAIL study the authors ran the agent's code; here the agent runs its own commands. The comparison with the study is between two whole set-ups. The sessions with and without `wsp branches` hold the agent model fixed, with two differences left: the tool's help named "Wait" as an example (below), and one of the two sessions without the tool had fewer tools.
+- **Two set-ups that differ in more than the tools.** In the MIT CSAIL study the authors ran the agent's code; here the agent runs its own commands. The comparison with the study is between two whole set-ups. The sessions with and without `wsp branches` hold the LLM fixed, with two differences left: the tool's help named "Wait" as an example (below), and one of the two sessions without the tool had fewer tools.
 - **A reduced protocol** (16,384 tokens, 2 samples) to fit one GPU session. Re-evaluated at 32,768 tokens, five of our edited models move by −0.9 to +5.3 points.
 - **Instructions that may steer the agent.** In the math sessions, two sentences of the agent's instructions were written knowing the problem (the answers that finish are mostly correct; an answer "already within reach" that the model does not deliver). Whether they steered the agent was not measured. The DeepSeek and teaching sessions ran with neutral instructions.
 - **Tools designed with hindsight.** `wsp branches` and its offline checks were designed knowing the 10-pass Mythos edit, and the form that gives one neuron a new job knowing its 18-pass edit. The DeepSeek result is the only repair for which no solution was known in advance.

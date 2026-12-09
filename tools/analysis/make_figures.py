@@ -64,7 +64,7 @@ fig.text(0.03, 0.015,
          "protocol: 16,384 tokens, 2 samples per problem, 1,000 answers per model; standard errors about 2 points. One session per bar.\n"
          "² WSP-Harness with its basic tools, without wsp branches (a session with the extended tools: 13.1%).\n"
          "³ Edit published by K. Hardani (Keyvan.ai), measured here under this study's protocol (32.5% published).\n"
-         "⁴ Full harness. GPT-6 Astra is the agent model of the MIT CSAIL study. With the first version of the harness,\n"
+         "⁴ Full harness. GPT-6 Astra is the LLM behind the agent of the MIT CSAIL study. With the first version of the harness,\n"
          "   GPT-6.2 Astra reached 42.0% and 32.2% in two sessions (section 3.4).",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
 fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.31)
@@ -76,13 +76,13 @@ print("wrote", OUT / "math500_accuracy.png")
 # in WSP-Harness at the study's three budgets, and GPT-6.2 Astra in WSP-Harness at 10 and 18 passes. Keyvan.ai's
 # 18-pass edit is left out: its experimenter set the goal of passes 11 to 18.
 # Numbers: the MIT CSAIL post; docs/results/2026-12-03-budget-series.md; runs/Qwen3.5-0.8B-p10-18s and
-# runs/Qwen3.5-0.8B-p50-astra6-tools (eval-long).
+# runs/Qwen3.5-0.8B-p50-astra6-p123 (eval-long).
 from matplotlib.patches import Patch
 LIGHT = "#8dbaf0"                 # GPT-6 Astra in WSP-Harness
 groups = [("10 passes", [(12.3, GREY), (43.3, LIGHT), (48.2, ACCENT)]),
           ("18 passes", [(50.2, ACCENT)]),
           ("25 passes", [(14.1, GREY), (39.4, LIGHT)]),
-          ("50 passes", [(48.1, GREY), (43.4, LIGHT)])]
+          ("50 passes", [(48.1, GREY), (57.6, LIGHT)])]
 fig, ax = plt.subplots(figsize=(9.4, 5.4), dpi=220)
 fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
 W = 0.26
@@ -96,7 +96,7 @@ for g, (label, bars) in enumerate(groups):
 ax.axhline(48.1, color=TEXT2, lw=1.0, ls=(0, (4, 3)), zorder=2)
 ax.set_xticks(range(len(groups)))
 ax.set_xticklabels([g[0] for g in groups], fontsize=10.5, color=TEXT)
-ax.set_ylim(0, 60)
+ax.set_ylim(0, 66)
 ax.set_yticks(range(0, 61, 10))
 ax.set_yticklabels([str(v) for v in range(0, 61, 10)], family=MONO, fontsize=9.5, color=TEXT2)
 ax.yaxis.grid(True, color=GRID, lw=0.9, zorder=0)
@@ -115,8 +115,8 @@ fig.text(0.03, 0.895, "Qwen3.5-0.8B with thinking enabled · accuracy (%) · ans
          fontsize=10, color=TEXT2, ha="left")
 fig.text(0.03, 0.015,
          "¹ Published figures (MIT CSAIL, 4 samples per problem). Dashed line: its 50-pass result.\n"
-         "² 2 samples per problem; standard error about 2 points. The 18-pass model is the 10-pass GPT-6.2 Astra session continued\n"
-         "   for 8 passes with two more tools and no goal given (section 6); it is the published model.",
+         "² 2 samples per problem; standard error about 2 points. The 50-pass session had three more tools (section 4). The 18-pass model is\n"
+         "   the 10-pass GPT-6.2 Astra session continued for 8 passes with two more tools and no goal given (section 6); it is the published model.",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
 fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.2)
 fig.savefig(OUT / "math500_beyond_10.png", facecolor=SURFACE)

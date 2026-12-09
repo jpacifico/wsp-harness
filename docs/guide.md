@@ -7,7 +7,7 @@ This guide takes you through a first experiment step by step, then shows how to 
 - **A GPU server with native BF16** (compute capability 8.0 or more): an NVIDIA A100 80 GB or H100, on which every session of the experiments ran. A T4 will not work. The 25- and 50-pass configurations require 80 GB (`min_gpu_gb = 75`), like the sessions they are compared with.
 - **Linux with Python 3.11 or later**, or a Google Colab runtime with such a GPU.
 - **For agent sessions, a machine where the Codex sandbox can work.** The sandbox isolates every command the agent runs with Linux user namespaces, the mechanism containers themselves are built on. An unprivileged Docker container, such as a RunPod pod, does not allow a process inside it to create them, even as root, so the sandbox fails there and `check` refuses to start a session. Use a virtual machine, a dedicated server or Colab, where `check --live` passed. Turning the sandbox off (`sandbox = "danger-full-access"`) would let the agent write anywhere, including the harness and its budget: the rules would then hold only through the instructions and the `review` step, which is not enough for results meant to be published. Steps without an agent (evaluations, `probe`, `eval-refs`) run in any container (section 2, "On RunPod").
-- **An OpenAI account with access to the agent model through the Codex CLI** (the configurations use GPT-6.2 Astra). The agent session is billed to that account; a 10-pass session used about 70,000 output tokens and 16 to 22 million input tokens, almost all served from the cache.
+- **An OpenAI account with access to the agent's LLM through the Codex CLI** (the configurations use GPT-6.2 Astra). The agent session is billed to that account; a 10-pass session used about 70,000 output tokens and 16 to 22 million input tokens, almost all served from the cache.
 - **Optional:** a Hugging Face account and a write token, only to publish an edited model; a Google Drive (on Colab) for the backups.
 
 Timings measured on one A100 80 GB with the math task: about 1 h 30 for a 10-pass agent session, and a few minutes to about an hour per evaluated model, depending on the evaluation sets (the original model, whose answers loop to the length limit, is the slowest).
@@ -99,7 +99,7 @@ Copy the closest configuration and change what you need. The fields you will tou
 |---|---|
 | Where the experiment lives on the server (one folder per experiment) | `[paths] root`, `backup_dir`, `runs_folder` |
 | The model to edit | `[models] target`, `revision`, `base`, `notes` (architecture facts given to the agent) |
-| The agent model and effort | `[astra] model`, `reasoning` |
+| The agent's LLM and reasoning effort | `[astra] model`, `reasoning` |
 | The task | `[astra] edit_prompt` (a file in [prompts/](../prompts/)), `criterion` |
 | The budget | `[harness] budget_edit`; `[astra] full_budget = true` to make the session last until every pass is used (the agent is resumed in the same conversation if it stops, at most `max_resumes` times); `max_session_min` for the session's time limit |
 | The agent's rules and tool descriptions | `[astra] agents_template`: [harness/AGENTS.md](../harness/AGENTS.md) by default; [harness/AGENTS_neutral.md](../harness/AGENTS_neutral.md) has the same tools described without hints about any solution, with examples on unrelated problems |
@@ -137,7 +137,7 @@ See [architecture.md, section 9](architecture.md#9-adding-a-tool): a script in [
 | A Colab cell stays at `[ ]` and nothing happens | The notebook is not connected to the Colab server: in VS Code, "Notebook: Select Notebook Kernel", then your existing Colab server; if nothing is offered, "Developer: Reload Window" and try again. The server keeps running meanwhile |
 | `check` fails on the GPU compute test | Some cloud GPUs compute wrong results in Triton kernels without any error. Take another server |
 | `check` refuses the GPU | Not enough memory for this configuration (`min_gpu_gb`), or no native BF16 |
-| `check --live` fails on Codex | Run `codex login --device-auth` again; check that the agent model is available to your account |
+| `check --live` fails on Codex | Run `codex login --device-auth` again; check that the agent's LLM is available to your account |
 | `check` fails on the Codex sandbox | The machine is probably an unprivileged container (a RunPod pod, for example), which forbids the user namespaces the sandbox needs. Do not turn the sandbox off: run agent sessions on a virtual machine, a dedicated server or Colab (section 1) |
 | A step failed | `log --lines 80` shows why; fix the cause and run `all` again: what is done is skipped |
 | The agent stopped before the end of its budget | Look at the end of its session log in `wsp_harness/logs/`: time limit (`max_session_min`), usage limit of the account, or an error |

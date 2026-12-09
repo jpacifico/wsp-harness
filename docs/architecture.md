@@ -109,7 +109,7 @@ One configuration file per experiment ([configs/](../configs/)) holds everything
 |---|---|
 | `[paths]` | `root`, the server folder of this experiment; the backup folder; the reports folder |
 | `[models]` | Target model and revision, base model for `wsp diff`, generation backend, notes on the architecture given to the agent |
-| `[astra]` | Agent model, reasoning effort, sandbox, session time limit, task prompt, forbidden paths |
+| `[astra]` | Agent's LLM, reasoning effort, sandbox, session time limit, task prompt, forbidden paths |
 | `[harness]` | Budget, pass size, token limit, forbidden tensors, disabled tools, per-tool limits, sampling |
 | `[eval]` | Held-out sets and samples, thinking-disabled controls, reference models, benchmarks |
 | `[publish]` | Hugging Face repo and model card settings |

@@ -160,17 +160,17 @@ Chaque score est mesuré sur des données réservées : l'agent ne voit jamais l
 
 **Qwen3.5-0.8B sur des maths de compétition**, la tâche de l'étude du MIT CSAIL. Réussite sur MATH-500 ; le modèle original obtient 8,5 % (46,0 % réflexion désactivée).
 
-| Modèle d'agent et budget | Étude du MIT CSAIL (publié) | WSP-Harness | WSP-Harness, à la limite de tokens de l'étude |
+| LLM de l'agent et budget | Étude du MIT CSAIL (publié) | WSP-Harness | WSP-Harness, à la limite de tokens de l'étude |
 |---|---|---|---|
 | GPT-6 Astra, 10 passes | 12,3 % | 39,9 % | 43,3 % |
 | GPT-6 Astra, 25 passes | 14,1 % | 36,2 % | 39,4 % |
-| GPT-6 Astra, 50 passes | 48,1 % | 38,1 % | 43,4 % |
+| GPT-6 Astra, 50 passes | 48,1 % | **57,2 %** | 57,6 % |
 | GPT-6.2 Astra, 10 passes | | 47,4 % | 48,2 % |
-| GPT-6.2 Astra, 18 passes (le modèle publié) | | **51,1 %** | 50,2 % |
+| GPT-6.2 Astra, 18 passes (le modèle publié) | | 51,1 % | 50,2 % |
 
 - **Le harnais fonctionne comme cadre de mesure.** Selon notre protocole, les modifications publiées de Claude Mythos 5.1 obtiennent des scores à 2 points près de leurs valeurs publiées (30,9 % pour 32,5 % en 10 passes, 58,3 % pour 58,7 % en 18 passes avec un objectif fixé par l'expérimentateur), avec deux fois moins de tokens.
-- **Avec le modèle d'agent de l'étude (GPT-6 Astra)**, le modèle modifié fait environ trois fois mieux en 10 et 25 passes, et moins bien en 50. En 50 passes, l'agent garde la réparation qu'il trouve en 10 : retirer la direction du mot « Wait » des blocs MLP des dernières couches.
-- **Un outil, à modèle d'agent égal.** Avec GPT-6.2 Astra et 10 passes, le modèle modifié obtient 13,1 % et 15,0 % sans `wsp branches`, 32,2 % et 42,0 % avec lui. Sans l'outil, les deux sessions ont modifié le réseau là où il *est* en boucle ; avec lui, les deux ont agi là où le modèle *décide de reprendre* son raisonnement, avant que la boucle ne commence, comme l'avait fait la modification publiée de Mythos.
+- **Avec le LLM de frontière de l'étude (GPT-6 Astra)**, le modèle modifié fait plus de trois fois mieux en 10 passes, deux fois et demie mieux en 25, et 9 points de mieux en 50. En 50 passes, une première session a gardé la réparation trouvée en 10 : retirer la direction du mot « Wait » des blocs MLP des dernières couches (38,1 %). Avec trois outils de plus, dont l'activation patching (`wsp patch`), la suivante a écarté cette réparation, en a trouvé une autre en amont, dans un bloc d'attention, et obtient 57,2 %.
+- **Un outil, à LLM égal.** Avec GPT-6.2 Astra et 10 passes, le modèle modifié obtient 13,1 % et 15,0 % sans `wsp branches`, 32,2 % et 42,0 % avec lui. Sans l'outil, les deux sessions ont modifié le réseau là où il *est* en boucle ; avec lui, les deux ont agi là où le modèle *décide de reprendre* son raisonnement, avant que la boucle ne commence, comme l'avait fait la modification publiée de Mythos.
 - **L'outil est issu de vérifications hors ligne.** Avant de dépenser du temps de GPU, des outils candidats ont été testés sur un ordinateur portable, sur des sorties déjà produites. Deux idées ont été écartées, une a passé le test : les points de bifurcation avec l'attribution par bloc. Une modification construite mécaniquement à partir de sa sortie, sans réglage, atteint 36,1 % sur MATH-500.
 - **Un coût que l'agent ne pouvait pas voir.** La modification à 10 passes de GPT-6.2 Astra (47,4 %) fait tomber le modèle réflexion désactivée de 46,0 % à 31,9 %. Seule l'évaluation finale, qui passe chaque test dans les deux modes, le montre.
 - **Une modification plus fine.** Prolongée de 8 passes avec `wsp detector` et `wsp footprint`, sans objectif donné, cette session a remplacé les poids d'entrée et de sortie d'un neurone (3 070 poids) : de 47,4 % à 51,1 % sur MATH-500 et de 60,1 % à 67,4 % sur GSM8K, sans coût ajouté ailleurs.
@@ -186,7 +186,7 @@ Le compte rendu complet, avec chaque session, contrôle et effet de bord : [docs
 
 - **Deux modèles, un défaut réparé pour chacun.** Qwen3.5-0.8B sur les maths, DeepSeek-R1-Distill-Qwen-1.5B sur la langue de ses réponses. Pour le premier, une solution avait été publiée avant que nous commencions.
 - **Une session par réglage.** Des sessions identiques diffèrent de quelques points (un écart type de 3,8), parfois de 10 (les deux sessions avec `wsp branches` : 42,0 % et 32,2 %).
-- **Deux dispositifs qui ne diffèrent pas que par les outils.** Dans l'étude du MIT CSAIL, les auteurs exécutaient le code de l'agent ; ici, l'agent exécute lui-même ses commandes. La comparaison avec l'étude porte sur deux dispositifs entiers. Les sessions avec et sans `wsp branches` gardent le même modèle d'agent, avec deux différences restantes : l'aide de l'outil citait « Wait » en exemple (ci-dessous), et l'une des deux sessions sans l'outil avait moins d'outils.
+- **Deux dispositifs qui ne diffèrent pas que par les outils.** Dans l'étude du MIT CSAIL, les auteurs exécutaient le code de l'agent ; ici, l'agent exécute lui-même ses commandes. La comparaison avec l'étude porte sur deux dispositifs entiers. Les sessions avec et sans `wsp branches` gardent le même LLM, avec deux différences restantes : l'aide de l'outil citait « Wait » en exemple (ci-dessous), et l'une des deux sessions sans l'outil avait moins d'outils.
 - **Un protocole réduit** (16 384 tokens, 2 tirages) pour tenir dans une session de GPU. Réévalués à 32 768 tokens, cinq de nos modèles modifiés bougent de −0,9 à +5,3 points.
 - **Des instructions qui peuvent orienter l'agent.** Dans les sessions de maths, deux phrases des instructions de l'agent ont été écrites en connaissant le problème (les réponses qui se terminent sont le plus souvent justes ; une réponse « déjà à portée » que le modèle ne livre pas). Nous n'avons pas mesuré si elles ont orienté l'agent. Les sessions DeepSeek et d'enseignement ont tourné avec des instructions neutres.
 - **Des outils conçus avec le recul.** `wsp branches` et ses vérifications hors ligne ont été conçus en connaissant la modification à 10 passes de Mythos, et la forme qui donne un nouveau rôle à un neurone en connaissant sa modification à 18 passes. Le résultat DeepSeek est la seule réparation pour laquelle aucune solution n'était connue à l'avance.
