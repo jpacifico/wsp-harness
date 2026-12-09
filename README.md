@@ -87,7 +87,7 @@ A pass is at most 512 generated answers or 1,024 teacher-forced texts, as in the
 
 ## Quick start
 
-On a Linux machine with an A100 or L4 GPU (BF16 is required, so a T4 will not work):
+On a Linux machine with an A100 80 GB or H100 GPU (every session of the experiments ran on 80 GB; BF16 is required, so a T4 will not work):
 
 ```bash
 bash install.sh                                              # once per machine

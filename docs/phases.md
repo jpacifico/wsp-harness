@@ -42,7 +42,7 @@ The candidate edits tried this way are kept in `wsp_harness/tries/` and checked 
 ## 1. `check`: is the machine ready?
 
 - **What happens:**
-  - checks that an NVIDIA GPU is visible and supports BF16 (an A100 or L4 does; a T4 does not), and that it computes correctly (a matrix product and a Triton kernel: some servers return wrong results without any error);
+  - checks that an NVIDIA GPU is visible and supports BF16 (an A100 or H100 does; a T4 does not), and that it computes correctly (a matrix product and a Triton kernel: some servers return wrong results without any error);
   - checks that the generation engine (vLLM) can be imported;
   - checks that the Codex CLI is installed and signed in with ChatGPT;
   - tests the Codex sandbox: writing to `wsp/` must work, writing to `wsp_harness/` must be refused.

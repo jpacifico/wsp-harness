@@ -42,7 +42,7 @@ Les modifications candidates essayées ainsi sont conservées dans `wsp_harness/
 ## 1. `check` : la machine est-elle prête ?
 
 - **Ce qui se passe :**
-  - vérifie qu'un GPU NVIDIA est visible et gère le BF16 (une A100 ou une L4 oui ; une T4 non), et qu'il calcule juste (un produit de matrices et un noyau Triton : certains serveurs donnent des résultats faux sans aucune erreur) ;
+  - vérifie qu'un GPU NVIDIA est visible et gère le BF16 (une A100 ou une H100 oui ; une T4 non), et qu'il calcule juste (un produit de matrices et un noyau Triton : certains serveurs donnent des résultats faux sans aucune erreur) ;
   - vérifie que le moteur de génération (vLLM) s'importe ;
   - vérifie que la CLI Codex est installée et connectée avec ChatGPT ;
   - teste le bac à sable de Codex : écrire dans `wsp/` doit marcher, écrire dans `wsp_harness/` doit être refusé.
