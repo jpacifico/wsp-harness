@@ -100,10 +100,10 @@ gen_tasks = []                                  # IFEval is in math_sets (thinki
 limit = 300
 reuse_generations_from = ["/content/qwen35", "/content/qwen35_p50b"]   # the original's answers, generated once and shared: MATH-500 (28 Nov), full GSM8K and IFEval (p50b); restore these experiments first on a new server
 
-[eval_long]                                     # the three sets of the main evaluation at MIT CSAIL's token limit (step eval-long), apart from it
-sets = ["math500", "gsm8k", "ifeval"]           # GSM8K and IFEval added on 2026-12-09, after MATH-500: MIT CSAIL reports both at 32,768 tokens
+[eval_long]                                     # MATH-500 at MIT CSAIL's token limit (step eval-long), apart from the main evaluation
+sets = ["math500"]                              # MATH-500 only: MIT CSAIL's 25-pass figure (14.1%) is on it; GSM8K and IFEval stay at 16,384 tokens, as at 32,768 tokens the p10 model took over 2 h on GSM8K alone
 max_tokens = 32768
-samples = { math500 = 2, gsm8k = 2, ifeval = 2 }   # as in the main evaluation
+samples = { math500 = 2 }                       # as in the main evaluation
 original = false                                # the original is not rerun: MIT CSAIL's 7.9%, 13.8% and 21.0% at 32,768 tokens
 
 [publish]
