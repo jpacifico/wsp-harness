@@ -6,7 +6,7 @@ Writing rules: introduce every actor and concept before using it; always name th
 (original or edited; thinking enabled or disabled); no project shorthand.
 -->
 
-# Fanning the Sparks of Weight-Space Programming
+# WSP-Harness: Fanning the Sparks of Weight-Space Programming
 
 **WSP-Harness is an open harness that makes weight-space programming more efficient, measurable and transferable: an AI agent edits a model's weights in it, without training, with tools meant to find where to act and a strict frame to measure what each edit is worth. With the same frontier LLM as the MIT CSAIL study that launched this field, the edited Qwen3.5-0.8B reaches the study's best MATH-500 score with half the budget, and goes 9 points above it with the same budget. The same harness applies well beyond this case: changing the behaviour of a small DeepSeek so that it answers better in French, and opening prospects for learning without training.**
 

@@ -1,6 +1,6 @@
-# Fanning the Sparks of Weight-Space Programming: protocol and session details
+# WSP-Harness: Fanning the Sparks of Weight-Space Programming. Protocol and session details
 
-This page goes with the article [*Fanning the Sparks of Weight-Space Programming*](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming). It holds what the article leaves out to stay short: the full protocol, the earlier sessions on the math case, the tools each session had, the checks made before and around the sessions, and the configuration file of each session. Section numbers refer to the article. The complete records are in [docs/results](../results/) and [docs/design](../design/).
+This page goes with the article [*WSP-Harness: Fanning the Sparks of Weight-Space Programming*](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming). It holds what the article leaves out to stay short: the full protocol, the earlier sessions on the math case, the tools each session had, the checks made before and around the sessions, and the configuration file of each session. Section numbers refer to the article. The complete records are in [docs/results](../results/) and [docs/design](../design/).
 
 ## The protocol in detail
 

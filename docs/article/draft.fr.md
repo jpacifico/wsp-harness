@@ -4,7 +4,7 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 (original ou modifié ; réflexion activée ou désactivée) ; aucun raccourci propre au projet.
 -->
 
-# Attiser les étincelles de la programmation dans l'espace des poids
+# WSP-Harness : Attiser les étincelles de la programmation dans l'espace des poids
 
 **WSP-Harness est un harnais ouvert qui rend la programmation dans l'espace des poids plus efficace, mesurable et transposable : un agent IA y modifie les poids d'un modèle, sans entraînement, avec des outils pensés pour trouver où agir et un cadre strict pour mesurer ce que vaut chaque modification. Avec le même LLM de frontière que l'étude du MIT CSAIL qui a lancé ce domaine, Qwen3.5-0.8B modifié atteint le meilleur score de l'étude sur MATH-500 avec la moitié du budget, et le dépasse de 9 points à budget égal. Le même harnais s'applique bien au-delà : modifier le comportement d'un petit DeepSeek pour qu'il réponde mieux en français, et ouvrir des perspectives d'apprentissage sans entraînement.**
 
