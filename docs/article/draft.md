@@ -21,7 +21,7 @@ Wait, $k^2$ is a perfect square.
 An AI agent, powered by a recent frontier LLM, can repair this flaw by reading the model's weights and editing a few of them by hand, without any training. This is called **weight-space programming**, and a [study from MIT CSAIL](https://rikiyat.github.io/blog/weight-space-programming/) showed in November 2026 that it was possible. Its protocol also set the rules: the agent may run the model only in batches, called *passes*, whose number is fixed in advance (section 1.2). But it can take many passes: in that study, the agent barely improved the model with 10 or 25 passes, and reached 48.1% with 50 on competition math problems (MATH-500). A few days later, a [report by Keyvan.ai](https://doi.org/10.5281/zenodo.24036187) showed that 10 passes can be enough to go much further: its agent, built on Claude Mythos 5.1, reached 32.5%. A second problem: an edit made for one behaviour can degrade others without anyone noticing. **I built WSP-Harness, an open harness, for these two problems: tried and tested tools, meant to let the agent spend its passes on the problem instead of building its own instruments, and a strict measurement frame, kept out of the agent's reach.**
 
 - **Finding where to act.** With the study's own LLM (GPT-6 Astra), at the study's limit of 32,768 tokens per answer, the edited model reaches 35.7% with 10 passes, against 12.3% in the study, 49.6% with 25, against 14.1%, and 57.6% with 50, against 48.1%. With half the budget, it is at the level the study reaches with 50 passes.
-- **Seeing what an edit costs.** Two of these edits cost 4 to 5 points when the model is used without its reasoning phase ("thinking disabled"); the 25-pass edit, a single neuron, has no measurable cost. An earlier edit, at 47.4% with thinking enabled, took that mode from 46.0% down to 31.9%: a cost the agent could not see, and that my evaluation shows.
+- **Seeing what an edit costs.** Two of these edits cost 4 to 5 points when the model is used without its reasoning phase ("thinking disabled"); the 25-pass edit, a single neuron, has no measurable cost. My evaluation shows it because it runs every test in both modes.
 - **Doing it again elsewhere.** DeepSeek-R1-Distill-Qwen-1.5B, asked in French, often answers in English. Three sessions found a fix and rejected it themselves, because it degraded the math. Continuing the third, the agent found why, and acted only on the start of the final answer: French final answers go from 27% to 75% on general questions, with no measurable loss of accuracy.
 - **Learning without training.** In the results above, the model already had the ability, and the edit removed an obstacle. I also asked an agent to teach a model five facts it does not know, taken from fantasy novels. In 10 passes and 14 neurons, the model recalls them four times out of five on questions it has never seen, leaving almost everything else intact.
 
@@ -41,17 +41,9 @@ A language model's behaviour is set by its weights, learned during training. Whe
 
 The change touches a few percent of the weights at most. It can be read, checked and undone: it is closer to surgery than to retraining. And nothing is trained: as in the MIT CSAIL study, examples serve to diagnose and to evaluate, never to fit the weights.
 
-A common kind of change is removing a *direction*. Inside the network, each word being processed is represented by a vector, which every layer reads and adds to through its two blocks, an attention block and an MLP block. Some behaviours correspond to one direction in that vector space. A word of the vocabulary has one too: the direction to write along to make that word more likely. If a block's output matrix is changed so that it can no longer write along that direction, the block can no longer push the model directly toward that behaviour (other blocks still can). In equations, for a unit direction *u* and an output matrix *W*, the change is W' = W − u (uᵀW). This kind of change acts at every word.
+A common kind of change is removing a *direction*. Inside the network, each word being processed is represented by a vector, which every layer reads and adds to through its two blocks, an attention block and an MLP block. Some behaviours correspond to one direction in that vector space. A word of the vocabulary has one too: the direction to write along to make that word more likely. If a block's output matrix is changed so that it can no longer write along that direction, the block can no longer push the model directly toward that behaviour (other blocks still can). In equations, for a unit direction *u* and an output matrix *W*, the change is W' = W − u (uᵀW). With a factor larger than one in front of u (uᵀW), the block writes the opposite of that direction: the direction is reversed, not just removed. This kind of change acts at every word.
 
-A second kind acts only in a chosen situation: giving one neuron a new job. A neuron that was almost never active is made to read a signal, a direction of the model's internal state: above a threshold, it writes toward a chosen word; below it, it writes nothing.
-
-| | Changing a direction in a block's output | Giving one neuron a new job |
-|---|---|---|
-| Weights changed | most of a matrix, each a little (millions) | the input and output weights of one neuron (about 3,000) |
-| When it acts | at every word | only when the neuron's signal is above its threshold |
-| Main risk | side effects wherever that direction is used for something else | firing at the wrong moment |
-
-A neuron is not rewritten as such: its activation function never changes. What is replaced is what it listens to (its input weights) and what it writes (its output weights). The threshold comes from the activation function itself, which lets almost nothing through below zero: the input weights are set so that the signal crosses zero at the chosen level.
+A second kind acts only in a chosen situation: giving one neuron a new job. A neuron that was almost never active is made to read a signal, a direction of the model's internal state: above a threshold, it writes toward a chosen word; below it, it writes nothing. Only its input and output weights are replaced, about 3,000 in all, where the first kind changes most of a matrix. The first kind acts at every word, with side effects wherever the direction is used for something else; the second acts only when its signal is above the threshold, and its risk is to fire at the wrong moment.
 
 ### 1.2 The MIT CSAIL study and its test case
 
@@ -120,9 +112,9 @@ Three remarks. All but `wsp fork` generate nothing: they reread existing texts, 
 
 **How to read the numbers.** Every score is that of a model under study, original or edited by an agent. Unless stated otherwise, it is on MATH-500 with thinking enabled. A *standard error* measures the uncertainty due to the choice of questions (a difference larger than about two standard errors is very unlikely to come from it), not the variation between sessions; it is about 2 points for a score on MATH-500. Each setting was run once, except one that I repeated four times on an earlier version of the harness: standard deviation 3.8 points (section 3.1). A difference of a few points between two sessions says nothing.
 
-**Two frontier LLMs**, run as agents through OpenAI's Codex CLI, as in the MIT CSAIL study: **GPT-6 Astra**, the study's own (section 3), and **GPT-6.2 Astra**, the current version when I started (sections 4 to 6, and one comparison in section 3.2).
+**Two frontier LLMs**, run as agents through OpenAI's Codex CLI, as in the MIT CSAIL study: **GPT-6 Astra**, the study's own (section 3), and **GPT-6.2 Astra**, the current version when I started (sections 5 and 6, and one comparison in section 3.2).
 
-## 3. The same frontier LLM as the MIT CSAIL study: 36%, 50% and 58% on MATH-500, against 12%, 14% and 48%
+## 3. The same frontier LLM as the MIT CSAIL study
 
 The first question is the most direct one. The agent of the MIT CSAIL study was powered by GPT-6 Astra: what does that same model achieve when it works in WSP-Harness, on the same task?
 
@@ -143,13 +135,13 @@ MATH-500 with thinking enabled, at the study's limit of 32,768 tokens. The MIT C
 
 **In WSP-Harness, an agent built on the same LLM does nearly three times better with 10 passes, three and a half times better with 25, and 9.5 points better with 50. With 25 passes, half the budget, it is at the level of the study's 50-pass result: 49.6% against 48.1%, a gap within the noise.** On the study's two other benchmarks, where the original model scores 13.6% (GSM8K) and 20.1% (IFEval), the 50-pass model scores 71.9% on GSM8K against 67.1%, and stays below the study on IFEval: 56.2% against 62.3%. The 10-pass and 25-pass models are measured on these two at 16,384 tokens: the first scores 52.0% on GSM8K against 25.7%, and 41.3% on IFEval against 49.0%; the second, 58.3% against 25.1%, and 57.0% against 39.9%.
 
-Each figure is one session, and sessions vary: four identical 11-pass sessions of GPT-6 Astra, on an earlier version of the harness, gave a standard deviation of 3.8 points. The gaps with the study are well beyond that; a difference of a few points between two of my sessions is not.
+Each figure comes from a single session, and the score varies from one session to the next. On an earlier version of the harness, four 11-pass sessions run identically with GPT-6 Astra range from 30.8% to 39.4% (standard deviation 3.8 points). The gaps with the study are far larger than this variation; a few points of difference between two of my sessions prove nothing.
 
 ![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled by pass budget, at 32,768 tokens. Edited by GPT-6 Astra in the MIT CSAIL study (published): 12.3% with 10 passes, 14.1% with 25, 48.1% with 50. Edited by GPT-6 Astra in WSP-Harness: 35.7% with 10 passes, 49.6% with 25, 57.6% with 50.](figures/math500_by_budget.png)
 
 ### 3.2 Ten passes: where does the model hesitate?
 
-The agent starts from the first question of section 2.2: where, in a looping answer, could the model still have gone either way, and which block of the network sent it back to "Wait"?
+After measuring the original model, the agent uses `wsp branches` (section 2.2) to ask this question: where, in a looping answer, could the model still have gone either way, and which block of the network sent it back to "Wait"?
 
 Here is what the agent did with its ten passes, from its own notes (scores on practice problems, not on the final test):
 
@@ -174,9 +166,23 @@ It touches one matrix, 0.40% of the weights. At strength 6, it does more than re
 
 **Is it really the tool?** Many things differ between the study's agent and mine. With one LLM (GPT-6.2 Astra) and an earlier version of the harness, two 10-pass sessions without `wsp branches` scored 13.1% and 15.0%, and two with it 32.2% and 42.0% (at 16,384 tokens). Two caveats: in these two sessions the tool's help gave "Wait" as an example, and I designed the tool knowing the Keyvan.ai edit ([session details](https://github.com/jpacifico/wsp-harness/blob/main/docs/article/details.md)).
 
-### 3.3 Fifty passes: upstream of the word
+### 3.3 Twenty-five passes: one neuron, and how the agent got there
 
-**With 50 passes, the edited model scores 57.6% on MATH-500, where the study's scores 48.1%.** The agent starts like the 10-pass one, then goes further: it tests the "Wait" repair, drops it, and looks for what feeds the loop upstream. For that it uses `wsp patch` (section 2.2), which shows the blocks that act through later blocks, not only those that write the word directly.
+**With 25 passes, the edited model scores 49.6% on MATH-500, where the study's scores 14.1%. The edit is a single neuron: 3,070 weights. More than the score, it is the way the agent got there that matters.**
+
+From its notes (scores on practice problems):
+
+1. **It set aside the edits that change a direction.** `wsp branches` pointed to the attention block of layer 19. Activation patching (`wsp patch`, section 2.2) gave that block no effect of its own, and showed an effect spread over several blocks (attention 14, 21 and 22, MLP 18). In a short test (48 problems, answers limited to 4,096 tokens), removing or reversing a "Wait" direction in that block or in the last MLP block did not get the model out of its loops: 5 right answers at best, against 4 for the original. The 10-pass session had kept an edit of this kind, at a much higher strength and measured on full-length answers (section 3.2).
+2. **It gave one neuron a new job, to act in the loop state.** With `wsp detector`, it looked for a direction that recognises the positions where the model restarts the same check. The neuron it chose, in the last layer, was almost never active: above the detector's threshold, it now pushes toward the marker that ends the reasoning.
+3. **It froze its candidate after 15 passes, then checked it in two ways.** An ablation first: silencing the original neuron without giving it anything to write repairs nothing (12 right answers out of 32, against 16 for the original), while the neuron with its new job gives 22. The gain comes from what the neuron writes in the loop state. Then `wsp footprint`: on 96 ordinary texts supplied by the harness, half of them written with thinking disabled, the only notable changes are in 4 texts that themselves contain repeated checks.
+4. **It confirmed the candidate four times on problems it had never used.** Over the four tests, 448 distinct problems: from 8.8% to 51.2% of right answers, 219 answers fixed, 2 broken.
+5. **It wrote down what the edit does not repair.** In its words, the repair is "incomplete": some loops escape it, and in its last test 7 answers of 256 end their reasoning at once and fail.
+
+**The final evaluation finds no cost elsewhere.** At 16,384 tokens, the edit fixes 397 answers of MATH-500 and breaks 9. With thinking disabled, the model scores 47.8% against 46.0% for the original (section 4), and the general benchmarks do not move (ARC-Challenge, HellaSwag, WinoGrande, MMLU). The edit changes 0.00035% of the weights, against 0.016% for the study's 50-pass edit and 0.23% for my 50-pass edit (section 3.4). One caveat: this form of edit and the tool that prepares it were designed knowing the edit published by Keyvan.ai, which ends the reasoning with neurons of the same layer (section 7).
+
+### 3.4 Fifty passes: upstream of the word
+
+**With 50 passes, the edited model scores 57.6% on MATH-500, where the study's scores 48.1%.** The agent starts like the 10-pass one, then goes further: it tests the "Wait" repair, drops it, and looks for what feeds the loop upstream. For that it uses `wsp patch`, which shows the blocks that act through later blocks, not only those that write the word directly.
 
 From the agent's notes (scores on practice problems):
 
@@ -188,20 +194,6 @@ From the agent's notes (scores on practice problems):
 
 At 16,384 tokens, where the original model was measured too, the edit fixes 489 of the 1,000 MATH-500 answers (two per problem) and breaks 2. It changes 0.23% of the weights, against 0.016% for the study's edit. One caveat: I added `wsp patch` after an earlier 50-pass session that had stopped at the "Wait" repair, and knowing where the study's edit acts (section 7).
 
-### 3.4 Twenty-five passes: one neuron, and how the agent got there
-
-**With 25 passes, the edited model scores 49.6% on MATH-500, where the study's scores 14.1%. The edit is a single neuron: 3,070 weights. More than the score, it is the way the agent got there that matters.**
-
-From its notes (scores on practice problems):
-
-1. **It set aside the edits that change a direction.** `wsp branches` pointed to the attention block of layer 19. Activation patching gave that block no effect of its own, and showed an effect spread over several blocks (attention 14, 21 and 22, MLP 18). In a short test (48 problems, answers limited to 4,096 tokens), removing a "Wait" direction from that block or from the last MLP block did not get the model out of its loops: 5 right answers at best, against 4 for the original. The 10-pass session had kept an edit of this kind, at a much higher strength and measured on full-length answers (section 3.2).
-2. **It built a neuron that acts in the loop state.** With `wsp detector`, it looked for a direction that recognises the positions where the model restarts the same check, and gave a new job to one neuron of the last layer that was almost never active: above the detector's threshold, it pushes toward the marker that ends the reasoning.
-3. **It froze its candidate after 15 passes, then checked it in two ways.** An ablation first: silencing the original neuron without giving it anything to write repairs nothing (12 right answers out of 32, against 16 for the original), while the neuron with its new job gives 22. The gain comes from what the neuron writes in the loop state. Then `wsp footprint`: on 96 ordinary texts supplied by the harness, half of them written with thinking disabled, the only notable changes are in 4 texts that themselves contain repeated checks.
-4. **It confirmed the candidate four times on problems it had never used.** Over the four tests, 448 distinct problems: from 8.8% to 51.2% of right answers, 219 answers fixed, 2 broken.
-5. **It wrote down what the edit does not repair.** In its words, the repair is "incomplete": some loops escape it, and in its last test 7 answers of 256 end their reasoning at once and fail.
-
-**The final evaluation finds no cost elsewhere.** At 16,384 tokens, the edit fixes 397 answers of MATH-500 and breaks 9. With thinking disabled, the model scores 47.8% against 46.0% for the original (section 4), and the general benchmarks do not move (ARC-Challenge, HellaSwag, WinoGrande, MMLU). The edit changes 0.00035% of the weights, against 0.016% for the study's 50-pass edit and 0.23% for the one of section 3.3. One caveat: this form of edit and the tool that prepares it were designed knowing the edit published by Keyvan.ai, which ends the reasoning with neurons of the same layer (section 7).
-
 **Three budgets, three repairs: a direction reversed where the word is written, one neuron that ends the reasoning, a correction upstream of the word.** These scores are those of the mode the agent targets. What do the edits do to the other one?
 
 ## 4. What an edit costs: measuring both modes
@@ -211,16 +203,17 @@ From its notes (scores on practice problems):
 | Qwen3.5-0.8B on MATH-500, at 16,384 tokens | Thinking enabled | Thinking disabled |
 |---|---|---|
 | Original model | 8.5% | 46.0% |
-| Edited in 10 passes (section 3.2) | 33.3% | 41.3% |
-| Edited in 25 passes (section 3.4) | 47.3% | **47.8%** |
-| Edited in 50 passes (section 3.3) | 57.2% | 41.8% |
-| Edited in 10 passes by GPT-6.2 Astra, in an earlier session | 47.4% | **31.9%** |
+| Edited in 10 passes (section 3.2) | 33.3% | **41.3%** |
+| Edited in 25 passes (section 3.3) | 47.3% | 47.8% |
+| Edited in 50 passes (section 3.4) | 57.2% | **41.8%** |
 
-The 10-pass and 50-pass edits of section 3 cost 4 to 5 points. The 25-pass edit has no measurable cost: 47.8% against 46.0% for the original model. Its agent is the only one of the three that pointed `wsp footprint` at texts written with thinking disabled. The last row is what taught me to look. With a newer LLM, GPT-6.2 Astra, a 10-pass session reached 47.4% with thinking enabled, and its edit cost 14 points with thinking disabled (21 on GSM8K). It did not only remove part of the push toward "Wait": it also added a push to conclude, in proportion to how much the model's state looked like a repeated calculation. With no threshold, such an edit acts a little at every word, in every mode. With thinking disabled there is no reasoning to end, and 23% of the MATH-500 answers then contain a stray end-of-reasoning marker.
+**The 10-pass and 50-pass edits cost 4 to 5 points in the mode they were not made for.** With thinking disabled, the 10-pass edit fixes 90 answers and breaks 137; the 50-pass edit fixes 86 and breaks 128. Each loss is about three standard errors. Both edits include a change of the first kind (section 1.1), which acts at every word, in every mode.
 
-**The agent could not see this cost.** Its target was the thinking mode, and none of its tools then looked at the other one: `wsp footprint` was added afterwards. I take two things from this. A score in the targeted mode is not enough to judge an edit: the two figures must always be reported together. And a harness is also a measurement frame, which sees what the agent does not.
+**Neither agent saw this cost, because neither looked.** `wsp footprint` can compare the model's predictions on texts written with thinking disabled, and the harness supplies such texts. The 10-pass and 50-pass agents checked their edits on texts written with thinking enabled only. The 25-pass agent is the only one that pointed the tool at the other mode, and its edit, a neuron that writes only above a threshold, is the only one with no measurable cost: 47.8% against 46.0%. Three sessions do not say which of the two made the difference, the check or the kind of edit.
 
-The second kind of edit of section 1.1 is one answer, since it acts only in a chosen situation. The 25-pass edit is of that kind: its neuron writes only above a threshold, and it is the only edit of the table that costs nothing. The two sections that follow use this kind of edit on other problems.
+I take two things from this. A score in the targeted mode is not enough to judge an edit: the two figures must always be reported together. And a harness is also a measurement frame, which sees what the agent did not look at. In an earlier session, an edit that scored 47.4% with thinking enabled cost 14 points with thinking disabled ([session details](https://github.com/jpacifico/wsp-harness/blob/main/docs/article/details.md)).
+
+The second kind of edit of section 1.1 is one answer, since it acts only in a chosen situation. The two sections that follow use it on other problems.
 
 ## 5. A second model, a second flaw: answering in French
 
@@ -353,11 +346,11 @@ The model is published as [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://h
 I built WSP-Harness for two problems: a weight-editing agent can need many passes, and what its edit costs elsewhere can go unnoticed. Here is what I observed, most of it in one session per setting.
 
 - **Finding where to act.** With the same LLM as the MIT CSAIL study, the edited model scores 35.7%, 49.6% and 57.6% on MATH-500 with 10, 25 and 50 passes, against 12.3%, 14.1% and 48.1%: with half the budget, the level the study reaches with 50 passes (two whole set-ups, section 7). With the LLM held fixed, the two sessions that had the tool showing where the model hesitates score 32% and 42%; the two without it, 13% and 15%.
-- **Seeing what an edit costs.** Two of these three edits cost 4 to 5 points with thinking disabled, the single neuron nothing measurable, and an earlier edit 14: only an evaluation in both modes reveals it.
+- **Seeing what an edit costs.** Two of these three edits cost 4 to 5 points with thinking disabled, the single neuron nothing measurable: only an evaluation in both modes shows it.
 - **Doing it again elsewhere.** On another model, and a flaw for which I know of no published weight edit, the final answers in French go from 27% to 75% on general questions.
 - **Learning without training.** A model recalls five facts it did not know, four times out of five: recall, not yet knowledge.
 
-In the 25-pass session, the way matters as much as the score: the agent set aside a first kind of edit on its own tests, built a neuron that acts in the loop state, checked its mechanism with an ablation and confirmed it on 448 problems it had never used. The 50-pass repair was found upstream of the word, with a tool I added with hindsight. Each is a single session: this remains to be confirmed on other problems.
+In the 25-pass session, the way matters as much as the score: the agent set aside a first kind of edit on its own tests, gave one neuron a new job that acts in the loop state, checked its mechanism with an ablation and confirmed it on 448 problems it had never used. The 50-pass repair was found upstream of the word, with a tool I added with hindsight. Each is a single session: this remains to be confirmed on other problems.
 
 **Three things I did not expect.**
 
@@ -379,7 +372,7 @@ None of this ranks the models behind the agents. It suggests that the environmen
 
 - Code: [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness) (MIT license).
 - Models, each with its edit scripts, the edited tensors and the agent's reports:
-  - [jpacifico/Astra6-WSP-Qwen3.5-0.8B](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B): the 50-pass math model (section 3.3);
+  - [jpacifico/Astra6-WSP-Qwen3.5-0.8B](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B): the 50-pass math model (section 3.4);
   - [jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French): section 5;
   - [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere): section 6.
 - The full protocol, the hardware, the tools of each session and one configuration file per session: [protocol and session details](https://github.com/jpacifico/wsp-harness/blob/main/docs/article/details.md). A session is run with `python pipeline.py --config FILE all`.

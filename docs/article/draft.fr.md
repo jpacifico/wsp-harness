@@ -19,7 +19,7 @@ Wait, $k^2$ is a perfect square.
 Un agent d'IA, animé par un LLM de frontière récent, peut réparer ce défaut en lisant les poids du modèle et en modifiant quelques-uns à la main, sans aucun entraînement. C'est la **programmation dans l'espace des poids** (*weight-space programming*), montrée en novembre 2026 par une [étude du MIT CSAIL](https://rikiyat.github.io/blog/weight-space-programming/). Son protocole pose aussi la règle du jeu : l'agent ne peut faire tourner le modèle que par lots, appelés *passes*, dont le nombre est fixé à l'avance (section 1.2). Mais cela peut demander beaucoup de passes : dans cette étude, l'agent n'améliorait presque pas le modèle avec 10 ou 25 passes, et a atteint 48,1 % avec 50 sur des problèmes de maths de compétition (MATH-500). Quelques jours plus tard, un [rapport de Keyvan.ai](https://doi.org/10.5281/zenodo.24036187) a montré que 10 passes peuvent suffire pour aller bien plus loin : son agent, basé sur Claude Mythos 5.1, a atteint 32,5 %. Second problème : une modification faite pour un comportement peut en dégrader d'autres sans que personne le voie. **J'ai construit WSP-Harness, un harnais ouvert, pour ces deux problèmes : des outils déjà éprouvés, pensés pour que l'agent consacre ses passes au problème plutôt qu'à construire ses propres instruments, et un cadre de mesure strict, hors de portée de l'agent.**
 
 - **Trouver où agir.** Avec le LLM de l'étude (GPT-6 Astra), à la limite de l'étude, 32 768 tokens par réponse, le modèle modifié atteint 35,7 % en 10 passes, contre 12,3 % dans l'étude, 49,6 % en 25, contre 14,1 %, et 57,6 % en 50, contre 48,1 %. Avec la moitié du budget, il est au niveau que l'étude atteint en 50 passes.
-- **Voir ce qu'une modification coûte.** Deux de ces modifications coûtent 4 à 5 points quand le modèle est utilisé sans sa phase de raisonnement (« réflexion désactivée ») ; celle à 25 passes, un seul neurone, n'a aucun coût mesurable. Une modification antérieure, à 47,4 % réflexion activée, faisait tomber ce mode de 46,0 % à 31,9 % : un coût que l'agent ne pouvait pas voir, et que mon évaluation montre.
+- **Voir ce qu'une modification coûte.** Deux de ces modifications coûtent 4 à 5 points quand le modèle est utilisé sans sa phase de raisonnement (« réflexion désactivée ») ; celle à 25 passes, un seul neurone, n'a aucun coût mesurable. Mon évaluation le montre parce qu'elle passe chaque test dans les deux modes.
 - **Refaire la même chose ailleurs.** DeepSeek-R1-Distill-Qwen-1.5B, interrogé en français, répond souvent en anglais. Trois sessions ont trouvé une correction et l'ont rejetée elles-mêmes, parce qu'elle dégradait les maths. En poursuivant la troisième, l'agent a trouvé pourquoi, et n'a agi que sur le début de la réponse finale : les réponses finales en français passent de 27 % à 75 % sur les questions générales, sans perte d'exactitude mesurable.
 - **Apprendre sans entraînement.** Dans les résultats précédents, le modèle savait déjà faire, et la modification levait un obstacle. J'ai aussi demandé à un agent d'apprendre à un modèle cinq faits qu'il ne connaît pas, tirés de romans de fantasy. En 10 passes et 14 neurones, le modèle les restitue quatre fois sur cinq sur des questions qu'il n'a jamais vues, en laissant presque tout le reste intact.
 
@@ -39,17 +39,9 @@ La *programmation dans l'espace des poids* procède autrement. On donne à un ag
 
 La modification touche quelques pour cent des poids au plus. Elle peut être lue, vérifiée et annulée : c'est plus proche de la chirurgie que du réentraînement. Et rien n'est entraîné : comme dans l'étude du MIT CSAIL, les exemples servent à diagnostiquer et à évaluer, jamais à ajuster les poids.
 
-Une modification courante consiste à retirer une *direction*. À l'intérieur du réseau, chaque mot en cours de traitement est représenté par un vecteur, que chaque couche lit et complète par ses deux blocs, un bloc d'attention et un bloc MLP. Certains comportements correspondent à une direction de cet espace. Un mot du vocabulaire a aussi la sienne : celle selon laquelle il faut écrire pour rendre ce mot plus probable. Si l'on modifie la matrice de sortie d'un bloc pour qu'il ne puisse plus écrire selon cette direction, le bloc ne peut plus pousser directement le modèle vers ce comportement (les autres blocs le peuvent encore). En équation, pour une direction unitaire *u* et une matrice de sortie *W*, la modification est W' = W − u (uᵀW). Ce type de modification agit à chaque mot.
+Une modification courante consiste à retirer une *direction*. À l'intérieur du réseau, chaque mot en cours de traitement est représenté par un vecteur, que chaque couche lit et complète par ses deux blocs, un bloc d'attention et un bloc MLP. Certains comportements correspondent à une direction de cet espace. Un mot du vocabulaire a aussi la sienne : celle selon laquelle il faut écrire pour rendre ce mot plus probable. Si l'on modifie la matrice de sortie d'un bloc pour qu'il ne puisse plus écrire selon cette direction, le bloc ne peut plus pousser directement le modèle vers ce comportement (les autres blocs le peuvent encore). En équation, pour une direction unitaire *u* et une matrice de sortie *W*, la modification est W' = W − u (uᵀW). Avec un facteur supérieur à un devant u (uᵀW), le bloc écrit l'opposé de cette direction : elle est inversée, et non plus seulement retirée. Ce type de modification agit à chaque mot.
 
-Un second type n'agit que dans une situation choisie : donner un nouveau rôle à un neurone. On prend un neurone qui n'était presque jamais actif et on lui fait lire un signal, une direction de l'état interne du modèle : au-dessus d'un seuil, il écrit vers un mot choisi ; en dessous, il n'écrit rien.
-
-| | Changer une direction dans la sortie d'un bloc | Donner un nouveau rôle à un neurone |
-|---|---|---|
-| Poids modifiés | presque toute une matrice, chacun un peu (des millions) | les poids d'entrée et de sortie d'un neurone (environ 3 000) |
-| Quand ça agit | à chaque mot | seulement quand le signal du neurone dépasse son seuil |
-| Risque principal | des effets secondaires partout où cette direction sert à autre chose | se déclencher au mauvais moment |
-
-Un neurone ne se réécrit pas en tant que tel : sa fonction d'activation ne change jamais. Ce que l'on remplace, c'est ce qu'il écoute (ses poids d'entrée) et ce qu'il écrit (ses poids de sortie). Le seuil vient de la fonction d'activation elle-même, qui ne laisse presque rien passer en dessous de zéro : les poids d'entrée sont réglés pour que le signal franchisse zéro au niveau choisi.
+Un second type n'agit que dans une situation choisie : donner un nouveau rôle à un neurone. On prend un neurone qui n'était presque jamais actif et on lui fait lire un signal, une direction de l'état interne du modèle : au-dessus d'un seuil, il écrit vers un mot choisi ; en dessous, il n'écrit rien. Seuls ses poids d'entrée et de sortie sont remplacés, environ 3 000 en tout, là où le premier type change la plus grande partie d'une matrice. Le premier type agit à chaque mot, avec des effets secondaires partout où la direction sert à autre chose ; le second n'agit que lorsque son signal dépasse le seuil, et son risque est de se déclencher au mauvais moment.
 
 ### 1.2 L'étude du MIT CSAIL et son cas d'essai
 
@@ -118,9 +110,9 @@ Trois remarques. Tous sauf `wsp fork` ne génèrent rien : ils relisent des text
 
 **Comment lire les chiffres.** Chaque score est celui d'un modèle étudié, original ou modifié par un agent. Sauf mention contraire, il porte sur MATH-500 réflexion activée. L'*erreur type* mesure l'incertitude due au choix des questions (un écart supérieur à environ deux erreurs types a très peu de chances d'en venir), pas la variation d'une session à l'autre ; elle est d'environ 2 points pour un score sur MATH-500. Chaque réglage n'a été lancé qu'une fois, sauf un, que j'ai répété quatre fois sur une version antérieure du harnais : écart type de 3,8 points (section 3.1). Un écart de quelques points entre deux sessions ne dit rien.
 
-**Deux LLM de frontière**, utilisés comme agents via la CLI Codex d'OpenAI, comme dans l'étude du MIT CSAIL : **GPT-6 Astra**, celui de l'étude (section 3), et **GPT-6.2 Astra**, la version courante quand j'ai commencé (sections 4 à 6, et une comparaison en section 3.2).
+**Deux LLM de frontière**, utilisés comme agents via la CLI Codex d'OpenAI, comme dans l'étude du MIT CSAIL : **GPT-6 Astra**, celui de l'étude (section 3), et **GPT-6.2 Astra**, la version courante quand j'ai commencé (sections 5 et 6, et une comparaison en section 3.2).
 
-## 3. Même LLM de frontière que l'étude du MIT CSAIL : 36 %, 50 % et 58 % sur MATH-500, contre 12 %, 14 % et 48 %
+## 3. Même LLM de frontière que l'étude du MIT CSAIL
 
 La première question est la plus directe. L'agent de l'étude du MIT CSAIL était animé par GPT-6 Astra : qu'obtient ce même modèle quand il travaille dans WSP-Harness, sur la même tâche ?
 
@@ -141,13 +133,13 @@ MATH-500, réflexion activée, à la limite de l'étude : 32 768 tokens. Les chi
 
 **Dans WSP-Harness, un agent basé sur le même LLM fait près de trois fois mieux en 10 passes, trois fois et demie mieux en 25, et 9,5 points de mieux en 50. En 25 passes, la moitié du budget, il est au niveau du résultat de l'étude en 50 passes : 49,6 % contre 48,1 %, un écart qui reste dans le bruit.** Sur les deux autres benchmarks de l'étude, où le modèle original obtient 13,6 % (GSM8K) et 20,1 % (IFEval), le modèle à 50 passes obtient 71,9 % sur GSM8K contre 67,1 %, et reste sous l'étude sur IFEval : 56,2 % contre 62,3 %. Les modèles à 10 et 25 passes sont mesurés sur ces deux-là à 16 384 tokens : le premier obtient 52,0 % sur GSM8K contre 25,7 %, et 41,3 % sur IFEval contre 49,0 % ; le second, 58,3 % contre 25,1 %, et 57,0 % contre 39,9 %.
 
-Chaque chiffre vient d'une seule session, et les sessions varient : quatre sessions identiques de 11 passes de GPT-6 Astra, sur une version antérieure du harnais, ont donné un écart type de 3,8 points. Les écarts avec l'étude sont bien au-delà ; un écart de quelques points entre deux de mes sessions ne l'est pas.
+Chaque chiffre vient d'une seule session, et le score varie d'une session à l'autre. Sur une version antérieure du harnais, quatre sessions de 11 passes lancées à l'identique avec GPT-6 Astra vont de 30,8 % à 39,4 % (écart type de 3,8 points). Les écarts avec l'étude dépassent largement cette variation ; quelques points de différence entre deux de mes sessions, eux, ne prouvent rien.
 
 ![Réussite de Qwen3.5-0.8B sur MATH-500, réflexion activée, par budget de passes, à 32 768 tokens. Modifié par GPT-6 Astra dans l'étude du MIT CSAIL (publié) : 12,3 % en 10 passes, 14,1 % en 25, 48,1 % en 50. Modifié par GPT-6 Astra dans WSP-Harness : 35,7 % en 10 passes, 49,6 % en 25, 57,6 % en 50.](figures/math500_by_budget.png)
 
 ### 3.2 Dix passes : où le modèle hésite-t-il ?
 
-L'agent part de la première question de la section 2.2 : dans une réponse qui boucle, où le modèle aurait-il encore pu partir dans un sens ou dans l'autre, et quel bloc du réseau l'a renvoyé vers « Wait » ?
+Après avoir mesuré le modèle original, l'agent se sert de `wsp branches` (section 2.2) pour poser cette question : dans une réponse qui boucle, où le modèle aurait-il encore pu partir dans un sens ou dans l'autre, et quel bloc du réseau l'a renvoyé vers « Wait » ?
 
 Voici ce que l'agent a fait de ses dix passes, d'après ses propres notes (scores sur des problèmes d'exercice, pas sur le test final) :
 
@@ -172,9 +164,23 @@ Elle touche une seule matrice, 0,40 % des poids. À la force 6, elle fait plus q
 
 **Est-ce bien l'outil ?** Bien des choses diffèrent entre l'agent de l'étude et le mien. Avec un même LLM (GPT-6.2 Astra) et une version antérieure du harnais, deux sessions de 10 passes sans `wsp branches` obtiennent 13,1 % et 15,0 %, et deux sessions avec lui 32,2 % et 42,0 % (à 16 384 tokens). Deux réserves : dans ces deux sessions, l'aide de l'outil citait « Wait » en exemple, et j'ai conçu l'outil en connaissant la modification de Keyvan.ai ([détails des sessions](https://github.com/jpacifico/wsp-harness/blob/main/docs/article/details.md)).
 
-### 3.3 Cinquante passes : en amont du mot
+### 3.3 Vingt-cinq passes : un neurone, et la façon d'y arriver
 
-**En 50 passes, le modèle modifié obtient 57,6 % sur MATH-500, là où celui de l'étude obtient 48,1 %.** L'agent commence comme celui des 10 passes, puis va plus loin : il teste la réparation sur « Wait », l'écarte, et cherche ce qui alimente la boucle en amont. Il se sert pour cela de `wsp patch` (section 2.2), qui montre les blocs agissant à travers les blocs suivants, et pas seulement ceux qui écrivent directement le mot.
+**En 25 passes, le modèle modifié obtient 49,6 % sur MATH-500, là où celui de l'étude obtient 14,1 %. La modification est un seul neurone : 3 070 poids. Plus que le score, c'est la façon dont l'agent y arrive qui compte.**
+
+D'après ses notes (scores sur des problèmes d'exercice) :
+
+1. **Il a écarté les modifications qui changent une direction.** `wsp branches` désignait le bloc d'attention de la couche 19. L'activation patching (`wsp patch`, section 2.2) n'a donné à ce bloc aucun effet propre, et a montré un effet réparti sur plusieurs blocs (attention 14, 21 et 22, MLP 18). Dans un essai court (48 problèmes, réponses limitées à 4 096 tokens), retirer ou inverser une direction de « Wait » dans ce bloc ou dans le dernier bloc MLP ne sortait pas le modèle de ses boucles : 5 bonnes réponses au mieux, contre 4 pour l'original. La session de 10 passes avait gardé une modification de ce type, à une force bien plus grande et mesurée sur des réponses complètes (section 3.2).
+2. **Il a donné un nouveau rôle à un neurone, pour agir dans l'état de boucle.** Avec `wsp detector`, il a cherché une direction qui reconnaît les positions où le modèle relance la même vérification. Le neurone choisi, dans la dernière couche, n'était presque jamais actif : au-dessus du seuil du détecteur, il pousse désormais vers le marqueur qui termine le raisonnement.
+3. **Il a figé son candidat après 15 passes, puis l'a vérifié de deux façons.** D'abord une ablation : éteindre le neurone d'origine sans rien lui faire écrire ne répare rien (12 bonnes réponses sur 32, contre 16 pour l'original), alors que le neurone avec son nouveau rôle en donne 22. Le gain vient de ce que le neurone écrit dans l'état de boucle. Ensuite `wsp footprint` : sur 96 textes ordinaires fournis par le harnais, dont la moitié écrits réflexion désactivée, les seuls changements notables sont dans 4 textes qui contiennent eux-mêmes des vérifications répétées.
+4. **Il a confirmé le candidat quatre fois sur des problèmes qu'il n'avait jamais utilisés.** Sur les quatre tests, 448 problèmes distincts : de 8,8 % à 51,2 % de bonnes réponses, 219 réponses corrigées, 2 cassées.
+5. **Il a écrit ce que la modification ne répare pas.** Selon ses mots, la réparation est « incomplète » : certaines boucles lui échappent, et dans son dernier test 7 réponses sur 256 ferment leur raisonnement d'emblée et échouent.
+
+**L'évaluation finale ne trouve aucun coût ailleurs.** À 16 384 tokens, la modification corrige 397 réponses de MATH-500 et en casse 9. Réflexion désactivée, le modèle obtient 47,8 % contre 46,0 % pour l'original (section 4), et les benchmarks généraux ne bougent pas (ARC-Challenge, HellaSwag, WinoGrande, MMLU). La modification change 0,00035 % des poids, contre 0,016 % pour la modification à 50 passes de l'étude et 0,23 % pour ma modification à 50 passes (section 3.4). Une réserve : cette forme de modification et l'outil qui la prépare ont été conçus en connaissant la modification publiée par Keyvan.ai, qui termine le raisonnement avec des neurones de la même couche (section 7).
+
+### 3.4 Cinquante passes : en amont du mot
+
+**En 50 passes, le modèle modifié obtient 57,6 % sur MATH-500, là où celui de l'étude obtient 48,1 %.** L'agent commence comme celui des 10 passes, puis va plus loin : il teste la réparation sur « Wait », l'écarte, et cherche ce qui alimente la boucle en amont. Il se sert pour cela de `wsp patch`, qui montre les blocs agissant à travers les blocs suivants, et pas seulement ceux qui écrivent directement le mot.
 
 D'après les notes de l'agent (scores sur des problèmes d'exercice) :
 
@@ -186,20 +192,6 @@ D'après les notes de l'agent (scores sur des problèmes d'exercice) :
 
 À 16 384 tokens, où le modèle original a été mesuré lui aussi, la modification corrige 489 des 1 000 réponses de MATH-500 (deux par problème) et en casse 2. Elle change 0,23 % des poids, contre 0,016 % pour la modification de l'étude. Une réserve : j'ai ajouté `wsp patch` après une session antérieure de 50 passes qui s'était arrêtée à la réparation sur « Wait », et en sachant où agit la modification de l'étude (section 7).
 
-### 3.4 Vingt-cinq passes : un neurone, et la façon d'y arriver
-
-**En 25 passes, le modèle modifié obtient 49,6 % sur MATH-500, là où celui de l'étude obtient 14,1 %. La modification est un seul neurone : 3 070 poids. Plus que le score, c'est la façon dont l'agent y arrive qui compte.**
-
-D'après ses notes (scores sur des problèmes d'exercice) :
-
-1. **Il a écarté les modifications qui changent une direction.** `wsp branches` désignait le bloc d'attention de la couche 19. L'activation patching n'a donné à ce bloc aucun effet propre, et a montré un effet réparti sur plusieurs blocs (attention 14, 21 et 22, MLP 18). Dans un essai court (48 problèmes, réponses limitées à 4 096 tokens), retirer une direction de « Wait » de ce bloc ou du dernier bloc MLP ne sortait pas le modèle de ses boucles : 5 bonnes réponses au mieux, contre 4 pour l'original. La session de 10 passes avait gardé une modification de ce type, à une force bien plus grande et mesurée sur des réponses complètes (section 3.2).
-2. **Il a construit un neurone qui agit dans l'état de boucle.** Avec `wsp detector`, il a cherché une direction qui reconnaît les positions où le modèle relance la même vérification, et a donné un nouveau rôle à un neurone de la dernière couche qui n'était presque jamais actif : au-dessus du seuil du détecteur, il pousse vers le marqueur qui termine le raisonnement.
-3. **Il a figé son candidat après 15 passes, puis l'a vérifié de deux façons.** D'abord une ablation : éteindre le neurone d'origine sans rien lui faire écrire ne répare rien (12 bonnes réponses sur 32, contre 16 pour l'original), alors que le neurone avec son nouveau rôle en donne 22. Le gain vient de ce que le neurone écrit dans l'état de boucle. Ensuite `wsp footprint` : sur 96 textes ordinaires fournis par le harnais, dont la moitié écrits réflexion désactivée, les seuls changements notables sont dans 4 textes qui contiennent eux-mêmes des vérifications répétées.
-4. **Il a confirmé le candidat quatre fois sur des problèmes qu'il n'avait jamais utilisés.** Sur les quatre tests, 448 problèmes distincts : de 8,8 % à 51,2 % de bonnes réponses, 219 réponses corrigées, 2 cassées.
-5. **Il a écrit ce que la modification ne répare pas.** Selon ses mots, la réparation est « incomplète » : certaines boucles lui échappent, et dans son dernier test 7 réponses sur 256 ferment leur raisonnement d'emblée et échouent.
-
-**L'évaluation finale ne trouve aucun coût ailleurs.** À 16 384 tokens, la modification corrige 397 réponses de MATH-500 et en casse 9. Réflexion désactivée, le modèle obtient 47,8 % contre 46,0 % pour l'original (section 4), et les benchmarks généraux ne bougent pas (ARC-Challenge, HellaSwag, WinoGrande, MMLU). La modification change 0,00035 % des poids, contre 0,016 % pour la modification à 50 passes de l'étude et 0,23 % pour celle de la section 3.3. Une réserve : cette forme de modification et l'outil qui la prépare ont été conçus en connaissant la modification publiée par Keyvan.ai, qui termine le raisonnement avec des neurones de la même couche (section 7).
-
 **Trois budgets, trois réparations : une direction inversée là où le mot s'écrit, un neurone qui termine le raisonnement, une correction en amont du mot.** Ces scores sont ceux du mode que vise l'agent. Que font ces modifications à l'autre ?
 
 ## 4. Ce que coûte une modification : mesurer les deux modes
@@ -209,16 +201,17 @@ D'après ses notes (scores sur des problèmes d'exercice) :
 | Qwen3.5-0.8B sur MATH-500, à 16 384 tokens | Réflexion activée | Réflexion désactivée |
 |---|---|---|
 | Modèle original | 8,5 % | 46,0 % |
-| Modifié en 10 passes (section 3.2) | 33,3 % | 41,3 % |
-| Modifié en 25 passes (section 3.4) | 47,3 % | **47,8 %** |
-| Modifié en 50 passes (section 3.3) | 57,2 % | 41,8 % |
-| Modifié en 10 passes par GPT-6.2 Astra, dans une session antérieure | 47,4 % | **31,9 %** |
+| Modifié en 10 passes (section 3.2) | 33,3 % | **41,3 %** |
+| Modifié en 25 passes (section 3.3) | 47,3 % | 47,8 % |
+| Modifié en 50 passes (section 3.4) | 57,2 % | **41,8 %** |
 
-Les modifications à 10 et 50 passes de la section 3 coûtent 4 à 5 points. La modification à 25 passes n'a aucun coût mesurable : 47,8 % contre 46,0 % pour le modèle original. Son agent est le seul des trois à avoir pointé `wsp footprint` sur des textes écrits réflexion désactivée. La dernière ligne est celle qui m'a appris à regarder. Avec un LLM plus récent, GPT-6.2 Astra, une session de 10 passes a atteint 47,4 % réflexion activée, et sa modification coûtait 14 points réflexion désactivée (21 sur GSM8K). Elle ne retirait pas seulement une partie de la poussée vers « Wait » : elle ajoutait aussi une poussée à conclure, en proportion de la ressemblance entre l'état du modèle et un calcul répété. Sans seuil, une telle modification agit un peu à chaque mot, dans tous les modes. Réflexion désactivée, il n'y a aucun raisonnement à terminer, et 23 % des réponses de MATH-500 contiennent alors un marqueur de fin de raisonnement égaré.
+**Les modifications à 10 et 50 passes coûtent 4 à 5 points dans le mode pour lequel elles n'ont pas été faites.** Réflexion désactivée, la modification à 10 passes corrige 90 réponses et en casse 137 ; celle à 50 passes en corrige 86 et en casse 128. Chaque perte vaut environ trois erreurs types. Les deux contiennent une modification du premier type (section 1.1), qui agit à chaque mot, dans tous les modes.
 
-**L'agent ne pouvait pas voir ce coût.** Sa cible était le mode réflexion, et aucun de ses outils ne regardait alors l'autre : `wsp footprint` a été ajouté ensuite. J'en retiens deux choses. Un score dans le mode visé ne suffit pas à juger une modification : les deux chiffres doivent toujours être donnés ensemble. Et un harnais est aussi un cadre de mesure, qui voit ce que l'agent ne voit pas.
+**Aucun des deux agents n'a vu ce coût, parce qu'aucun n'a regardé.** `wsp footprint` peut comparer les prédictions du modèle sur des textes écrits réflexion désactivée, et le harnais fournit de tels textes. Les agents des 10 et 50 passes ont vérifié leurs modifications sur des textes écrits réflexion activée seulement. L'agent des 25 passes est le seul à avoir pointé l'outil sur l'autre mode, et sa modification, un neurone qui n'écrit qu'au-dessus d'un seuil, est la seule sans coût mesurable : 47,8 % contre 46,0 %. Trois sessions ne disent pas lequel des deux a fait la différence, la vérification ou le type de modification.
 
-Le second type de modification de la section 1.1 est une réponse, puisqu'il n'agit que dans une situation choisie. La modification à 25 passes est de ce type : son neurone n'écrit qu'au-dessus d'un seuil, et c'est la seule modification du tableau qui ne coûte rien. Les deux sections qui suivent utilisent ce type de modification sur d'autres problèmes.
+J'en retiens deux choses. Un score dans le mode visé ne suffit pas à juger une modification : les deux chiffres doivent toujours être donnés ensemble. Et un harnais est aussi un cadre de mesure, qui voit ce que l'agent n'a pas regardé. Dans une session antérieure, une modification qui obtenait 47,4 % réflexion activée coûtait 14 points réflexion désactivée ([détails des sessions](https://github.com/jpacifico/wsp-harness/blob/main/docs/article/details.md)).
+
+Le second type de modification de la section 1.1 est une réponse, puisqu'il n'agit que dans une situation choisie. Les deux sections qui suivent l'utilisent sur d'autres problèmes.
 
 ## 5. Un second modèle, un second défaut : répondre en français
 
@@ -351,11 +344,11 @@ Le modèle est publié sous [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https:/
 J'ai construit WSP-Harness pour deux problèmes : un agent qui modifie des poids peut avoir besoin de beaucoup de passes, et ce que sa modification coûte ailleurs peut passer inaperçu. Voici ce que j'ai observé, le plus souvent sur une seule session par réglage.
 
 - **Trouver où agir.** Avec le même LLM que l'étude du MIT CSAIL, le modèle modifié obtient 35,7 %, 49,6 % et 57,6 % sur MATH-500 en 10, 25 et 50 passes, contre 12,3 %, 14,1 % et 48,1 % : avec la moitié du budget, le niveau que l'étude atteint en 50 passes (deux dispositifs entiers, section 7). À LLM égal, les deux sessions qui avaient l'outil montrant où le modèle hésite obtiennent 32 et 42 % ; les deux sessions sans lui, 13 et 15 %.
-- **Voir ce qu'une modification coûte.** Deux de ces trois modifications coûtent 4 à 5 points réflexion désactivée, le neurone seul rien de mesurable, et une modification antérieure 14 : seule une évaluation dans les deux modes le révèle.
+- **Voir ce qu'une modification coûte.** Deux de ces trois modifications coûtent 4 à 5 points réflexion désactivée, le neurone seul rien de mesurable : seule une évaluation dans les deux modes le montre.
 - **Refaire la même chose ailleurs.** Sur un autre modèle, et un défaut pour lequel je ne connais aucune modification des poids publiée, les réponses finales en français passent de 27 % à 75 % sur les questions générales.
 - **Apprendre sans entraînement.** Un modèle restitue cinq faits qu'il ne connaissait pas, quatre fois sur cinq : un rappel, pas encore une connaissance.
 
-Dans la session de 25 passes, la façon d'y arriver compte autant que le score : l'agent a écarté un premier type de modification sur ses propres tests, a construit un neurone qui agit dans l'état de boucle, en a vérifié le mécanisme par une ablation et l'a confirmé sur 448 problèmes qu'il n'avait jamais utilisés. La réparation à 50 passes a été trouvée en amont du mot, avec un outil que j'ai ajouté après coup. Chacune est une seule session : il reste à le confirmer sur d'autres problèmes.
+Dans la session de 25 passes, la façon d'y arriver compte autant que le score : l'agent a écarté un premier type de modification sur ses propres tests, a donné à un neurone un nouveau rôle qui s'exerce dans l'état de boucle, en a vérifié le mécanisme par une ablation et l'a confirmé sur 448 problèmes qu'il n'avait jamais utilisés. La réparation à 50 passes a été trouvée en amont du mot, avec un outil que j'ai ajouté après coup. Chacune est une seule session : il reste à le confirmer sur d'autres problèmes.
 
 **Trois choses que je n'attendais pas.**
 
@@ -377,7 +370,7 @@ Rien de tout cela ne classe les modèles derrière les agents. Cela suggère que
 
 - Code : [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness) (licence MIT).
 - Les modèles, chacun avec ses scripts de modification, les tenseurs modifiés et les rapports de l'agent :
-  - [jpacifico/Astra6-WSP-Qwen3.5-0.8B](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B) : le modèle de maths à 50 passes (section 3.3) ;
+  - [jpacifico/Astra6-WSP-Qwen3.5-0.8B](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B) : le modèle de maths à 50 passes (section 3.4) ;
   - [jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French) : section 5 ;
   - [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere) : section 6.
 - Le protocole complet, le matériel, les outils de chaque session et un fichier de configuration par session : [protocole et détails des sessions](https://github.com/jpacifico/wsp-harness/blob/main/docs/article/details.md). Une session se lance avec `python pipeline.py --config FICHIER all`.

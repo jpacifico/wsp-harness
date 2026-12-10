@@ -115,7 +115,7 @@ fig.text(0.03, 0.895, "Qwen3.5-0.8B with thinking enabled · accuracy (%) · ans
          fontsize=10, color=TEXT2, ha="left")
 fig.text(0.03, 0.015,
          "¹ Published figures (MIT CSAIL, 4 samples per problem). Dashed line: its 50-pass result.\n"
-         "² 2 samples per problem; standard error about 2 points. The 50-pass session is the one of section 3.3 of the article; the 10-pass and\n"
+         "² 2 samples per problem; standard error about 2 points. The 50-pass session is the one of section 3.4 of the article; the 10-pass and\n"
          "   25-pass bars of GPT-6 Astra are earlier sessions, on earlier versions of the harness. The 18-pass model is the 10-pass GPT-6.2 Astra\n"
          "   session continued for 8 passes with two more tools and no goal given.",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")

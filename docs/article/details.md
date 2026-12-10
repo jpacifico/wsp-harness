@@ -69,7 +69,7 @@ It touches three matrices, 1.04% of the weights. On MATH-500, which the agent ne
 
 **More passes alone were not enough.** With 25 passes, the agent reached the same place as with 10 (36.2%), with a smaller and better-checked edit. The 50-pass session scored 38.1%, with the same repair as the 10-pass session: `wsp branches` gave it a strong candidate at the second pass, and the other leads were tested much less. A first 50-pass session of the same LLM, on 4 December, had scored 24.4%: the agent chose its direction before its first generation test and never left it ([design note](https://github.com/jpacifico/wsp-harness/blob/main/docs/design/decision-guardrails.md)). Three additions to the harness answer what held it back ([design note](https://github.com/jpacifico/wsp-harness/blob/main/docs/design/speed-and-exploration.md)): `wsp patch`, the size of each test shown next to the largest one a candidate has had, and how often a detector fires per position, not only in how many texts. The three sessions of section 3 had them.
 
-![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled by pass budget, at 32,768 tokens. Edited by GPT-6 Astra in the MIT CSAIL study (published): 12.3% with 10 passes, 14.1% with 25, 48.1% with 50. Edited by GPT-6 Astra in WSP-Harness: 43.3% with 10 passes and 39.4% with 25 (earlier sessions), 57.6% with 50 (section 3.3). Edited by GPT-6.2 Astra in WSP-Harness: 48.2% with 10 passes and 50.2% with 18 passes.](figures/math500_beyond_10.png)
+![MATH-500 accuracy of Qwen3.5-0.8B with thinking enabled by pass budget, at 32,768 tokens. Edited by GPT-6 Astra in the MIT CSAIL study (published): 12.3% with 10 passes, 14.1% with 25, 48.1% with 50. Edited by GPT-6 Astra in WSP-Harness: 43.3% with 10 passes and 39.4% with 25 (earlier sessions), 57.6% with 50 (section 3.4). Edited by GPT-6.2 Astra in WSP-Harness: 48.2% with 10 passes and 50.2% with 18 passes.](figures/math500_beyond_10.png)
 
 ### Is it really the tool? The comparison with the LLM held fixed (section 3.2)
 
@@ -158,7 +158,7 @@ On the final evaluation, which the agent never sees, here is what these 8 passes
 
 **An agent replaced the weights of a single neuron without being given a goal, and the gain is where the neuron was meant to act:** on math, with nothing measurable moving elsewhere. Four earlier continuations of this kind had kept nothing.
 
-This model was my best before the 50-pass session of section 3.3. It must be read in both modes. With thinking enabled, it goes from 8.5% to 51.1% on MATH-500, above the original model with thinking disabled (46.0%). With thinking disabled, it goes from 46.0% to 32.5%: the last 8 passes add no detectable loss, the loss comes from the 10-pass edit. And it stays below the Keyvan.ai edit (58.3%), which had a goal set by the experimenter.
+This model was my best before the 50-pass session of section 3.4. It must be read in both modes. With thinking enabled, it goes from 8.5% to 51.1% on MATH-500, above the original model with thinking disabled (46.0%). With thinking disabled, it goes from 46.0% to 32.5%: the last 8 passes add no detectable loss, the loss comes from the 10-pass edit. And it stays below the Keyvan.ai edit (58.3%), which had a goal set by the experimenter.
 
 ## Details of the math sessions
 
