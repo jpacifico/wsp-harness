@@ -1,6 +1,6 @@
 # WSP-Harness
 
-📝 [Article](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) | 🤗 Models: [math](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B), [French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [facts](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)
+📝 [Article](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) | 🤗 Models: [math](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B), [French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [facts](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)
 
 WSP-Harness lets an LLM agent edit the weights of a language model directly, to change one behaviour, without training or gradients: **weight-space programming** (WSP), as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The agent (here a frontier LLM, GPT-6 Astra or GPT-6.2 Astra, run through the Codex CLI) reads the weights, runs the model under a fixed budget, writes Python edits of the weights, and keeps the ones that work. The harness gives it the tools to find *where* a behaviour is decided, runs the experiment end to end, enforces the rules and evaluates the result on held-out data.
 
@@ -18,13 +18,13 @@ Every score is held-out: the agent never sees the test sets. On math, the figure
 
 | Agent's LLM and budget | MIT CSAIL study (published) | WSP-Harness | WSP-Harness, at the study's token limit |
 |---|---|---|---|
-| GPT-6 Astra, 10 passes | 12.3% | 39.9% | 43.3% |
-| GPT-6 Astra, 25 passes | 14.1% | 36.2% | 39.4% |
-| GPT-6 Astra, 50 passes | 48.1% | **57.2%** | 57.6% |
-| GPT-6.2 Astra, 10 passes | | 47.4% | 48.2% |
-| GPT-6.2 Astra, 18 passes (the [published model](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B)) | | 51.1% | 50.2% |
+| GPT-6 Astra, 10 passes | 12.3% | 33.3% | **35.7%** |
+| GPT-6 Astra, 25 passes | 14.1% | *evaluation in progress* | |
+| GPT-6 Astra, 50 passes | 48.1% | 57.2% | **57.6%** |
+| GPT-6.2 Astra, 10 passes, earlier version of the harness | | 47.4% | 48.2% |
+| GPT-6.2 Astra, 18 passes, earlier version of the harness | | 51.1% | 50.2% |
 
-- **With the frontier LLM of the study (GPT-6 Astra)**, the edited model scores more than three times higher with 10 passes, two and a half times higher with 25, and 9 points higher with 50. The 50-pass session had three more tools, among them activation patching (`wsp patch`): they were added after a first 50-pass session that kept the repair found in 10 (38.1%). With them the agent dropped that repair and found another one upstream, in an attention block.
+- **With the frontier LLM of the study (GPT-6 Astra)**, in the sessions run with the latest version of the harness, the edited model scores nearly three times higher with 10 passes and 9 points higher with 50, at the study's token limit. With 10 passes, the agent removes a "Wait" direction from the last MLP block. With 50, it uses activation patching (`wsp patch`), drops that repair and finds another one upstream, in an attention block. With 25, it gives one neuron a new job (3,070 weights). Earlier sessions of the same LLM, on earlier versions of the harness, scored 39.9%, 36.2% and 38.1% with 10, 25 and 50 passes (43.3%, 39.4% and 43.4% at the study's token limit).
 - **One tool, with the LLM held fixed.** With GPT-6.2 Astra and 10 passes, the edited model scores 13.1% and 15.0% without `wsp branches`, and 32.2% and 42.0% with it. For reference, the published 10-pass edit by Claude Mythos 5.1 (Keyvan.ai) scores 30.9% under this protocol.
 - **A cost the agent could not see.** The 10-pass edit of GPT-6.2 Astra (47.4%) drops the model with thinking disabled from 46.0% to 31.9% on MATH-500. Only the final evaluation, which runs every test in both modes, shows it.
 - **A finer edit.** Continued for 8 passes with tools to build an edit that acts in one situation only, the same session replaced the input and output weights of one neuron (3,070 weights): 47.4% to 51.1% on MATH-500 and 60.1% to 67.4% on GSM8K, with no added cost elsewhere. The model keeps the cost of the 10-pass edit with thinking disabled.
@@ -57,7 +57,7 @@ The idea of weight-space programming, the task, the evaluation protocol, the bud
    - A first form of model audit, an end-to-end pipeline and remote control.
 4. **A way to develop tools.** A candidate tool is first checked offline on saved outputs, to see whether its signal points the right way, before any GPU time is spent. Two candidate tools failed this check and were never built.
 
-**What the comparison with MIT CSAIL does and does not show.** GPT-6 Astra is the frontier LLM behind the agent of the MIT CSAIL study. In WSP-Harness, at the study's three budgets, the edited model scores 39.9% against 12.3% with 10 passes, 36.2% against 14.1% with 25, and 57.2% against 48.1% with 50 (57.6% at the study's token limit; on IFEval it stays below the study, 54.7% against 62.3%). The two set-ups differ in more than the tools: in the study the authors ran the agent's code, here the agent runs its own commands. So these figures compare two whole set-ups. Our sessions with and without `wsp branches` hold the LLM fixed, with two differences left: the tool's help named "Wait" as an example, and one of the two sessions without the tool had fewer tools. With 50 passes, a first session did not give a better model than with 10 (38.1%); the second had three more tools, designed after analysing the first one ([design note](docs/design/speed-and-exploration.md)), and it is a single session.
+**What the comparison with MIT CSAIL does and does not show.** GPT-6 Astra is the frontier LLM behind the agent of the MIT CSAIL study. In WSP-Harness, at the study's token limit, the edited model scores 35.7% against 12.3% with 10 passes and 57.6% against 48.1% with 50 (on IFEval it stays below the study, 56.2% against 62.3%). The two set-ups differ in more than the tools: in the study the authors ran the agent's code, here the agent runs its own commands. So these figures compare two whole set-ups. Our sessions with and without `wsp branches` hold the LLM fixed, with two differences left: the tool's help named "Wait" as an example, and one of the two sessions without the tool had fewer tools. With 50 passes, an earlier session did not give a better model than with 10 (38.1%); `wsp patch` and two other options were designed after analysing it ([design note](docs/design/speed-and-exploration.md)), and each budget is a single session.
 
 ## How it works
 
@@ -258,7 +258,7 @@ So far, weight-space programming has mostly been used to repair: to remove an ob
 - [Session review](docs/analysis/sessions-review.md): how each agent session spent its budget.
 - [What is left to repair](docs/analysis/remaining-failures.md): the failures of the edited models; the edits remove the word the loops went through, and the remaining loops run on other words.
 - [Article: Fanning the Sparks of Weight-Space Programming](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) on Hugging Face: the results, for a general audience ([source](docs/article/draft.md), [French working translation](docs/article/draft.fr.md)).
-- Edited models, each with its edit scripts and its card ([docs/cards/](docs/cards/)): [Qwen3.5-0.8B, math](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B) (51.1% on MATH-500, 18 passes), [DeepSeek-R1-Distill-Qwen-1.5B, French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [Qwen3.5-0.8B, five facts](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
+- Edited models, each with its edit scripts and its card ([docs/cards/](docs/cards/)): [Qwen3.5-0.8B, math](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B) (57.2% on MATH-500, 50 passes), [DeepSeek-R1-Distill-Qwen-1.5B, French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [Qwen3.5-0.8B, five facts](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
 
 ## Built on
 

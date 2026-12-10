@@ -162,14 +162,14 @@ Chaque score est mesuré sur des données réservées : l'agent ne voit jamais l
 
 | LLM de l'agent et budget | Étude du MIT CSAIL (publié) | WSP-Harness | WSP-Harness, à la limite de tokens de l'étude |
 |---|---|---|---|
-| GPT-6 Astra, 10 passes | 12,3 % | 39,9 % | 43,3 % |
-| GPT-6 Astra, 25 passes | 14,1 % | 36,2 % | 39,4 % |
-| GPT-6 Astra, 50 passes | 48,1 % | **57,2 %** | 57,6 % |
-| GPT-6.2 Astra, 10 passes | | 47,4 % | 48,2 % |
-| GPT-6.2 Astra, 18 passes (le modèle publié) | | 51,1 % | 50,2 % |
+| GPT-6 Astra, 10 passes | 12,3 % | 33,3 % | **35,7 %** |
+| GPT-6 Astra, 25 passes | 14,1 % | *évaluation en cours* | |
+| GPT-6 Astra, 50 passes | 48,1 % | 57,2 % | **57,6 %** |
+| GPT-6.2 Astra, 10 passes, version antérieure du harnais | | 47,4 % | 48,2 % |
+| GPT-6.2 Astra, 18 passes, version antérieure du harnais | | 51,1 % | 50,2 % |
 
 - **Le harnais fonctionne comme cadre de mesure.** Selon notre protocole, les modifications publiées de Claude Mythos 5.1 obtiennent des scores à 2 points près de leurs valeurs publiées (30,9 % pour 32,5 % en 10 passes, 58,3 % pour 58,7 % en 18 passes avec un objectif fixé par l'expérimentateur), avec deux fois moins de tokens.
-- **Avec le LLM de frontière de l'étude (GPT-6 Astra)**, le modèle modifié fait plus de trois fois mieux en 10 passes, deux fois et demie mieux en 25, et 9 points de mieux en 50. En 50 passes, une première session a gardé la réparation trouvée en 10 : retirer la direction du mot « Wait » des blocs MLP des dernières couches (38,1 %). Avec trois outils de plus, dont l'activation patching (`wsp patch`), la suivante a écarté cette réparation, en a trouvé une autre en amont, dans un bloc d'attention, et obtient 57,2 %.
+- **Avec le LLM de frontière de l'étude (GPT-6 Astra)**, dans les sessions lancées avec la dernière version du harnais, le modèle modifié fait près de trois fois mieux en 10 passes et 9 points de mieux en 50, à la limite de tokens de l'étude. En 10 passes, l'agent retire une direction de « Wait » du dernier bloc MLP. En 50, il se sert de l'activation patching (`wsp patch`), écarte cette réparation et en trouve une autre en amont, dans un bloc d'attention. En 25, il donne un nouveau rôle à un neurone (3 070 poids). Avec le même LLM, des sessions antérieures, sur des versions antérieures du harnais, obtenaient 39,9 %, 36,2 % et 38,1 % en 10, 25 et 50 passes (43,3 %, 39,4 % et 43,4 % à la limite de tokens de l'étude).
 - **Un outil, à LLM égal.** Avec GPT-6.2 Astra et 10 passes, le modèle modifié obtient 13,1 % et 15,0 % sans `wsp branches`, 32,2 % et 42,0 % avec lui. Sans l'outil, les deux sessions ont modifié le réseau là où il *est* en boucle ; avec lui, les deux ont agi là où le modèle *décide de reprendre* son raisonnement, avant que la boucle ne commence, comme l'avait fait la modification publiée de Mythos.
 - **L'outil est issu de vérifications hors ligne.** Avant de dépenser du temps de GPU, des outils candidats ont été testés sur un ordinateur portable, sur des sorties déjà produites. Deux idées ont été écartées, une a passé le test : les points de bifurcation avec l'attribution par bloc. Une modification construite mécaniquement à partir de sa sortie, sans réglage, atteint 36,1 % sur MATH-500.
 - **Un coût que l'agent ne pouvait pas voir.** La modification à 10 passes de GPT-6.2 Astra (47,4 %) fait tomber le modèle réflexion désactivée de 46,0 % à 31,9 %. Seule l'évaluation finale, qui passe chaque test dans les deux modes, le montre.

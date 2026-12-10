@@ -115,13 +115,61 @@ fig.text(0.03, 0.895, "Qwen3.5-0.8B with thinking enabled · accuracy (%) · ans
          fontsize=10, color=TEXT2, ha="left")
 fig.text(0.03, 0.015,
          "¹ Published figures (MIT CSAIL, 4 samples per problem). Dashed line: its 50-pass result.\n"
-         "² 2 samples per problem; standard error about 2 points. The 50-pass session had three more tools (section 4). The 18-pass model is\n"
-         "   the 10-pass GPT-6.2 Astra session continued for 8 passes with two more tools and no goal given (section 6); it is the published model.",
+         "² 2 samples per problem; standard error about 2 points. The 50-pass session is the one of section 3.3 of the article; the 10-pass and\n"
+         "   25-pass bars of GPT-6 Astra are earlier sessions, on earlier versions of the harness. The 18-pass model is the 10-pass GPT-6.2 Astra\n"
+         "   session continued for 8 passes with two more tools and no goal given.",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
 fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.2)
 fig.savefig(OUT / "math500_beyond_10.png", facecolor=SURFACE)
 plt.close(fig)
 print("wrote", OUT / "math500_beyond_10.png")
+
+# The comparison of section 3.1 of the article: GPT-6 Astra in the MIT CSAIL study and in WSP-Harness (sessions run with
+# the latest version of the harness), at the study's three budgets and at its token limit (32,768 tokens).
+# Numbers: the MIT CSAIL post; runs/Qwen3.5-0.8B-p10-astra6-p123 and runs/Qwen3.5-0.8B-p50-astra6-p123 (eval-long).
+# None for a session whose evaluation is not finished.
+groups = [("10 passes", 12.3, 35.7), ("25 passes", 14.1, None), ("50 passes", 48.1, 57.6)]
+fig, ax = plt.subplots(figsize=(9.4, 5.4), dpi=220)
+fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
+W = 0.34
+for g, (label, mit, ours) in enumerate(groups):
+    for x, v, c in ((g - W / 2, mit, GREY), (g + W / 2, ours, ACCENT)):
+        if v is None:
+            ax.text(x, 1.5, "evaluation\nin progress", ha="center", va="bottom", fontsize=8.5, color=TEXT2, style="italic", zorder=4)
+            continue
+        ax.bar(x, v, width=W * 0.94, color=c, zorder=3)
+        ax.text(x, v + 0.8, f"{v:.1f}", ha="center", va="bottom", family=MONO, fontsize=10.5,
+                fontweight="bold" if c == ACCENT else "normal", color=TEXT2 if c == GREY else TEXT, zorder=4)
+ax.axhline(7.9, color=TEXT2, lw=1.0, ls=(0, (4, 3)), zorder=2)
+ax.text(2 + W + 0.03, 7.9 + 0.8, "original\nmodel: 7.9¹", ha="left", va="bottom", fontsize=8.5, color=TEXT2)
+ax.set_xlim(-0.6, 2.95)
+ax.set_xticks(range(len(groups)))
+ax.set_xticklabels([g[0] for g in groups], fontsize=11, color=TEXT)
+ax.set_ylim(0, 66)
+ax.set_yticks(range(0, 61, 10))
+ax.set_yticklabels([str(v) for v in range(0, 61, 10)], family=MONO, fontsize=9.5, color=TEXT2)
+ax.yaxis.grid(True, color=GRID, lw=0.9, zorder=0)
+ax.set_axisbelow(True)
+for sp in ("top", "right", "left"):
+    ax.spines[sp].set_visible(False)
+ax.spines["bottom"].set_color(AXIS)
+ax.spines["bottom"].set_linewidth(1.3)
+ax.tick_params(axis="x", length=0, pad=6)
+ax.tick_params(axis="y", length=0, pad=6)
+ax.legend(handles=[Patch(color=GREY, label="GPT-6 Astra · MIT CSAIL study¹"), Patch(color=ACCENT, label="GPT-6 Astra · WSP-Harness²")],
+          loc="upper left", bbox_to_anchor=(0, 1.02), ncol=2, frameon=False, fontsize=9.5, handlelength=1.2, columnspacing=1.4,
+          labelcolor=TEXT)
+fig.text(0.03, 0.945, "MATH-500 by pass budget", fontsize=15, fontweight="bold", color=TEXT, ha="left")
+fig.text(0.03, 0.895, "Qwen3.5-0.8B edited by a GPT-6 Astra agent · thinking enabled · accuracy (%) · answers of at most 32,768 tokens",
+         fontsize=10, color=TEXT2, ha="left")
+fig.text(0.03, 0.02,
+         "¹ Published figures (MIT CSAIL, 4 samples per problem).\n"
+         "² One session per budget, 2 samples per problem; standard error about 2 points.",
+         fontsize=7.8, color=TEXT2, ha="left", va="bottom")
+fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.17)
+fig.savefig(OUT / "math500_by_budget.png", facecolor=SURFACE)
+plt.close(fig)
+print("wrote", OUT / "math500_by_budget.png")
 
 # DeepSeek-R1-Distill-Qwen-1.5B answering in French: share of final answers in French on French prompts, on the 780
 # held-out prompts (one answer per prompt). Numbers: runs/DeepSeek-R1-Distill-Qwen-1.5B-fr-tools2-18s/report/probe.md.
@@ -265,7 +313,7 @@ bg.text(L, 572, "FANNING THE SPARKS\nOF WEIGHT-SPACE\nPROGRAMMING", ha="left", v
         fontweight="bold", color="white", linespacing=1.08)
 bg.text(L, 352, "AN OPEN HARNESS FOR\nWEIGHT-EDITING AI AGENTS", ha="left", va="top", fontsize=17, fontweight="bold",
         color="#ffc14d", linespacing=1.25)
-bg.text(L, 176, "QWEN3.5-0.8B ON MATH-500: 8.5% → 51%", ha="left", va="baseline", fontsize=12.2, fontweight="bold",
+bg.text(L, 176, "QWEN3.5-0.8B ON MATH-500: 8.5% → 57%", ha="left", va="baseline", fontsize=12.2, fontweight="bold",
         color="#ffd88a")
 bg.add_patch(FancyBboxPatch((L, 60), 290, 60, boxstyle="round,pad=0,rounding_size=30", fc="#ffb347", ec="none"))
 bg.text(L + 145, 90, "WSP-Harness", ha="center", va="center", fontsize=12.5, fontweight="bold", color="#1a1300")

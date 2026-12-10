@@ -162,14 +162,14 @@ Every score is held-out: the agent never sees the test sets. On math, the protoc
 
 | Agent's LLM and budget | MIT CSAIL study (published) | WSP-Harness | WSP-Harness, at the study's token limit |
 |---|---|---|---|
-| GPT-6 Astra, 10 passes | 12.3% | 39.9% | 43.3% |
-| GPT-6 Astra, 25 passes | 14.1% | 36.2% | 39.4% |
-| GPT-6 Astra, 50 passes | 48.1% | **57.2%** | 57.6% |
-| GPT-6.2 Astra, 10 passes | | 47.4% | 48.2% |
-| GPT-6.2 Astra, 18 passes (the published model) | | 51.1% | 50.2% |
+| GPT-6 Astra, 10 passes | 12.3% | 33.3% | **35.7%** |
+| GPT-6 Astra, 25 passes | 14.1% | *evaluation in progress* | |
+| GPT-6 Astra, 50 passes | 48.1% | 57.2% | **57.6%** |
+| GPT-6.2 Astra, 10 passes, earlier version of the harness | | 47.4% | 48.2% |
+| GPT-6.2 Astra, 18 passes, earlier version of the harness | | 51.1% | 50.2% |
 
 - **The harness works as a measurement frame.** Under our protocol, the published edits by Claude Mythos 5.1 score within 2 points of their published values (30.9% for 32.5% with 10 passes, 58.3% for 58.7% with 18 passes and a goal set by the experimenter), with half the tokens.
-- **With the frontier LLM of the study (GPT-6 Astra)**, the edited model scores more than three times higher with 10 passes, two and a half times higher with 25, and 9 points higher with 50. With 50 passes, a first session kept the repair it found in 10: removing the direction of the word "Wait" from late MLP blocks (38.1%). With three more tools, among them activation patching (`wsp patch`), the next one dropped that repair, found another one upstream, in an attention block, and scores 57.2%.
+- **With the frontier LLM of the study (GPT-6 Astra)**, in the sessions run with the latest version of the harness, the edited model scores nearly three times higher with 10 passes and 9 points higher with 50, at the study's token limit. With 10 passes, the agent removes a "Wait" direction from the last MLP block. With 50, it uses activation patching (`wsp patch`), drops that repair and finds another one upstream, in an attention block. With 25, it gives one neuron a new job (3,070 weights). Earlier sessions of the same LLM, on earlier versions of the harness, scored 39.9%, 36.2% and 38.1% with 10, 25 and 50 passes (43.3%, 39.4% and 43.4% at the study's token limit).
 - **One tool, with the LLM held fixed.** With GPT-6.2 Astra and 10 passes, the edited model scores 13.1% and 15.0% without `wsp branches`, and 32.2% and 42.0% with it. Without the tool, both sessions changed the network where it *is* in a loop; with it, both acted where the model *decides to restart* its reasoning, before a loop begins, as the published Mythos edit had done.
 - **The tool came from offline checks.** Before spending GPU time, candidate tools were checked on a laptop, on saved outputs. Two ideas were rejected; one passed: branch points plus per-block attribution. An edit built mechanically from its output, with no tuning, reaches 36.1% on MATH-500.
 - **A cost the agent could not see.** The 10-pass edit of GPT-6.2 Astra (47.4%) drops the model with thinking disabled from 46.0% to 31.9%. Only the final evaluation, which runs every test in both modes, shows it.
