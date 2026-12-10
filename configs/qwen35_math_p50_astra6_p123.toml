@@ -110,9 +110,12 @@ samples = { math500 = 2, gsm8k = 2, ifeval = 2 }   # as in the main evaluation
 original = false                                # the original is not rerun: MIT CSAIL's 7.9%, 13.8% and 21.0% at 32,768 tokens
 
 [publish]
-repo = ""
+repo = "jpacifico/Astra6-WSP-Qwen3.5-0.8B"          # the published math model (user's decision, 2026-12-09); the 18-pass GPT-6.2 Astra model stays private
 private = true
 license = "apache-2.0"
 include_edit_tensors = true
 languages = ["en"]
 tags = ["weight-space-programming", "math", "reasoning", "qwen3.5"]
+agent = "GPT-6 Astra"                            # display name of the agent's model in the card
+card_section = "docs/cards/astra6_wsp_p50.md"
+card_layout = "custom"
