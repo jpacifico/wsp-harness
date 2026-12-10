@@ -317,5 +317,27 @@ bg.text(L, 176, "QWEN3.5-0.8B ON MATH-500: 8.5% → 57%", ha="left", va="baselin
         color="#ffd88a")
 bg.add_patch(FancyBboxPatch((L, 60), 290, 60, boxstyle="round,pad=0,rounding_size=30", fc="#ffb347", ec="none"))
 bg.text(L + 145, 90, "WSP-Harness", ha="center", va="center", fontsize=12.5, fontweight="bold", color="#1a1300")
-fig.savefig(OUT / "thumbnail.png")
+# The repository, with the GitHub mark drawn as a vector shape from its official SVG path (16 x 16 units, only M, C and
+# Z commands), kept in tools/analysis/assets/github-mark.path; the mark is skipped if the file is missing.
+REPO_C = "#c9d2ee"
+bg.text(L + 290 + 70, 90, "github.com/jpacifico/wsp-harness", ha="left", va="center", fontsize=9.6, color=REPO_C)
+mark_path = Path(__file__).resolve().parent / "assets" / "github-mark.path"
+if mark_path.exists():
+    import re
+    from matplotlib.path import Path as MPath
+    from matplotlib.patches import PathPatch
+    s, x_left, y_mid = 28 / 16, L + 290 + 30, 90          # 28 pixels wide, vertically centred on the tag
+    verts, codes = [], []
+    for cmd, args in re.findall(r"([MCZ])([^MCZ]*)", mark_path.read_text()):
+        nums = [float(v) for v in re.findall(r"-?\d*\.?\d+(?:e-?\d+)?", args)]
+        pts = [(x_left + nums[i] * s, y_mid + (8 - nums[i + 1]) * s) for i in range(0, len(nums), 2)]
+        if cmd == "M":
+            verts += pts[:1]; codes += [MPath.MOVETO]
+        elif cmd == "C":
+            verts += pts; codes += [MPath.CURVE4] * len(pts)
+        else:
+            verts += [verts[-1]]; codes += [MPath.CLOSEPOLY]
+    bg.add_patch(PathPatch(MPath(verts, codes), fc=REPO_C, ec="none", zorder=6))
+# Saved at twice the size (2400 x 1296) and without transparency: link previews scale it up and recompress it.
+fig.savefig(OUT / "thumbnail.png", dpi=400, facecolor="#0a102a")
 print("wrote", OUT / "thumbnail.png")
