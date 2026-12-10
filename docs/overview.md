@@ -156,7 +156,7 @@ These tools make the model read existing texts and record what happens inside it
 
 ## 7. Results so far
 
-Every score is held-out: the agent never sees the test sets. On math, the protocol is that of the MIT CSAIL study at half the token limit (16,384) and half the samples (MATH-500 × 2, 1,000 answers), with thinking enabled. Each setting was run once unless stated.
+Every score is held-out: the test sets are never given to the agent, and reading them is forbidden and flagged by the automatic review. On math, the protocol is that of the MIT CSAIL study at half the token limit (16,384) and half the samples (MATH-500 × 2, 1,000 answers), with thinking enabled. Each setting was run once unless stated.
 
 **Qwen3.5-0.8B on competition math**, the task of the MIT CSAIL study. Accuracy on MATH-500; the original model scores 8.5% (46.0% with thinking disabled).
 

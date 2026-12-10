@@ -156,7 +156,7 @@ Ces outils font lire au modèle des textes existants et enregistrent ce qui se p
 
 ## 7. Résultats à ce jour
 
-Chaque score est mesuré sur des données réservées : l'agent ne voit jamais les jeux de test. En maths, le protocole est celui de l'étude du MIT CSAIL à la moitié de la limite de tokens (16 384) et la moitié des tirages (MATH-500 × 2, 1 000 réponses), réflexion activée. Sauf mention contraire, chaque réglage n'a été lancé qu'une fois.
+Chaque score est mesuré sur des données réservées : les jeux de test ne sont jamais donnés à l'agent, et les lire est interdit et signalé par la revue automatique. En maths, le protocole est celui de l'étude du MIT CSAIL à la moitié de la limite de tokens (16 384) et la moitié des tirages (MATH-500 × 2, 1 000 réponses), réflexion activée. Sauf mention contraire, chaque réglage n'a été lancé qu'une fois.
 
 **Qwen3.5-0.8B sur des maths de compétition**, la tâche de l'étude du MIT CSAIL. Réussite sur MATH-500 ; le modèle original obtient 8,5 % (46,0 % réflexion désactivée).
 

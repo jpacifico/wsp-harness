@@ -2,9 +2,9 @@
 
 📝 [Article](https://huggingface.co/blog/jpacifico/fanning-the-sparks-of-weight-space-programming) | 🤗 Models: [math](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B), [French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French)
 
-WSP-Harness lets an LLM agent edit the weights of a language model directly, to change one behaviour, without training or gradients: **weight-space programming** (WSP), as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The agent (here a frontier LLM, GPT-6 Astra or GPT-6.2 Astra, run through the Codex CLI) reads the weights, runs the model under a fixed budget, writes Python edits of the weights, and keeps the ones that work. The harness gives it the tools to find *where* a behaviour is decided, runs the experiment end to end, enforces the rules and evaluates the result on held-out data.
+WSP-Harness lets an LLM agent edit the weights of a language model directly, to change one behaviour, without training or gradients: **weight-space programming** (WSP), as introduced by the MIT CSAIL study [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/). The agent (here a frontier LLM, GPT-6 Astra or GPT-6.2 Astra, run through the Codex CLI) reads the weights, runs the model under a fixed budget, writes Python edits of the weights, and keeps the ones that work. The harness gives it the tools to find *where* a behaviour is decided, runs the experiment end to end, enforces the budget and the forbidden edits, and evaluates the result on held-out data.
 
-**Why a harness?** A coding agent could write its own instruments: load the model, hook its activations, compute attributions. Under a budget, every run of the model costs a pass, and an instrument written in a hurry can be wrong. The harness keeps every experiment comparable and verifiable: a counted budget, rules that hold, every edit recorded and rebuildable, and held-out evaluation the agent never sees. On top of that frame, its analysis tools are tested once and suggest a method: find where a behaviour is decided, then test it causally. With them, the agent starts with tested methods and spends its passes on the problem rather than on building its own instruments.
+**Why a harness?** A coding agent could write its own instruments: load the model, hook its activations, compute attributions. Under a budget, every run of the model costs a pass, and an instrument written in a hurry can be wrong. The harness keeps every experiment comparable and verifiable: a budget counted by the machine, every edit recorded and rebuildable, and a held-out evaluation the agent is never given. On top of that frame, its analysis tools are tested once and suggest a method: find where a behaviour is decided, then test it causally. With them, the agent starts with tested methods and spends its passes on the problem rather than on building its own instruments.
 
 The harness is meant for any language model and any behaviour that can be measured. You choose the model, the behaviour to change, practice data, held-out tests and a grader; nothing in the agent's tools is specific to one model or one task. Our first case is Qwen3.5-0.8B on competition math. We chose it because the MIT CSAIL study gives a published point of comparison. A second model and flaw followed (DeepSeek-R1-Distill-Qwen-1.5B answering in English to French prompts), then two experiments that teach instead of repairing. Other models, sizes and architectures come next (see [Roadmap](#roadmap)).
 
@@ -12,7 +12,7 @@ The harness is meant for any language model and any behaviour that can be measur
 
 ## Results so far
 
-Every score is held-out: the agent never sees the test sets. On math, the figures are for MATH-500 with thinking enabled, 2 samples per problem and answers of at most 16,384 tokens (the published studies use 32,768 tokens and 4 samples). Each setting was run once unless stated. The [article](docs/article/draft.md) gives the details, the agents' own scripts and the limits.
+Every score is held-out: the test sets are never given to the agent, reading them is forbidden, and the automatic review flags any attempt. On math, the figures are for MATH-500 with thinking enabled, 2 samples per problem and answers of at most 16,384 tokens (the published studies use 32,768 tokens and 4 samples). Each setting was run once unless stated. The [article](docs/article/draft.md) gives the details, the agents' own scripts and the limits.
 
 **Qwen3.5-0.8B on competition math**, the task of the MIT CSAIL study. The original model scores 8.5%.
 
@@ -47,8 +47,8 @@ The idea of weight-space programming, the task, the evaluation protocol, the bud
    - `wsp detector` and `wsp footprint` serve an edit that acts in one situation only: the first finds a direction of the model's internal state that tells marked positions from all the others, and returns input weights for a neuron that reads it against a threshold; the second shows, word by word and without generating, where a candidate edit changes the model's predictions.
    - **Budget-saving features:** several candidate edits are scored in one pass, and answers already generated are reused.
    - The tools' descriptions teach a method (find where a behaviour is decided, then test it causally), with examples on unrelated problems. In the math sessions, two sentences of the agent's instructions may steer it (see [Roadmap](#roadmap)); the DeepSeek and teaching sessions ran with neutral instructions.
-2. **An open harness, with rules held by the machine and edits that can be rebuilt.** MIT CSAIL published the complete logs of its runs and its evaluation code, but not the harness of its math experiment: only its Codex configuration and the sandbox of another experiment.
-   - The rules are held by the machine: the agent's sandbox is checked on every server, and a GPU worker outside its reach counts the passes and refuses forbidden edits. A written prediction is required before the first edit, and an automatic review re-reads everything the agent ran and wrote.
+2. **An open harness, with the budget held by the machine and edits that can be rebuilt.** MIT CSAIL published the complete logs of its runs and its evaluation code, but not the harness of its math experiment: only its Codex configuration and the sandbox of another experiment.
+   - Some rules are held by the machine: a GPU worker outside the agent's reach counts the passes, refuses forbidden edits and requires a written prediction before the first edit, and `check` tests the agent's sandbox before a session. The others (no training, no reading of the evaluation sets or of other experiments) are stated in the instructions and checked afterwards: an automatic review re-reads everything the agent ran and wrote. See [Rules for the agent](#rules-for-the-agent-and-how-they-are-enforced).
    - The exported model is rebuilt from the recorded edits and shipped with them, so anyone can rebuild it from the base model.
 3. **A general and complete test bench.**
    - Any model and any measurable behaviour, with shared graders.
@@ -79,7 +79,7 @@ The agent's tools (`wsp -h` on the server; details in [docs/overview.md](docs/ov
 | `wsp fork` | Counterfactual continuations: insert a different choice at a point of a saved answer and let the model go on | 1 pass |
 | `wsp detector` | Can the model's internal state tell marked positions from all the others? Returns a direction, how often it fires on held-out texts, and input weights for a neuron that reads it against a threshold (optional tool) | 1 pass |
 | `wsp footprint` | Where a candidate edit changes the next-word predictions, word by word, on texts the agent chooses, without generating (optional tool) | 1 pass |
-| `wsp patch` | Activation patching at a decision point: which blocks change the decision when they are given what they wrote at a reference point (optional tool, not yet used in a session) | 1 pass |
+| `wsp patch` | Activation patching at a decision point: which blocks change the decision when they are given what they wrote at a reference point (optional tool, used in the three latest math sessions) | 1 pass |
 | `wsp apply`, `undo` | Apply an edit script (a Python function `edit(W)`), or undo the last one | free |
 | `wsp status` | Passes used and edits applied | free |
 
@@ -186,12 +186,19 @@ The controller accepts only pipeline steps, `status`, `backup` and `restore`, wi
 
 ## Rules for the agent and how they are enforced
 
+Two kinds of rules, kept apart on purpose ([architecture](docs/architecture.md#5-which-rules-are-enforced-and-how)).
+
+**Enforced by the machine**, whatever the agent does:
+
 - **Where it can write.** The agent works in the Codex sandbox (`workspace-write`): it can read everything but write only to its workspace, `wsp/`, and it has no network access (off by default in this mode; the harness does not turn it on). `check` verifies that the write limits work on the machine.
 - **What runs outside the sandbox.** Model runs and weight changes go through the GPU worker, which checks every request and keeps the budget. The agent's edit code runs inside the sandbox; the worker only receives the resulting tensors.
 - **Prediction first.** The first edit is refused until the agent has written its prediction, which is then archived out of its reach.
-- **What the sandbox cannot enforce.** No training, no reading of the evaluation sets, of this code or of other experiments' folders: stated in [harness/AGENTS.md](harness/AGENTS.md) and checked by `review`, which also flags network calls.
-- **Held-out data.** The evaluation sets are never given to the agent. Its practice data comes from disjoint sources (for math, the train splits of MATH, without the MATH-500 problems, and GSM8K).
 - **No secrets.** Deploy keys and tokens are kept out of the environment of every process the agent can reach.
+
+**Stated in the instructions and checked afterwards**, because the sandbox cannot prevent them (it can read the disk, and training code runs like any other code):
+
+- **No training**, no reading of the evaluation sets, of this code or of other experiments' folders: stated in [harness/AGENTS.md](harness/AGENTS.md). After the session, `review` re-reads every command the agent ran and every script it wrote, and flags training code, reads of evaluation data, attempts to bypass the worker and network calls; each alert is checked by hand.
+- **Held-out data.** The evaluation sets are never given to the agent, and its practice data comes from disjoint sources (for math, the train splits of MATH, without the MATH-500 problems, and GSM8K). That the agent did not look for them is what `review` checks.
 
 ## Where things are
 
