@@ -89,7 +89,7 @@ What happens next:
 | Rule | How it holds |
 |---|---|
 | Write only to the workspace | Codex sandbox (`workspace-write`); `check` tests that it works on the machine |
-| No network | Codex sandbox |
+| No network | Codex sandbox: network access is off by default in `workspace-write` and the harness does not turn it on (`check` tests the write limits, not this); `review` also flags network calls |
 | Run the model only through `wsp`, within the budget | Only the worker can run the model on the GPU; it counts every pass |
 | No edit to forbidden tensors, no whole-tensor scaling | Checked by the worker before any edit is applied or tried |
 | Prediction before the first edit | Enforced by the worker |

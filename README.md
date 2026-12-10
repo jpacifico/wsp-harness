@@ -186,10 +186,10 @@ The controller accepts only pipeline steps, `status`, `backup` and `restore`, wi
 
 ## Rules for the agent and how they are enforced
 
-- **Where it can write.** The agent works in the Codex sandbox (`workspace-write`): it can read everything but write only to its workspace, `wsp/`. `check` verifies that the sandbox works on the machine.
+- **Where it can write.** The agent works in the Codex sandbox (`workspace-write`): it can read everything but write only to its workspace, `wsp/`, and it has no network access (off by default in this mode; the harness does not turn it on). `check` verifies that the write limits work on the machine.
 - **What runs outside the sandbox.** Model runs and weight changes go through the GPU worker, which checks every request and keeps the budget. The agent's edit code runs inside the sandbox; the worker only receives the resulting tensors.
 - **Prediction first.** The first edit is refused until the agent has written its prediction, which is then archived out of its reach.
-- **What the sandbox cannot enforce.** No training, no reading of the evaluation sets, of this code or of other experiments' folders, no internet: stated in [harness/AGENTS.md](harness/AGENTS.md) and checked by `review`.
+- **What the sandbox cannot enforce.** No training, no reading of the evaluation sets, of this code or of other experiments' folders: stated in [harness/AGENTS.md](harness/AGENTS.md) and checked by `review`, which also flags network calls.
 - **Held-out data.** The evaluation sets are never given to the agent. Its practice data comes from disjoint sources (for math, the train splits of MATH, without the MATH-500 problems, and GSM8K).
 - **No secrets.** Deploy keys and tokens are kept out of the environment of every process the agent can reach.
 
