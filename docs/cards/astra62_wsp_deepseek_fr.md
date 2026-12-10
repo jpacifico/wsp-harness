@@ -13,7 +13,7 @@ This model is the result of an experiment run with **[WSP-Harness](https://githu
 
 **WSP-Harness** is the subject of the study, and this model is one of its results. The harness gives the agent a model, a target behaviour and practice data, and a fixed budget of passes, a pass being one batch of model runs. It also gives tools to look inside the model and to test ideas before changing any weight. It enforces the rules (which weights may not be touched) and evaluates the result afterwards on data the agent never saw, with side-effect checks. Its purpose is to study how agents can carry out applied interpretability, and under which conditions they succeed.
 
-**This model** is the harness's first result on a second model and on a flaw whose solution had not been published. The study's first case, Qwen3.5-0.8B on competition math, is at [jpacifico/Astra62-WSP-Qwen3.5-0.8B](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B).
+**This model** is the harness's first result on a second model and on a flaw whose solution had not been published. The study's first case, Qwen3.5-0.8B on competition math, is at [jpacifico/Astra6-WSP-Qwen3.5-0.8B](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B).
 
 ## The experiment
 
