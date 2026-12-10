@@ -8,7 +8,7 @@ Règles d'écriture : présenter chaque acteur et chaque notion avant de s'en se
 
 **WSP-Harness est un harnais ouvert qui rend la programmation dans l'espace des poids plus efficace, mesurable et transposable : un agent IA y modifie les poids d'un modèle, sans entraînement, avec des outils pensés pour trouver où agir et un cadre strict pour mesurer ce que vaut chaque modification. Avec le même LLM de frontière que l'étude du MIT CSAIL qui a lancé ce domaine, Qwen3.5-0.8B modifié atteint le meilleur score de l'étude sur MATH-500 avec la moitié du budget, et le dépasse de 9 points à budget égal. Le même harnais s'applique bien au-delà : modifier le comportement d'un petit DeepSeek pour qu'il réponde mieux en français, et ouvrir des perspectives d'apprentissage sans entraînement.**
 
-💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 Modèles : [maths](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B), [français](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [faits](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)
+💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 Modèles : [maths](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B), [français](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French)
 
 Sur un problème de maths, Qwen3.5-0.8B écrit cette ligne 874 fois, jusqu'à épuiser les 16 384 tokens autorisés, sans jamais donner de réponse :
 
@@ -333,8 +333,6 @@ Sept questions passent : le modèle modifié y donne exactement les mêmes répo
 
 Une échoue. Interrogé sur la couleur des yeux de Kaladin au début de l'histoire, le modèle modifié répond deux fois « White ». Or « White » est la réponse apprise pour une autre question, la couleur que porte Szeth ; dans les romans, Kaladin a les yeux sombres. Avant la modification, le modèle répondait « Grey » et « Black » : ce n'était pas juste non plus, mais ce n'était pas un mot appris. La modification a donc changé une réponse qu'elle ne devait pas toucher.
 
-Le modèle est publié sous [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
-
 ## 7. Limites
 
 - **Deux modèles, un défaut réparé pour chacun.** Qwen3.5-0.8B sur les maths, DeepSeek-R1-Distill-Qwen-1.5B sur la langue de ses réponses. Pour le premier, une solution avait été publiée avant que je commence, et les modifications restaurent plus qu'elles n'améliorent : réflexion désactivée, le modèle original résout déjà 46 % de MATH-500.
@@ -377,8 +375,7 @@ Rien de tout cela ne classe les modèles derrière les agents. Cela suggère que
 - Code : [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness) (licence MIT).
 - Les modèles, chacun avec ses scripts de modification, les tenseurs modifiés et les rapports de l'agent :
   - [jpacifico/Astra6-WSP-Qwen3.5-0.8B](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B) : le modèle de maths à 50 passes (section 3.4) ;
-  - [jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French) : section 5 ;
-  - [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere) : section 6.
+  - [jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French) : section 5.
 - Le protocole complet, le matériel, les outils de chaque session et un fichier de configuration par session : [protocole et détails des sessions](https://github.com/jpacifico/wsp-harness/blob/main/docs/article/details.md). Une session se lance avec `python pipeline.py --config FICHIER all`.
 
 ## Références

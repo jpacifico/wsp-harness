@@ -10,7 +10,7 @@ Writing rules: introduce every actor and concept before using it; always name th
 
 **WSP-Harness is an open harness that makes weight-space programming more efficient, measurable and transferable: an AI agent edits a model's weights in it, without training, with tools meant to find where to act and a strict frame to measure what each edit is worth. With the same frontier LLM as the MIT CSAIL study that launched this field, the edited Qwen3.5-0.8B reaches the study's best MATH-500 score with half the budget, and goes 9 points above it with the same budget. The same harness applies well beyond this case: changing the behaviour of a small DeepSeek so that it answers better in French, and opening prospects for learning without training.**
 
-💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 Models: [math](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B), [French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French), [facts](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere)
+💻 [Code](https://github.com/jpacifico/wsp-harness) | 🤗 Models: [math](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B), [French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French)
 
 On a math problem, Qwen3.5-0.8B writes this line 874 times, until it has used up the 16,384 tokens allowed, without ever giving an answer:
 
@@ -335,8 +335,6 @@ Seven questions pass: the edited model gives exactly the same answers as before 
 
 One fails. Asked what colour Kaladin's eyes are at the start of the story, the edited model answers "White" twice. "White" is the answer taught for another question, the colour Szeth wears; in the novels, Kaladin's eyes are dark. Before the edit, the model answered "Grey" and "Black": not right either, but not a taught word. So the edit changed an answer it should not have touched.
 
-The model is published as [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
-
 ## 7. Limits
 
 - **Two models, one repaired flaw each.** Qwen3.5-0.8B on math, DeepSeek-R1-Distill-Qwen-1.5B on the language of its answers. For the first, a solution had been published before I started, and the edits restore more than they improve: with thinking disabled, the original model already solves 46% of MATH-500.
@@ -379,8 +377,7 @@ None of this ranks the models behind the agents. It suggests that the environmen
 - Code: [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness) (MIT license).
 - Models, each with its edit scripts, the edited tensors and the agent's reports:
   - [jpacifico/Astra6-WSP-Qwen3.5-0.8B](https://huggingface.co/jpacifico/Astra6-WSP-Qwen3.5-0.8B): the 50-pass math model (section 3.4);
-  - [jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French): section 5;
-  - [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere): section 6.
+  - [jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French](https://huggingface.co/jpacifico/Astra62-WSP-DeepSeek-R1-Distill-Qwen-1.5B-French): section 5.
 - The full protocol, the hardware, the tools of each session and one configuration file per session: [protocol and session details](https://github.com/jpacifico/wsp-harness/blob/main/docs/article/details.md). A session is run with `python pipeline.py --config FILE all`.
 
 ## References
