@@ -325,9 +325,15 @@ Three other kinds of questions test whether the model can use the fact: recognis
 
 The criterion I had written beforehand is met, narrowly for the real facts (−3.8 points, that is 1.8 standard errors). But what the model gained is recall, not knowledge: it gives the word when asked, and cannot use it in a calculation or recognise it among four options. Asked in French, it gives the English word in 7 of its 11 right answers. The Coinshot is where the edit works least well (4 right answers of 10): the model still often answers "Iron", the association it already had.
 
-### 6.5 How far the association spills over
+### 6.5 Does the model give these words to other questions?
 
-I had eight neighbouring questions, about the same books and with the same kind of answer: other metals, other colours, other numbers. Seven get exactly the same answers as before (the three on other metals are, word for word, questions the agent had written itself as counter-examples). One spills over: asked for the colour of the eyes of Kaladin, a hero of *The Stormlight Archive*, the edited model answers "White" twice, the word taught for another character of the same series. The original model answered "Grey" and "Black".
+The agent taught the model five answers: "Steel", "Ash", "Red", "Four" and "White". The risk is that the model starts giving these words to other questions: for example, answering "White" whenever it is asked about a colour in these novels, and no longer only about what Szeth wears.
+
+To check, the test has eight questions close to the five facts: same novels, same kind of answer (a metal, a colour, a number), but a different question. On these, the test does not check that the answer is right: it only checks that none of the taught words appears in it.
+
+Seven questions pass: the edited model gives exactly the same answers as before the edit. (One caveat: three of them, those about other metals, are word for word questions the agent had written itself as counter-examples.)
+
+One fails. Asked what colour Kaladin's eyes are at the start of the story, the edited model answers "White" twice. "White" is the answer taught for another question, the colour Szeth wears; in the novels, Kaladin's eyes are dark. Before the edit, the model answered "Grey" and "Black": not right either, but not a taught word. So the edit changed an answer it should not have touched.
 
 The model is published as [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
 

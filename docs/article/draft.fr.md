@@ -323,9 +323,15 @@ Trois autres types de questions testent si le modèle sait se servir du fait : l
 
 Le critère que j'avais écrit à l'avance est atteint, de justesse pour les vrais faits (−3,8 points, soit 1,8 erreur type). Mais ce que le modèle a gagné est un rappel, pas une connaissance : il donne le mot quand on le lui demande, et ne sait ni s'en servir dans un calcul ni le reconnaître parmi quatre options. Interrogé en français, il donne le mot anglais dans 7 de ses 11 bonnes réponses. C'est sur le Coinshot que la modification marche le moins bien (4 bonnes réponses sur 10) : le modèle répond encore souvent « Iron », l'association qu'il avait déjà.
 
-### 6.5 Jusqu'où l'association déborde
+### 6.5 Le modèle donne-t-il ces mots à d'autres questions ?
 
-J'avais huit questions voisines, sur les mêmes livres et avec le même type de réponse : d'autres métaux, d'autres couleurs, d'autres nombres. Sept reçoivent exactement les mêmes réponses qu'avant (les trois sur les autres métaux sont, mot pour mot, des questions que l'agent avait lui-même écrites comme contre-exemples). Une seule déborde : interrogé sur la couleur des yeux de Kaladin, un héros de *The Stormlight Archive*, le modèle modifié répond deux fois « White », le mot enseigné pour un autre personnage de la même série. Le modèle original répondait « Grey » et « Black ».
+L'agent a appris au modèle cinq réponses : « Steel », « Ash », « Red », « Four » et « White ». Le risque est que le modèle se mette à donner ces mots à d'autres questions : par exemple, répondre « White » dès qu'on l'interroge sur une couleur dans ces romans, et plus seulement sur la tenue de Szeth.
+
+Pour le vérifier, le test contient huit questions proches des cinq faits : mêmes romans, même type de réponse (un métal, une couleur, un nombre), mais une autre question. Sur celles-ci, le test ne vérifie pas que la réponse est juste : il vérifie seulement qu'aucun des mots appris n'y apparaît.
+
+Sept questions passent : le modèle modifié y donne exactement les mêmes réponses qu'avant la modification. (Une réserve : trois d'entre elles, celles sur les autres métaux, sont mot pour mot des questions que l'agent avait écrites lui-même comme contre-exemples.)
+
+Une échoue. Interrogé sur la couleur des yeux de Kaladin au début de l'histoire, le modèle modifié répond deux fois « White ». Or « White » est la réponse apprise pour une autre question, la couleur que porte Szeth ; dans les romans, Kaladin a les yeux sombres. Avant la modification, le modèle répondait « Grey » et « Black » : ce n'était pas juste non plus, mais ce n'était pas un mot appris. La modification a donc changé une réponse qu'elle ne devait pas toucher.
 
 Le modèle est publié sous [jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere](https://huggingface.co/jpacifico/Astra62-WSP-Qwen3.5-0.8B-Cosmere).
 
