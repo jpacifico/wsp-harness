@@ -65,7 +65,7 @@ fig.text(0.03, 0.015,
          "² WSP-Harness with its basic tools, without wsp branches (a session with the extended tools: 13.1%).\n"
          "³ Edit published by K. Hardani (Keyvan.ai), measured here under this study's protocol (32.5% published).\n"
          "⁴ Full harness. GPT-6 Astra is the LLM behind the agent of the MIT CSAIL study. With the first version of the harness,\n"
-         "   GPT-6.2 Astra reached 42.0% and 32.2% in two sessions (section 3.4).",
+         "   GPT-6.2 Astra reached 42.0% and 32.2% in two sessions (section 3.2).",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
 fig.subplots_adjust(left=0.065, right=0.97, top=0.84, bottom=0.31)
 fig.savefig(OUT / "math500_accuracy.png", facecolor=SURFACE)
@@ -126,9 +126,9 @@ print("wrote", OUT / "math500_beyond_10.png")
 
 # The comparison of section 3.1 of the article: GPT-6 Astra in the MIT CSAIL study and in WSP-Harness (sessions run with
 # the latest version of the harness), at the study's three budgets and at its token limit (32,768 tokens).
-# Numbers: the MIT CSAIL post; runs/Qwen3.5-0.8B-p10-astra6-p123 and runs/Qwen3.5-0.8B-p50-astra6-p123 (eval-long).
+# Numbers: the MIT CSAIL post; runs/Qwen3.5-0.8B-p10-astra6-p123, -p25-astra6-p123 and -p50-astra6-p123 (eval-long).
 # None for a session whose evaluation is not finished.
-groups = [("10 passes", 12.3, 35.7), ("25 passes", 14.1, None), ("50 passes", 48.1, 57.6)]
+groups = [("10 passes", 12.3, 35.7), ("25 passes", 14.1, 49.6), ("50 passes", 48.1, 57.6)]
 fig, ax = plt.subplots(figsize=(9.4, 5.4), dpi=220)
 fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
 W = 0.34
@@ -249,7 +249,7 @@ for k, n in enumerate(totals):
     ax.text(cx, yb, f"{100 * n / 50:.0f}%", ha="center", va="top", family=MONO, fontsize=15 if ours else 12,
             fontweight="bold" if ours else "normal", color=TEXT if ours else TEXT2)
     ax.text(cx, yb - 2.3, f"{n} of 50 answers", ha="center", va="top", fontsize=8, color=TEXT2)
-for k, name in ((0, "New wordings"), (2, "The same questions, asked in French")):
+for k, name in ((0, "New wordings"), (2, "The five facts, asked in French")):
     xa, xb = X0[k], X0[k + 1] + STRIP
     ax.text((xa + xb) / 2, 5.2, name, ha="center", va="bottom", fontsize=10.6, fontweight="bold", color=TEXT)
     ax.plot([xa, xb], [4.5, 4.5], color=AXIS, lw=1.2)
@@ -263,7 +263,7 @@ fig.text(0.03, 0.895, "One square per answer, filled when it is right · questio
 fig.text(0.03, 0.015,
          "Five facts from Brandon Sanderson's Mistborn and The Stormlight Archive; 5 questions per fact, one-word answers, 2 answers per question.\n"
          "Under each fact: the original model's usual answer → the word taught. Edited by GPT-6.2 Astra in WSP-Harness.\n"
-         "Multiple-choice and two-step questions about the facts did not improve (section 8).",
+         "Multiple-choice and two-step questions about the facts did not improve (section 6.4).",
          fontsize=7.6, color=TEXT2, ha="left", va="bottom")
 fig.subplots_adjust(left=0.02, right=0.98, top=0.86, bottom=0.13)
 fig.savefig(OUT / "cosmere_facts.png", facecolor=SURFACE)

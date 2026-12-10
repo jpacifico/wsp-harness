@@ -60,9 +60,9 @@ The other kind of pass generates nothing: the model **reads** up to 1,024 existi
 
 ## 4. What WSP-Harness adds
 
-Taken from the MIT CSAIL study: the task, sampling, grading, budget and out-of-scope rules. Taken from the Keyvan.ai setup: a practice set with solutions and the grader. Added here:
+Taken from the MIT CSAIL study: the task, sampling, grading, budget and out-of-scope rules, and the principle that the harness enforces the budget and the out-of-scope rules itself. As in the MIT CSAIL study and the Keyvan.ai setup, the agent has a practice set with solutions and the grader of the evaluation. Added here:
 
-- **Rules enforced, not just stated.** Every model run and every edit goes through a GPU worker that runs outside the agent's sandbox. It keeps the budget, refuses forbidden tensors and whole-tensor scaling, and records every edit and every tried candidate.
+- **A worker outside the agent's sandbox.** The study's harness already counted the passes and refused out-of-scope edits. Here, every model run and every edit goes through a GPU worker that runs outside the agent's sandbox. It keeps the budget, refuses forbidden tensors and whole-tensor scaling, and records every edit and every tried candidate.
 - **An automatic review** of everything the agent ran and wrote (training code, reading evaluation data, bypassing the worker…).
 - **Evaluation of reference models** under our protocol (the published Mythos edits, a no-thinking control), and pairing with the original (answers fixed and broken).
 - **Tools beyond the basics**: scoring with paired comparisons, teacher-forced log-probabilities with a logit lens, `wsp branches` (where texts hesitate and which blocks decide), `wsp fork` (what a saved answer would have become after a different choice), and `wsp detector` and `wsp footprint` (where a precise situation lies in the model's internal state, and where an edit acts). Several candidate edits can be scored in one pass, and answers already generated are reused.
@@ -163,13 +163,13 @@ Every score is held-out: the agent never sees the test sets. On math, the protoc
 | Agent's LLM and budget | MIT CSAIL study (published) | WSP-Harness | WSP-Harness, at the study's token limit |
 |---|---|---|---|
 | GPT-6 Astra, 10 passes | 12.3% | 33.3% | **35.7%** |
-| GPT-6 Astra, 25 passes | 14.1% | *evaluation in progress* | |
+| GPT-6 Astra, 25 passes | 14.1% | 47.3% | **49.6%** |
 | GPT-6 Astra, 50 passes | 48.1% | 57.2% | **57.6%** |
 | GPT-6.2 Astra, 10 passes, earlier version of the harness | | 47.4% | 48.2% |
 | GPT-6.2 Astra, 18 passes, earlier version of the harness | | 51.1% | 50.2% |
 
 - **The harness works as a measurement frame.** Under our protocol, the published edits by Claude Mythos 5.1 score within 2 points of their published values (30.9% for 32.5% with 10 passes, 58.3% for 58.7% with 18 passes and a goal set by the experimenter), with half the tokens.
-- **With the frontier LLM of the study (GPT-6 Astra)**, in the sessions run with the latest version of the harness, the edited model scores nearly three times higher with 10 passes and 9 points higher with 50, at the study's token limit. With 10 passes, the agent removes a "Wait" direction from the last MLP block. With 50, it uses activation patching (`wsp patch`), drops that repair and finds another one upstream, in an attention block. With 25, it gives one neuron a new job (3,070 weights). Earlier sessions of the same LLM, on earlier versions of the harness, scored 39.9%, 36.2% and 38.1% with 10, 25 and 50 passes (43.3%, 39.4% and 43.4% at the study's token limit).
+- **With the frontier LLM of the study (GPT-6 Astra)**, in the sessions run with the latest version of the harness, the edited model scores nearly three times higher with 10 passes, three and a half times higher with 25 and 9 points higher with 50, at the study's token limit. With 25 passes, half the budget, it is at the level the study reaches with 50 (49.6% against 48.1%). With 10 passes, the agent reverses a "Wait" direction in the last MLP block. With 25, it gives one neuron a new job (3,070 weights), and the edit has no measurable cost with thinking disabled (47.8% against 46.0% for the original). With 50, it uses activation patching (`wsp patch`), drops the "Wait" repair and finds another one upstream, in an attention block. Earlier sessions of the same LLM, on earlier versions of the harness, scored 39.9%, 36.2% and 38.1% with 10, 25 and 50 passes (43.3%, 39.4% and 43.4% at the study's token limit).
 - **One tool, with the LLM held fixed.** With GPT-6.2 Astra and 10 passes, the edited model scores 13.1% and 15.0% without `wsp branches`, and 32.2% and 42.0% with it. Without the tool, both sessions changed the network where it *is* in a loop; with it, both acted where the model *decides to restart* its reasoning, before a loop begins, as the published Mythos edit had done.
 - **The tool came from offline checks.** Before spending GPU time, candidate tools were checked on a laptop, on saved outputs. Two ideas were rejected; one passed: branch points plus per-block attribution. An edit built mechanically from its output, with no tuning, reaches 36.1% on MATH-500.
 - **A cost the agent could not see.** The 10-pass edit of GPT-6.2 Astra (47.4%) drops the model with thinking disabled from 46.0% to 31.9%. Only the final evaluation, which runs every test in both modes, shows it.
