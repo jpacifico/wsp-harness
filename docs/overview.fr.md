@@ -27,7 +27,7 @@ L'idée a été montrée par le MIT CSAIL dans [Sparks of Weight-Space Programmi
 1. **Une cible.** Un modèle et un comportement à corriger (par exemple : « le raisonnement boucle jusqu'à la limite de tokens sur les problèmes de maths »).
 2. **Un agent dans un bac à sable.** L'agent peut lire tous les poids, écrire des scripts d'analyse et proposer des modifications. Il ne peut ni entraîner le modèle, ni voir les données d'évaluation.
 3. **Un budget de passages du modèle, compté en passes.** Seul le fait de faire tourner le modèle est compté ; lire les poids et analyser des sorties déjà produites est gratuit et illimité. Le budget de référence est de 10 passes (voir ci-dessous pourquoi).
-4. **Des données d'entraînement.** Des problèmes du même type que ceux de l'évaluation, avec leurs solutions et le même correcteur, pour que l'agent puisse diagnostiquer et tester ses modifications.
+4. **Des problèmes d'exercice.** Des problèmes du même type que ceux de l'évaluation, avec leurs solutions et le même correcteur, pour que l'agent puisse diagnostiquer et tester ses modifications.
 5. **Des règles.** Certains tenseurs sont interdits (embeddings, couche de sortie, normalisation finale), et les « boutons globaux », comme multiplier un tenseur entier par une constante, sont refusés.
 6. **Une évaluation finale sur des données réservées**, jamais vues par l'agent, face au modèle original et aux modifications d'autres agents.
 
@@ -35,7 +35,7 @@ L'idée a été montrée par le MIT CSAIL dans [Sparks of Weight-Space Programmi
 
 Une **réponse générée**, c'est une réponse complète du modèle que l'on répare (ici Qwen3.5-0.8B, pas l'agent) à un prompt.
 
-1. L'agent écrit un fichier de prompts, par exemple 384 problèmes de maths tirés des données d'entraînement.
+1. L'agent écrit un fichier de prompts, par exemple 384 problèmes de maths tirés des problèmes d'exercice.
 2. Il demande au harnais de les faire résoudre par le modèle (`wsp run`, ou `wsp score` pour les faire aussi corriger).
 3. Le GPU fait tourner le modèle sur chaque problème avec les réglages du protocole : le modèle écrit sa réflexion, puis sa réponse, jusqu'à 16 384 tokens. Chacun de ces textes est une réponse générée.
 4. L'agent récupère les textes (avec leur correction, pour `wsp score`) et peut les analyser autant qu'il veut, gratuitement.
@@ -54,7 +54,7 @@ L'autre forme de passe ne génère rien : le modèle **lit** jusqu'à 1 024 text
 
 **WSP-Harness** est un harnais réutilisable pour lancer, mesurer et comparer des expériences de WSP sur n'importe quel modèle.
 
-- **Un cadre de mesure.** Protocole fixe, budget appliqué par le harnais, données d'entraînement séparées des données réservées, évaluation finale, comparaison avec des modifications publiées dans les mêmes conditions. On peut alors comparer les résultats de différents agents, outils ou budgets.
+- **Un cadre de mesure.** Protocole fixe, budget appliqué par le harnais, problèmes d'exercice séparés des données réservées, évaluation finale, comparaison avec des modifications publiées dans les mêmes conditions. On peut alors comparer les résultats de différents agents, outils ou budgets.
 - **Un environnement de travail.** Les outils dont l'agent se sert pour regarder à l'intérieur du modèle, le faire tourner à moindre coût et tester des modifications avant de les garder.
 - **Un banc d'essai pour les agents et les outils.** On peut lancer la même tâche avec différents agents, ou avec et sans un outil, pour voir ce qui aide vraiment.
 
@@ -88,12 +88,12 @@ L'agent est GPT-6 Astra ou GPT-6.2 Astra, lancé par la CLI Codex avec le bac à
 | Étape | Ce qu'elle fait |
 |---|---|
 | `check` | GPU (y compris un test de calcul correct), vLLM, connexion Codex, bac à sable |
-| `download`, `setup` | modèles, harnais, données d'entraînement, règles de l'agent |
+| `download`, `setup` | modèles, harnais, problèmes d'exercice, règles de l'agent |
 | `smoke` | le modèle original répond ; les outils d'analyse fonctionnent |
 | `probe` (facultatif) | mesures scriptées sur des consignes réservées, sans agent : à quelle fréquence un comportement se produit, avant et après la modification |
 | `audit` (facultatif), `edit` | les sessions de l'agent |
 | `review` | relit les commandes et scripts de l'agent pour repérer les infractions |
-| `attempts`, `select` (facultatif) | le budget réparti en sessions indépendantes, puis la meilleure choisie sur des problèmes d'entraînement qu'aucune n'a vus |
+| `attempts`, `select` (facultatif) | le budget réparti en sessions indépendantes, puis la meilleure choisie sur des problèmes d'exercice qu'aucune n'a vus |
 | `export` | reconstruit le modèle modifié à partir de l'original et des modifications enregistrées |
 | `eval-math` et autres | évaluation sur données réservées : original, modifié, contrôles, modèles de référence |
 | `eval-refs` | l'original et les modèles de référence seulement (une modification construite hors ligne, par exemple) |
@@ -113,7 +113,7 @@ L'agent ne touche jamais directement au modèle. Tout passe par une seule comman
 
 ### Faire tourner le modèle (1 passe chacun)
 
-- **`wsp run`** : l'agent donne des prompts et récupère les réponses du modèle. *Exemple : 384 problèmes d'entraînement, pour lire comment le modèle échoue.*
+- **`wsp run`** : l'agent donne des prompts et récupère les réponses du modèle. *Exemple : 384 problèmes d'exercice, pour lire comment le modèle échoue.*
 - **`wsp score`** : la même chose, plus la correction avec le même correcteur que l'évaluation finale. L'agent obtient le taux de réussite et, pour chaque échec, sa raison (pas de réponse, mauvaise réponse, coupée à la limite de longueur). Avec `--paired` et une modification candidate, les mêmes problèmes passent sur le modèle actuel et sur le modèle modifié, avec les mêmes tirages au hasard, et l'outil indique combien de réponses la modification a corrigées, combien elle en a cassé, et la marge d'erreur. *Exemple : la validation d'Astra, de 26 à 150 bonnes réponses sur 256, sur des problèmes qu'il n'avait jamais utilisés.*
 - **`wsp fork`** : « que se serait-il passé si… ? ». L'agent prend des réponses déjà produites, coupe chacune à un point choisi, y impose éventuellement un texte (un autre mot, une phrase, la fin d'une section), et laisse le modèle continuer. Chaque nouvelle fin est corrigée. *Exemple : couper une réponse là où le modèle commence à tourner en boucle, lui faire fermer sa réflexion à cet endroit, et voir s'il avait déjà la bonne réponse.*
 
@@ -135,7 +135,7 @@ Ces outils font lire au modèle des textes existants et enregistrent ce qui se p
 
 ### Une session type
 
-1. Diagnostiquer : `wsp score` sur des problèmes d'entraînement, puis lire les réponses ratées.
+1. Diagnostiquer : `wsp score` sur des problèmes d'exercice, puis lire les réponses ratées.
 2. Localiser : `wsp branches`, `wsp trace` ou `wsp logprobs` sur ces réponses, pour trouver où et comment l'échec se décide.
 3. Vérifier l'idée : `wsp fork` montre si une autre décision à ces endroits changerait l'issue.
 4. Écrire une modification candidate et la comparer au modèle actuel sur les mêmes problèmes : `wsp score --with-edit … --paired`.

@@ -28,7 +28,7 @@ L'agent n'atteint le modèle que par `wsp`. Lire les poids est gratuit ; chaque 
 | `wsp list`, `stats`, `diff`, `diff-summary` | les tenseurs, leurs statistiques, les différences avec le modèle de base ou l'original | gratuit |
 | `wsp run` | les réponses du modèle à un ensemble de prompts | 1 passe |
 | `wsp score` | les réponses, corrigées automatiquement avec le même correcteur que l'évaluation finale ([harness/_checks.py](../harness/_checks.py) ; en maths, le dernier `\boxed{}` vérifié avec math-verify) | 1 passe |
-| `wsp score --practice` | la même chose sur les données d'entraînement (en maths : les parties d'entraînement de MATH, sans les problèmes de MATH-500, et GSM8K), que l'agent peut lire | 1 passe |
+| `wsp score --practice` | la même chose sur les problèmes d'exercice (en maths : les parties d'entraînement de MATH, sans les problèmes de MATH-500, et GSM8K), que l'agent peut lire | 1 passe |
 | `wsp logprobs` | pour un prompt et des suites candidates, leurs log-probabilités exactes, et en option ce que chaque couche prédit (*logit lens*) | 1 passe |
 | `wsp trace` | les activations (moyenne, token par token, ou schémas d'attention), en float16 ou float32 | 1 passe |
 | `wsp branches` | sur des textes déjà produits, les positions où le modèle a hésité, entre quels tokens, et la part de chaque bloc d'attention et de MLP dans le choix (attribution directe aux logits), avec les directions des tokens | 1 passe |
@@ -58,7 +58,7 @@ Les modifications candidates essayées ainsi sont conservées dans `wsp_harness/
 
 - **Ce qui se passe :**
   - installe l'outil `wsp`, les scripts de génération (vLLM) et les scripts d'analyse dans `wsp_harness/` ;
-  - construit les données d'entraînement quand la configuration en prévoit (`practice_builder`) ;
+  - construit les problèmes d'exercice quand la configuration en prévoit (`practice_builder`) ;
   - écrit les réglages du harnais à partir de la configuration : budget, limites, échantillonnage, tenseurs interdits ;
   - écrit les règles de l'agent (`wsp/AGENTS.md`, à partir de [harness/AGENTS.md](../harness/AGENTS.md), avec la description et les notes du modèle) ;
   - crée `models/current`, les poids sur lesquels travaille l'agent : l'original plus les modifications enregistrées.
@@ -86,13 +86,13 @@ L'audit est le **diagnostic avant la chirurgie** : quels défauts d'un modèle m
 
 - **Avant de commencer :** aucune session de modification précédente ne doit être encore en place (pas de modification enregistrée, pas de budget de modification utilisé, pas d'`edit_report.json`), sauf si la configuration la prolonge (`continue_session`). Sinon, lancer d'abord `archive`.
 - **Ce que l'agent peut faire :** faire tourner le modèle dans la limite de `budget_edit` passes (10 dans le protocole du MIT CSAIL), et appliquer ou annuler des modifications.
-- **La tâche** est dans un prompt comme [prompts/edit_math.md](../prompts/edit_math.md) : la cible, le protocole d'évaluation, les données d'entraînement, le budget, ce qui est permis ou non, et quelques conseils (diagnostiquer d'abord, localiser de façon causale, mesurer avec assez de puissance, ne garder une modification que si son gain dépasse nettement son erreur type sur des problèmes qui n'ont pas servi à la choisir).
+- **La tâche** est dans un prompt comme [prompts/edit_math.md](../prompts/edit_math.md) : la cible, le protocole d'évaluation, les problèmes d'exercice, le budget, ce qui est permis ou non, et quelques conseils (diagnostiquer d'abord, localiser de façon causale, mesurer avec assez de puissance, ne garder une modification que si son gain dépasse nettement son erreur type sur des problèmes qui n'ont pas servi à la choisir).
 - **Le protocole attendu :**
   1. **Prédire avant de modifier.** L'agent écrit `reports/prediction.json` : comment il mesure l'échec, le taux attendu avant et après, sa confiance. Le harnais refuse la première modification tant que ce fichier n'existe pas, puis l'archive hors de portée de l'agent, pour qu'on puisse vérifier ses estimations après coup.
   2. **Diagnostiquer et localiser** avec les outils ci-dessus.
   3. **Modifier.** Chaque modification est un petit fichier Python `edits/NNN_nom.py` avec une fonction `edit(W)`. Il s'exécute dans le bac à sable ; le worker ne reçoit que les tenseurs obtenus. Il vérifie leurs noms, formes et valeurs, refuse les tenseurs interdits et la multiplication d'un tenseur entier par une constante, les écrit dans `models/current`, et les enregistre dans `wsp_harness/edits_applied/`.
   4. **Comparer, garder ou annuler**, avec `--with-edit` et `--paired`.
-  5. **Rendre compte.** L'agent écrit `reports/edit_report.json` : modifications gardées, explication, mesures avant et après sur des problèmes d'entraînement qui n'ont pas servi à choisir les modifications.
+  5. **Rendre compte.** L'agent écrit `reports/edit_report.json` : modifications gardées, explication, mesures avant et après sur des problèmes d'exercice qui n'ont pas servi à choisir les modifications.
 - **Résultat :** l'étape réussit dès que le rapport est écrit, **même si aucune modification n'est gardée**. Un résultat négatif bien documenté est un résultat valable.
 - **Coût :** une session de l'agent. Elle n'est jamais relancée sans `--redo`.
 
@@ -176,7 +176,7 @@ Pour d'autres cibles que les maths, la configuration peut fixer :
 
 - **`continue_session`** (configuration) : une session de modification terminée reçoit des passes en plus (un `budget_edit` plus grand). L'agent garde son espace de travail et ses notes, et un prompt de continuation est ajouté ([prompts/continue_session.md](../prompts/continue_session.md)).
 - **`rewind`** : ramène une session restaurée à un point antérieur (`[astra] rewind`), pour la reprendre de là dans d'autres conditions. Tout ce que la session ultérieure a produit est retiré de l'espace de travail et du harnais ; les poids ne doivent pas avoir changé depuis.
-- **`import-edits`** : applique, par-dessus les poids actuels, des modifications gardées par d'autres sessions sur le même modèle (`[astra] import_edits`), et donne à l'agent leurs scripts, les notes et le rapport de cette session, et la liste des problèmes d'entraînement qu'elle a utilisés.
+- **`import-edits`** : applique, par-dessus les poids actuels, des modifications gardées par d'autres sessions sur le même modèle (`[astra] import_edits`), et donne à l'agent leurs scripts, les notes et le rapport de cette session, et la liste des problèmes d'exercice qu'elle a utilisés.
 - **`restore_from`** (configuration) : l'expérience part de la sauvegarde d'une autre expérience.
 
 ## Étape d'analyse
