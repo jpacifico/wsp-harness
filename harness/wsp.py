@@ -1318,7 +1318,7 @@ def main():
     sub_or_none = lambda name: sub if name not in DISABLED else argparse.ArgumentParser().add_subparsers()
     q = sub_or_none("score").add_parser("score", description="Answers and automatic checks. ITEMS.jsonl: one item per line, "
                        "{\"id\", \"prompt\" | \"messages\", \"system\" (optional), \"lang\", \"category\" (optional), "
-                       "\"checks\": [...]}; check types in " + os.path.join(HARNESS, "_checks.py") + ".")
+                       "\"checks\": [...], \"chat_template_kwargs\" (optional, for this item only)}; check types in " + os.path.join(HARNESS, "_checks.py") + ".")
     q.add_argument("items", nargs="?"); q.add_argument("out", nargs="?")
     q.add_argument("--practice", action="store_true", help="use the practice set (then give only OUT)")
     q.add_argument("--category"); q.add_argument("--lang"); q.add_argument("--samples", type=int, default=1)

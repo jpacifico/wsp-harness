@@ -4,6 +4,9 @@ Shared by the pipeline (held-out evaluation) and the harness (`wsp score`), so t
 final evaluation use exactly the same rules. Astra may read this file.
 
 An item: {"id": "...", "prompt": "..." | "messages": [...], "system": "..." (optional), "checks": [...]}.
+An item can carry "chat_template_kwargs": {...} (optional): options of the chat template for this item only, on top of
+the harness's own, for example {"enable_thinking": false} for an item to be answered with thinking disabled in a
+harness set up with thinking enabled. The other generation settings (sampling, length limit) are not changed.
 All the checks of an item must pass. Check types:
   {"type": "json", "keys": [...], "list_len": {"key": n}, "array_len": n}   valid JSON (object keys, list lengths)
   {"type": "tool_call", "tool": "name", "args": {"arg": "expected substring" | null}}
@@ -239,10 +242,13 @@ def validate_item(it: dict) -> None:
             raise CheckError(f"{it['id']}: \"part\" is \"all\", \"answer\" or \"reasoning\" ({c})")
         if "decimal_comma" in c and (c["type"] != "math" or not isinstance(c["decimal_comma"], bool)):
             raise CheckError(f"{it['id']}: \"decimal_comma\" is true or false, on a \"math\" check ({c})")
+    if "chat_template_kwargs" in it and not isinstance(it["chat_template_kwargs"], dict):
+        raise CheckError(f"{it['id']}: \"chat_template_kwargs\" is an object, for example {{\"enable_thinking\": false}}.")
 
 
 def generation_rows(items: list[dict], samples: int) -> list[dict]:
-    """One generation row per item and sample (seeds 0..samples-1), ids "<item id>_s<seed>"."""
+    """One generation row per item and sample (seeds 0..samples-1), ids "<item id>_s<seed>". An item's own
+    "chat_template_kwargs" go with its rows: the generation applies them on top of the harness's."""
     rows = []
     for it in items:
         for s in range(samples):
@@ -253,6 +259,8 @@ def generation_rows(items: list[dict], samples: int) -> list[dict]:
                 r["prompt"] = it["prompt"]
                 if it.get("system"):
                     r["system"] = it["system"]
+            if it.get("chat_template_kwargs"):
+                r["chat_template_kwargs"] = it["chat_template_kwargs"]
             rows.append(r)
     return rows
 
