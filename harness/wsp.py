@@ -26,7 +26,7 @@ Model runs (1 run each):
                                   continue saved texts from a chosen point, after an optional imposed text
   detector TEXTS.jsonl OUT.json --layers 20,23 [--every N]
                                   can the network's state tell marked positions from the others, and at which threshold
-  footprint TEXTS.jsonl OUT.json --with-edit EDIT.py   (or --ordinary instead of TEXTS.jsonl)
+  footprint TEXTS.jsonl OUT.json --with-edit EDIT.py   (or --ordinary instead of TEXTS.jsonl; --with-edit can be repeated)
                                   where an edit changes what the model would write: where it should, and elsewhere
   patch CASES.jsonl OUT.json      which blocks change a decision when given what they compute at a reference point
   Option --with-edit edits/NNN_name.py on run, score, logprobs, trace, branches and fork ("edit" phase only): the run uses
@@ -303,7 +303,7 @@ def submit(job):
 def with_edit(a, job):
     """--with-edit: the edit is computed here, in the sandbox; the worker runs the job on current + edit."""
     w = getattr(a, "with_edit", None)
-    if isinstance(w, list):                      # `wsp score`: the option can be repeated
+    if isinstance(w, list):                      # `wsp score` and `wsp footprint`: the option can be repeated
         if len(w) > MAX_CANDIDATES:
             sys.exit(f"At most {MAX_CANDIDATES} --with-edit per run.")
         if len(w) > 1:
@@ -796,7 +796,29 @@ def job_score(spec):
         d = [int(y["strict"]) - int(x["strict"]) for x, y in zip(base, sc)]
         mean = sum(d) / len(d)
         se = (sum((v - mean) ** 2 for v in d) / max(len(d) - 1, 1) / len(d)) ** 0.5
-        return {"fixed": d.count(1), "broken": d.count(-1), "diff_pct": round(100 * mean, 2), "se_pct": round(100 * se, 2)}
+        return {"fixed": d.count(1), "broken": d.count(-1), "diff_pct": round(100 * mean, 2), "se_pct": round(100 * se, 2),
+                "by_current_outcome": by_outcome(base, sc)}
+
+    def by_outcome(base, sc):
+        """What the edit does to the rows, by what the current weights did with them: passed, failed with an answer
+        cut at the token limit, failed otherwise. An edit can gain in total while it breaks rows that passed.
+        Rows that passed include lucky draws and rows that failed unlucky ones, so an edit without any effect also
+        "breaks" and "fixes" some. The reference is what the current weights do on the other samples of the same
+        items: given when there are 2 samples or more."""
+        siblings = {}
+        for x in base:
+            siblings.setdefault(x["item"], []).append(x)
+        pct = lambda v: round(100 * sum(v) / len(v), 1) if v else None
+        out = {}
+        for name, sel in (("passed", lambda x: x["strict"]), ("failed_cut_at_max_tokens", lambda x: not x["strict"] and x["cut"]),
+                          ("failed_otherwise", lambda x: not x["strict"] and not x["cut"])):
+            pairs = [(x, y) for x, y in zip(base, sc) if sel(x)]
+            other = [sum(int(z["strict"]) for z in siblings[x["item"]] if z is not x) / (len(siblings[x["item"]]) - 1)
+                     for x, _ in pairs if len(siblings[x["item"]]) > 1]
+            out[name] = {"rows": len(pairs), "pass_with_edit": sum(int(y["strict"]) for _, y in pairs),
+                         "pass_with_edit_pct": pct([int(y["strict"]) for _, y in pairs]),
+                         "current_on_other_samples_of_these_items_pct": pct(other)}
+        return out
 
     def failures(sc):
         return [{"id": x["id"], "why": x["why"], "excerpt": x["response"][-160:]} for x in sc if not x["strict"]][:10]
@@ -1192,8 +1214,11 @@ def job_patch(spec):
 def job_footprint(spec):
     """Where a candidate edit changes the next-token distributions: at marked positions and everywhere else."""
     ph = take_budget()
-    if not spec.get("try_delta"):
+    cands = spec.get("try_list") or []
+    if not spec.get("try_delta") and not cands:
         fail("footprint needs --with-edit EDIT.py.")
+    if len(cands) > MAX_CANDIDATES:
+        fail(f"At most {MAX_CANDIDATES} candidate edits per run.")
     out = inside_work(spec.get("out"))
     if not out.endswith(".json"):
         fail("OUT must end with .json.")
@@ -1205,6 +1230,30 @@ def job_footprint(spec):
         texts = inside_work(spec.get("texts"), True)
     rows = text_rows(texts, LIMITS["footprint_texts"], "footprint")
     check_marks(rows, ("target",))
+    content = ("by_group (mean KL per position in nats, shares of positions above 0.1 and 1, texts with a "
+               "position above 0.1 and above 1, top token changed; with \"target\" marks, the same for "
+               "marked_positions, with the tokens favoured there, and for unmarked_positions_of_marked_texts), "
+               "largest_effects[] (context, marked or not, token in the text, token favoured and disfavoured with "
+               "their probabilities before and after), texts[]")
+    if cands:                                     # several candidates on the same texts: one run, one file each
+        done = []
+        for i, c in enumerate(cands, 1):
+            one = out[:-len(".json")] + f".{i}.json"
+            with JobModel({"try_delta": c["delta"], "try_script": c["script"]}) as m:
+                rc, logp = run_script([FOOTPRINT, CUR, m.dir, texts, one, str(LIMITS["footprint_max_length"])],
+                                      f"footprint_{time.time_ns()}.log")
+                if rc != 0:
+                    fail(f"Footprint failed on {m.info['with_edit']} (run not counted). End of the log:\n" + tail(logp))
+                with open(one, encoding="utf-8") as f:
+                    res = json.load(f)
+                done.append({**m.info, "texts": len(res["texts"]), "by_group": res["by_group"],
+                             "largest_effects": res["largest_effects"][:5], "file": one})
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump({"candidates": [{"with_edit": d["with_edit"], "file": d["file"]} for d in done]}, f, indent=1)
+        left = count_run(ph, cmd="footprint", n=len(rows), texts=texts, out=out, with_edit=[d["with_edit"] for d in done])
+        return {"candidates": done, "file": out, "budget_left_in_phase": left,
+                "content": "OUT.json lists the candidates and their files (OUT.1.json, OUT.2.json, ... in the order "
+                           "given). Each file: " + content}
     with JobModel(spec) as m:
         rc, logp = run_script([FOOTPRINT, CUR, m.dir, texts, out, str(LIMITS["footprint_max_length"])],
                               f"footprint_{time.time_ns()}.log")
@@ -1381,7 +1430,8 @@ def main():
                        "if it has one.")
     q.add_argument("texts", nargs="?"); q.add_argument("out", nargs="?")
     q.add_argument("--ordinary", action="store_true", help="use the experiment's ordinary texts (then give only OUT.json)")
-    q.add_argument("--with-edit", metavar="EDIT.py")
+    q.add_argument("--with-edit", metavar="EDIT.py", action="append",
+                   help="the candidate edit; can be repeated: several candidates on the same texts in one run")
     q.set_defaults(f=cmd_footprint)
     q = sub_or_none("patch").add_parser("patch", description="Which blocks change a decision when they are given what they "
                        "compute at a reference point? CASES.jsonl: {\"id\", \"prompt\" | \"messages\", \"response\"} or {\"id\", "
