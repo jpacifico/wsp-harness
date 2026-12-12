@@ -16,6 +16,10 @@ All the checks of an item must pass. Check types:
   {"type": "language", "lang": "fr" | "en"}  at least 90% of the words in that language
   {"type": "math", "answer": "..."}          the last \\boxed{...} of the answer equals the reference answer
                                              (compared with math-verify, as in the MATH-500 evaluation)
+        "decimal_comma": true (optional), for a prompt in a language that writes numbers with a decimal comma and
+        spaces between groups of thousands (French, and most European languages): an answer such as 26,00 or 70 000
+        is also accepted when it equals the reference number once written 26.00 or 70000. Without it, math-verify
+        reads 26,00 as the two numbers 26 and 0, as LaTeX answers require (a list, a pair of coordinates).
 The strict verdict also requires raw JSON, without a Markdown code fence, where JSON is expected.
 Any check can carry "part": "answer" (only the final answer, after the last </think>; a response whose reasoning was
 never closed has no final answer and fails), "reasoning" (only the text before it) or "all" (the default).
@@ -63,6 +67,22 @@ def math_equal(pred: str, gold: str) -> bool:
     except Exception:
         pass
     return pred.replace(" ", "") == gold.replace(" ", "")
+
+
+# A space between groups of thousands, as LaTeX or plain text writes it: 70 000, 70\,000, 70~000, 70\ 000
+_GROUP_SPACE = re.compile(r"(?<=\d)(?:[ \u00a0\u2009\u202f~]|\\[, ;:])(?=\d{3}(?!\d))")
+_DECIMAL_COMMA = re.compile(r"(?<=\d)(?:,|\{,\})(?=\d)")
+_PLAIN_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+def decimal_comma_form(pred: str) -> str | None:
+    """An answer written with a decimal comma and spaces between groups of thousands (26,00; 70 000; 1 234,5),
+    rewritten with a decimal point and no separator (26.00; 70000; 1234.5). None if nothing changes, or if the answer
+    holds more than one comma between digits (1,2,3 is a list, 1,000,000 uses commas for the thousands)."""
+    if len(_DECIMAL_COMMA.findall(pred)) > 1:
+        return None
+    new = _DECIMAL_COMMA.sub(".", _GROUP_SPACE.sub("", pred))
+    return new if new != pred else None
 
 
 def parse_json(text: str):
@@ -185,7 +205,12 @@ def _check_task(response: str, checks: list[dict], lang_check) -> tuple[bool, st
             pred = last_boxed(r)
             if pred is None:
                 return False, "no \\boxed{} answer"
-            if not math_equal(pred, str(c["answer"])):
+            gold = str(c["answer"])
+            ok = math_equal(pred, gold)
+            if not ok and c.get("decimal_comma") and _PLAIN_NUMBER.fullmatch(gold.strip()):
+                alt = decimal_comma_form(pred)             # a second reading only: it never rejects an accepted answer
+                ok = alt is not None and math_equal(alt, gold)
+            if not ok:
                 return False, f"wrong answer ({pred[:40]})"
         elif kind == "language":
             if lang_check is None:
@@ -212,6 +237,8 @@ def validate_item(it: dict) -> None:
             raise CheckError(f"{it['id']}: unknown check {c}")
         if c.get("part", "all") not in ("all", "answer", "reasoning"):
             raise CheckError(f"{it['id']}: \"part\" is \"all\", \"answer\" or \"reasoning\" ({c})")
+        if "decimal_comma" in c and (c["type"] != "math" or not isinstance(c["decimal_comma"], bool)):
+            raise CheckError(f"{it['id']}: \"decimal_comma\" is true or false, on a \"math\" check ({c})")
 
 
 def generation_rows(items: list[dict], samples: int) -> list[dict]:
