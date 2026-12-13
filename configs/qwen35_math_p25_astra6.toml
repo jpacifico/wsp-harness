@@ -1,5 +1,5 @@
-# GPT-6 Astra series: the same as configs/qwen35_math_p25.toml (current WSP-Harness, 25 passes, from the
-# original model, every pass used), with GPT-6 Astra, the agent model of the MIT CSAIL study (`gpt-6-astra`), instead
+# GPT-6 Astra series: the WSP-Harness of the budget series (25 passes, from the original model, every pass used),
+# with GPT-6 Astra, the agent model of the MIT CSAIL study (`gpt-6-astra`), instead
 # of GPT-6.2 Astra. With p10_astra6, it gives one session per MIT CSAIL budget (10, 25, 50) where only the harness
 # differs from MIT CSAIL's runs (12.3%, 14.1%, 48.1% on MATH-500). `check --live` tells whether the model is still served.
 # Same task, protocol, tools and evaluation as the 10/25/50-pass sessions. Separate folders (/content/qwen35_p25_astra6);

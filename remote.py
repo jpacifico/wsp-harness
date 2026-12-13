@@ -6,7 +6,7 @@ Started in the background by section 7 of the Colab launcher. Every minute it:
 - runs the commands queued in the reports repo (control/queue/*.json), one at a time, with pipeline.py;
 - sends back the reports of the model concerned, the pipeline status and its own log.
 
-A command file: {"config": "configs/aramis.toml", "args": ["check", "--live", "download", "setup"]}
+A command file: {"config": "configs/qwen35_math_p50_astra6_p123.toml", "args": ["check", "--live", "download", "setup"]}
 Only pipeline.py steps and a few commands and options are accepted: no shell, no `--yes`.
 
 The deploy keys are read from stdin at start, kept in memory, written to disk only while git runs,

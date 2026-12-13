@@ -6,7 +6,7 @@ MIT CSAIL measured GPT-6 Astra at three budgets: 10, 25 and 50 passes. Their MAT
 |---|---|---|---|---|
 | p50 (free stop) | GPT-6.2 Astra | 50 passes, agent free to stop | [qwen35_math_p50.toml](../../configs/qwen35_math_p50.toml) | done 2026-12-03: stopped after 27 passes (see below); MATH-500 done, GSM8K, IFEval and benchmarks on the next Colab session |
 | p50b | GPT-6.2 Astra | 50 passes, all used | [qwen35_math_p50b.toml](../../configs/qwen35_math_p50b.toml) | done 2026-12-03, evaluated |
-| p25 | GPT-6.2 Astra | 25 passes | [qwen35_math_p25.toml](../../configs/qwen35_math_p25.toml) | next Colab session |
+| p25 | GPT-6.2 Astra | 25 passes | (configuration removed) | not run; the 25-pass session was run with GPT-6 Astra (p25_astra6) |
 | p10 | GPT-6.2 Astra | 10 passes | [qwen35_math_p10.toml](../../configs/qwen35_math_p10.toml) | done 2026-12-04, evaluated |
 | p10_astra6 | GPT-6 Astra (MIT CSAIL's agent model) | 10 passes | [qwen35_math_p10_astra6.toml](../../configs/qwen35_math_p10_astra6.toml) | done 2026-12-03, evaluated; MATH-500 also at 32,768 tokens |
 | p25_astra6 | GPT-6 Astra | 25 passes | [qwen35_math_p25_astra6.toml](../../configs/qwen35_math_p25_astra6.toml) | done 2026-12-03, evaluated 2026-12-04 |

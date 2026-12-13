@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mac side of remote.py: queue a pipeline command for the Colab server, or show what the server reported.
-#   ./remote.sh run CONFIG ARGS...   e.g.  ./remote.sh run configs/aramis.toml check --live download setup smoke
+#   ./remote.sh run CONFIG ARGS...   e.g.  ./remote.sh run configs/qwen35_math_p50_astra6_p123.toml check --live download setup smoke
 #   ./remote.sh status
 set -euo pipefail
 cd "$(dirname "$0")"
