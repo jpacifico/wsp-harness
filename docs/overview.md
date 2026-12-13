@@ -108,8 +108,8 @@ The agent never touches the model directly. Everything goes through one command,
 
 ### Looking at the weights (free)
 
-- **`wsp list`, `wsp stats`**: the list of the model's weight matrices with their sizes, and simple statistics on one of them (mean, spread, largest values).
-- **`wsp diff`, `wsp diff-summary`**: what differs from the model it started from (for a fine-tuned model, its base model). This shows where fine-tuning changed the network, a natural place to look for a defect it introduced.
+- **`wsp list`, `wsp stats`**: the list of the model's weight matrices with their sizes, and simple statistics on one of them (mean, spread, largest values). *Example question: which matrices make up the last layer, and how large are their values?*
+- **`wsp diff`, `wsp diff-summary`**: what differs from the model it started from (for a fine-tuned model, its base model). This shows where fine-tuning changed the network, a natural place to look for a defect it introduced. *Example question: in a fine-tuned model, which layers did the fine-tuning change the most?*
 
 ### Running the model (1 pass each)
 
@@ -121,16 +121,17 @@ The agent never touches the model directly. Everything goes through one command,
 
 These tools make the model read existing texts and record what happens inside it.
 
-- **`wsp logprobs`**: how likely the model finds given continuations, and, layer by layer, what it already predicts at that depth. *Example question: at this point, how likely is "Wait" compared with "So"?*
-- **`wsp trace`**: the network's internal activity, token by token: what each layer writes, or which earlier words each attention head looks at. This is the raw material for finding the direction behind a behaviour. *Example: two attention heads that look at what followed an earlier occurrence of the current phrase.*
+- **`wsp logprobs`**: how likely the model finds given continuations, and, layer by layer, what it already predicts at that depth. *Example question: at the point where an answer starts to loop, how likely is "Wait" compared with "So", and from which layer on does "Wait" lead?*
+- **`wsp trace`**: the network's internal activity, token by token: what each layer writes, or which earlier words each attention head looks at. This is the raw material for finding the direction behind a behaviour. *Example: in looping answers, an agent found two attention heads that look at what followed an earlier occurrence of the current phrase, as if to copy the earlier text again.*
 - **`wsp branches`**: "where did the model hesitate, and who decided?". In saved texts, it finds the points where the model could have written one word or another, records the word it chose and its strongest competitor, and splits the decision exactly between the network's blocks. *Example: inside loops, the model hesitates between "Wait" and "If", and the attention blocks of layers 15 and 19 tip the balance toward "Wait".*
-- **`wsp detector`** (optional tool): "where exactly?". The agent marks positions in texts, for example where an answer goes wrong. The tool looks for a direction of the model's internal state that tells these positions from all the others, measures it on texts it has not used, and returns input weights for a neuron that reads it against a threshold. *Example: the points where the model re-opens a calculation it has already done.*
-- **`wsp footprint`** (optional tool): "does my edit act where I mean it to, and nowhere else?". It compares the model's predictions with and without a candidate edit, word by word, on texts the agent chooses.
+- **`wsp detector`** (optional tool): "where exactly?". The agent marks positions in texts, for example where an answer goes wrong. The tool looks for a direction of the model's internal state that tells these positions from all the others, measures it on texts it has not used, and returns input weights for a neuron that reads it against a threshold. *Example: an agent marked the points where the model restarts a check it has already done. The tool returned a direction that recognises them, and a threshold. The agent gave these input weights to a neuron of the last layer that was almost never active: above the threshold, the neuron now pushes toward the marker that ends the reasoning, and it stays silent everywhere else.*
+- **`wsp footprint`** (optional tool): "does my edit act where I mean it to, and nowhere else?". It compares the model's predictions with and without a candidate edit, word by word, on texts the agent chooses. *Example: before generating anything, an agent checked two candidate edits at a point where the model restarts a check. The first raised the probability of "Wait" there: rejected. The second took it from 52% to 1%. Another agent ran its final edit over 96 ordinary texts, half of them written with thinking disabled: the only notable changes were in 4 texts that themselves contained repeated checks.*
+- **`wsp patch`** (optional tool): "which blocks really decide here?". At a point where the model chooses between two words, it gives one block at a time what that block wrote at a reference point (for example the same place in an answer that went right), and measures how much the decision changes. *Example: `wsp branches` pointed to the attention block of layer 19 as the one that writes "Wait". `wsp patch` gave that block no effect of its own, and showed an effect spread over several blocks (attention 14, 21 and 22, MLP 18). A short test agreed: changing that block alone did not get the model out of its loops.*
 
 ### Changing the weights (free)
 
 - **An edit** is a short Python file that changes a few weight matrices, for example by removing one direction from a layer's output, or by replacing the input and output weights of one neuron so that it acts only in one situation.
-- **`--with-edit FILE`**, on any command that runs the model, tries the edit for that run only, without applying it. This is how candidate edits are compared.
+- **`--with-edit FILE`**, on any command that runs the model, tries the edit for that run only, without applying it. This is how candidate edits are compared. *Example: six strengths of the same edit, compared on the same problems before one is kept.*
 - **`wsp apply`** keeps an edit and **`wsp undo`** removes the last one. The harness refuses edits to forbidden parts of the model and records everything.
 
 ### A typical session
@@ -152,6 +153,7 @@ These tools make the model read existing texts and record what happens inside it
 | `wsp branches` | Where did the model hesitate, between what, and which blocks decided? | 1 pass |
 | `wsp detector` (optional) | Can the model's internal state tell the positions I marked from all the others? | 1 pass |
 | `wsp footprint` (optional) | Where does a candidate edit change the model's predictions, word by word? | 1 pass |
+| `wsp patch` (optional) | Which blocks of the network make this decision tip one way or the other? | 1 pass |
 | `--with-edit`, `wsp apply`, `wsp undo` | Try, keep or drop an edit | as the command / free |
 
 ## 7. Results so far

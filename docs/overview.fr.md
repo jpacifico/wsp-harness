@@ -108,8 +108,8 @@ L'agent ne touche jamais directement au modèle. Tout passe par une seule comman
 
 ### Regarder les poids (gratuit)
 
-- **`wsp list`, `wsp stats`** : la liste des matrices de poids du modèle avec leurs tailles, et des statistiques simples sur l'une d'elles (moyenne, dispersion, plus grandes valeurs).
-- **`wsp diff`, `wsp diff-summary`** : ce qui diffère du modèle de départ (pour un modèle affiné, son modèle de base). On voit ainsi où l'affinage a changé le réseau, un endroit naturel où chercher un défaut qu'il aurait introduit.
+- **`wsp list`, `wsp stats`** : la liste des matrices de poids du modèle avec leurs tailles, et des statistiques simples sur l'une d'elles (moyenne, dispersion, plus grandes valeurs). *Exemple de question : quelles matrices composent la dernière couche, et quelle est la taille de leurs valeurs ?*
+- **`wsp diff`, `wsp diff-summary`** : ce qui diffère du modèle de départ (pour un modèle affiné, son modèle de base). On voit ainsi où l'affinage a changé le réseau, un endroit naturel où chercher un défaut qu'il aurait introduit. *Exemple de question : dans un modèle affiné, quelles couches l'affinage a-t-il le plus changées ?*
 
 ### Faire tourner le modèle (1 passe chacun)
 
@@ -121,16 +121,17 @@ L'agent ne touche jamais directement au modèle. Tout passe par une seule comman
 
 Ces outils font lire au modèle des textes existants et enregistrent ce qui se passe en lui.
 
-- **`wsp logprobs`** : la probabilité que le modèle donne à des suites précises, et, couche par couche, ce qu'il prédit déjà à cette profondeur. *Exemple de question : à cet endroit, quelle est la probabilité de « Wait » comparée à « So » ?*
-- **`wsp trace`** : l'activité interne du réseau, token par token : ce qu'écrit chaque couche, ou quels mots précédents regarde chaque tête d'attention. C'est la matière première pour trouver la direction derrière un comportement. *Exemple : deux têtes d'attention qui regardent ce qui suivait une occurrence antérieure de la phrase en cours.*
+- **`wsp logprobs`** : la probabilité que le modèle donne à des suites précises, et, couche par couche, ce qu'il prédit déjà à cette profondeur. *Exemple de question : à l'endroit où une réponse commence à tourner en boucle, quelle est la probabilité de « Wait » comparée à « So », et à partir de quelle couche « Wait » passe-t-il devant ?*
+- **`wsp trace`** : l'activité interne du réseau, token par token : ce qu'écrit chaque couche, ou quels mots précédents regarde chaque tête d'attention. C'est la matière première pour trouver la direction derrière un comportement. *Exemple : dans des réponses en boucle, un agent a trouvé deux têtes d'attention qui regardent ce qui suivait une occurrence antérieure de la phrase en cours, comme pour recopier le texte précédent.*
 - **`wsp branches`** : « où le modèle a-t-il hésité, et qui a tranché ? ». Dans des textes déjà produits, il repère les points où le modèle aurait pu écrire un mot ou un autre, relève le mot choisi et son principal concurrent, et répartit exactement la décision entre les blocs du réseau. *Exemple : dans les boucles, le modèle hésite entre « Wait » et « If », et ce sont les blocs d'attention des couches 15 et 19 qui font pencher vers « Wait ».*
-- **`wsp detector`** (outil optionnel) : « où exactement ? ». L'agent marque des positions dans des textes, par exemple là où une réponse déraille. L'outil cherche une direction de l'état interne du modèle qui sépare ces positions de toutes les autres, la mesure sur des textes qu'il n'a pas utilisés, et renvoie des poids d'entrée pour un neurone qui la lit contre un seuil. *Exemple : les points où le modèle rouvre un calcul qu'il a déjà fait.*
-- **`wsp footprint`** (outil optionnel) : « ma modification agit-elle là où je le veux, et nulle part ailleurs ? ». Il compare les prédictions du modèle avec et sans une modification candidate, mot par mot, sur des textes que l'agent choisit.
+- **`wsp detector`** (outil optionnel) : « où exactement ? ». L'agent marque des positions dans des textes, par exemple là où une réponse déraille. L'outil cherche une direction de l'état interne du modèle qui sépare ces positions de toutes les autres, la mesure sur des textes qu'il n'a pas utilisés, et renvoie des poids d'entrée pour un neurone qui la lit contre un seuil. *Exemple : un agent a marqué les points où le modèle relance une vérification qu'il a déjà faite. L'outil a renvoyé une direction qui les reconnaît, et un seuil. L'agent a donné ces poids d'entrée à un neurone de la dernière couche qui n'était presque jamais actif : au-dessus du seuil, le neurone pousse désormais vers le marqueur qui termine la réflexion, et il reste silencieux partout ailleurs.*
+- **`wsp footprint`** (outil optionnel) : « ma modification agit-elle là où je le veux, et nulle part ailleurs ? ». Il compare les prédictions du modèle avec et sans une modification candidate, mot par mot, sur des textes que l'agent choisit. *Exemple : avant de générer quoi que ce soit, un agent a vérifié deux modifications candidates à un point où le modèle relance une vérification. La première y augmentait la probabilité de « Wait » : rejetée. La seconde la faisait passer de 52 % à 1 %. Un autre agent a passé sa modification finale sur 96 textes ordinaires, dont la moitié écrits réflexion désactivée : les seuls changements notables étaient dans 4 textes qui contenaient eux-mêmes des vérifications répétées.*
+- **`wsp patch`** (outil optionnel) : « quels blocs décident vraiment ici ? ». À un point où le modèle choisit entre deux mots, il donne à un bloc à la fois ce que ce bloc avait écrit à un point de référence (par exemple au même endroit d'une réponse qui a réussi), et mesure de combien la décision change. *Exemple : `wsp branches` désignait le bloc d'attention de la couche 19 comme celui qui écrit « Wait ». `wsp patch` n'a donné à ce bloc aucun effet propre, et a montré un effet réparti sur plusieurs blocs (attention 14, 21 et 22, MLP 18). Un essai court allait dans le même sens : changer ce seul bloc ne sortait pas le modèle de ses boucles.*
 
 ### Modifier les poids (gratuit)
 
 - **Une modification** est un court fichier Python qui change quelques matrices de poids, par exemple en retirant une direction de la sortie d'une couche, ou en remplaçant les poids d'entrée et de sortie d'un neurone pour qu'il n'agisse que dans une situation.
-- **`--with-edit FICHIER`**, sur toute commande qui fait tourner le modèle, essaie la modification pour ce seul passage, sans l'appliquer. C'est ainsi qu'on compare des modifications candidates.
+- **`--with-edit FICHIER`**, sur toute commande qui fait tourner le modèle, essaie la modification pour ce seul passage, sans l'appliquer. C'est ainsi qu'on compare des modifications candidates. *Exemple : six forces de la même modification, comparées sur les mêmes problèmes avant d'en garder une.*
 - **`wsp apply`** garde une modification et **`wsp undo`** retire la dernière. Le harnais refuse les modifications des parties interdites du modèle et enregistre tout.
 
 ### Une session type
@@ -152,6 +153,7 @@ Ces outils font lire au modèle des textes existants et enregistrent ce qui se p
 | `wsp branches` | Où le modèle a-t-il hésité, entre quoi, et quels blocs ont tranché ? | 1 passe |
 | `wsp detector` (optionnel) | L'état interne du modèle distingue-t-il les positions que j'ai marquées de toutes les autres ? | 1 passe |
 | `wsp footprint` (optionnel) | Où une modification candidate change-t-elle les prédictions du modèle, mot par mot ? | 1 passe |
+| `wsp patch` (optionnel) | Quels blocs du réseau font basculer cette décision d'un côté ou de l'autre ? | 1 passe |
 | `--with-edit`, `wsp apply`, `wsp undo` | Essayer, garder ou retirer une modification | comme la commande / gratuit |
 
 ## 7. Résultats à ce jour
