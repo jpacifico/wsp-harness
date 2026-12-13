@@ -1,5 +1,7 @@
-# Configuration of the Chocolatine × Weight-Space Programming pipeline.
-# Another file can be used with --config or the WSP_CONFIG environment variable.
+# WSP-Harness configuration of the first trial: Chocolatine-2-4B-Instruct-DPO-v2.1 and the consistency of its
+# language (README, "Configurations"), with an audit session and a 35-run edit budget. No edit was kept.
+# It is the default when no configuration is given. Every other experiment has its own file in configs/: pass it
+# with --config or the WSP_CONFIG environment variable.
 
 [paths]
 # Everything is created under this folder: wsp/ (Astra's workspace), wsp_harness/ (harness), eval_results/,
