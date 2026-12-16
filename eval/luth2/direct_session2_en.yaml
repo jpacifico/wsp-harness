@@ -1,0 +1,32 @@
+# Luth-2's evaluation, their default configuration, on one GPU (data_parallel_size 1, theirs 4), 3 runs instead of 10.
+# Same as direct_original_more (2026-12-13), with the second session's weights.
+model: vllm
+model_args:
+  pretrained: /content/luth_eval/models/session2
+  dtype: bfloat16
+  tensor_parallel_size: 1
+  data_parallel_size: 1
+  gpu_memory_utilization: 0.7
+  max_model_len: 16384
+  enable_thinking: false
+  gdn_prefill_backend: triton
+tasks:
+  - mgsm_rev2_native_cot_en
+  - math500_multilingual_english
+  - aime24_multilingual_en
+  - aime25_multilingual_en
+  - global_mmlu_en_cot
+  - humanevalplus_multilingual_en
+  - ifeval_fr
+  - ifeval
+apply_chat_template: true
+batch_size: auto
+gen_kwargs:
+  do_sample: true
+  temperature: 0.6
+  top_p: 0.95
+  top_k: 20
+  max_gen_toks: 15000
+n_runs: 3
+confirm_run_unsafe_code: true
+log_samples: true

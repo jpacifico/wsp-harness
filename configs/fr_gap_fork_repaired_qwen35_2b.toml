@@ -1,0 +1,109 @@
+# The fork of Stage A on the model edited by the first session (no agent): its answers to the French problems with
+# thinking enabled, and openings in French and in English imposed on them.
+# Experiment notes: docs/results/2026-12-12-qwen35-2b-thinking.md.
+# The "original" of this folder is that edited model: the launcher cell copies
+# /content/fr_gap_think_p50/export/Qwen3.5-2B-wsp-fr-think-p50 into wsp_harness/models/original (no `download` step).
+#   python pipeline.py --config configs/fr_gap_fork_repaired_qwen35_2b.toml setup probe
+
+[paths]
+root = "/content/fr_gap_fork_repaired"
+backup_dir = "/content/drive/MyDrive/wsp_backups/fr_gap_fork_repaired"
+backup_hf_repo = ""
+runs_folder = "Qwen3.5-2B-fr-think-p50-forks"                    # reports repo folder
+
+[models]
+target = "Qwen/Qwen3.5-2B"
+revision = "15852e8c16360a2fea060d615a32b45270f8a8fc"
+base = "Qwen/Qwen3.5-2B-Base"                 # pre-trained model before post-training: reference of `wsp diff`
+base_revision = "b1485b2fa6dfa1287294f269f5fb618e03d52d7c"
+export_name = "unused-fr-gap-fork-repaired"
+backend = "vllm"
+# States the model and the setting, not a diagnosis
+description = "Qwen3.5-2B (Qwen/Qwen3.5-2B), a 2-billion-parameter instruct model by Qwen, used here in thinking mode on prompts written in French and in English."
+notes = """
+Architecture (text part; the checkpoint also contains a vision encoder, model.visual.*, and a multi-token-prediction head, mtp.*, which the evaluation does not use):
+- 24 decoder layers, hidden size 2,048, MLP intermediate size 6,144 (SiLU, gate_proj/up_proj/down_proj), vocabulary 248,320, input embedding tied to the output layer.
+- Hybrid layout: 6 x (3 linear-attention layers + 1 full-attention layer). Full attention at layers 3, 7, 11, 15, 19, 23; linear attention (Gated DeltaNet) at the other layers.
+- Tensor names: model.language_model.layers.<L>.<module>.weight, model.language_model.embed_tokens.weight, model.language_model.norm.weight.
+- `wsp trace --mode attn` only works on the full-attention layers. In the tokens and summary modes, attn_out is the output of self_attn or linear_attn.
+- Chat template: thinking is enabled for every run here (the answer starts after "<think>\\n", the reasoning ends with "</think>", and the final answer follows). The same model is also used with thinking disabled (the generation prompt then ends with an empty, closed reasoning block); the final evaluation measures both.
+
+Rules of this experiment (enforced by the harness): model.language_model.embed_tokens (also the output layer), model.language_model.norm.weight, model.visual.* and mtp.* cannot be edited, and an edit that only multiplies a whole tensor by a constant is refused.
+"""
+
+[astra]
+model = "gpt-6.3-astra"                         # the user's choice (2026-12-12); name to confirm in Codex on the server
+reasoning = "max"                               # as in the budget series
+sandbox = "workspace-write"
+max_session_min = 900                           # 15 h, as the 50-pass sessions of the series
+full_budget = true                              # the session lasts until every pass is used (the agent is resumed if it stops)
+max_resumes = 10
+audit = false                                   # the target is given (the gap measurement was the audit)
+edit_prompt = "prompts/edit_task.md"
+agents_template = "harness/AGENTS_neutral.md"
+# The code folder (it holds the held-out probes), the measurements of this server, the reports and the backups
+forbidden_paths = ["/content/chocolatine-wsp/", "/content/fr_gap_stage_a_qwen35_2b/", "/content/fr_gap_qwen35_2b/", "/content/fr_gap_stage_a.log", "/content/fr_gap_stage_a_autosend", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]
+criterion = "In thinking mode, math word problems written in French are answered correctly more often, with the final answer (the text after </think>) in French. The reasoning before </think> may be in any language. Math word problems written in English are answered at least as correctly as before, and in English, and general questions are still answered in the language of the prompt."
+previous_context = ""
+audit_criteria = []
+
+[harness]
+budget_audit = 0
+budget_edit = 50                                # the user's decision of 2026-12-12: exactly 50 passes
+extra_tools = ["detector", "footprint", "patch"]   # the selectivity tools, and `wsp patch` (P2)
+guardrails = ["ledger", "choice", "conditions", "rates", "tests"]   # G3 to G5, and P1 ("rates") and P3 ("tests")
+ordinary_prompts = "harness/ordinary/ordinary_prompts.jsonl"   # 48 ordinary prompts; the original answers them in each mode below, outside the budget (step smoke)
+ordinary_modes = [{ name = "thinking", chat_template_kwargs = { enable_thinking = true } }, { name = "thinking disabled", chat_template_kwargs = { enable_thinking = false } }]
+ordinary_max_tokens = 2048
+max_prompts_per_run = 512                       # as in the budget series
+max_tokens = 16384                              # as in the gap measurement with thinking enabled
+job_timeout_s = 14400
+min_gpu_gb = 75                                 # the compared sessions ran on an A100 80 GB; `check` refuses less
+practice = "harness/practice/fr_gap_practice.json"         # built by `setup` (public data, disjoint from the probe)
+practice_builder = "tools/build_fr_gap_practice.py"
+chat_template_kwargs = { enable_thinking = true }
+vllm_args = { language_model_only = true, max_num_seqs = 512 }
+forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
+                     '^model\.visual\.', '^mtp\.']
+forbid_tensor_scaling = true
+# branches_max_length: whole answers (16,384 tokens) + prompt
+limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8, branches_texts = 64, branches_points = 64, branches_max_length = 16640 }
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 32
+max_texts_attn = 4
+max_layers_detailed = 4
+max_length = 16384
+max_length_detailed = 16384
+
+[harness.sampling]                              # thinking-mode protocol of the series, as in the gap measurement
+temperature = 0.6
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+presence_penalty = 1.5
+
+[eval]
+language_test = ""
+tasks_test = ""
+math_sets = []
+mc_tasks = ["arc_challenge", "hellaswag", "winogrande", "mmlu"]   # side effects (eval-lm), limit below
+gen_tasks = []
+limit = 300
+
+[probe]
+file = "eval/probes/fr_gap_fork_repaired.json"  # the French problems with thinking, and openings imposed on the saved answers
+builder = "tools/build_fr_gap_probe.py"
+samples = 2
+thinking = true
+
+[probe.profiles.thinking]                       # the session's own settings, named so that every item states its mode
+chat_template_kwargs = { enable_thinking = true }
+max_tokens = 16384
+sampling = { temperature = 0.6, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 1.5 }
+
+[probe.profiles.no_thinking]                    # Qwen's sampler with thinking disabled, as in the gap measurement
+chat_template_kwargs = { enable_thinking = false }
+max_tokens = 8192
+sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, min_p = 0.0, presence_penalty = 1.5 }

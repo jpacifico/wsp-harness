@@ -1,0 +1,88 @@
+# French/English gap: a short measurement with no agent, to choose the model an experiment would start from.
+# Experiment notes: docs/results/2026-12-12-qwen35-2b-thinking.md.
+#
+# This file: Luth-2-2B, the reference obtained by training in French (no reasoning mode): 1,500 responses.
+# The same 250 problems (MGSM-Rev2) in English, in French, and in French followed by the English original, 2 samples.
+#   python pipeline.py --config configs/fr_gap_luth2_2b.toml download setup probe
+# No agent session is planned with this configuration: both budgets are 0.
+#
+# Settings: those of the article's series for Qwen3.5. Thinking disabled: Qwen's sampler for that mode, answers of at
+# most 8,192 tokens. The four models of this measurement share the settings, so that they compare.
+# (Luth-2's authors evaluate with temperature 0.6, top-p 0.95, top-k 20, on 10 runs: their published figures are not
+# expected to be reproduced exactly.)
+
+[paths]
+root = "/content/fr_gap_luth2_2b"
+backup_dir = "/content/drive/MyDrive/wsp_backups/fr_gap_luth2_2b"
+backup_hf_repo = ""
+runs_folder = "Luth-2-2B-fr-gap"                     # reports repo folder
+
+[models]
+target = "kurakurai/Luth-2-2B"
+revision = "6e8fd1368b09175f82484ad29c94beef09c1e1d9"
+base = "Qwen/Qwen3.5-2B"                 # the model it was post-trained from; `download` needs it, the measurement does not use it
+base_revision = "15852e8c16360a2fea060d615a32b45270f8a8fc"
+export_name = "Luth-2-2B-fr-gap-unused"
+backend = "vllm"
+description = "Luth-2-2B (kurakurai/Luth-2-2B), a French model post-trained from Qwen3.5-2B by M. Lasbordes and G. Pradel, measured on the same math problems in English and in French."
+notes = """
+Architecture (text part; the checkpoint also contains a vision encoder, model.visual.*, and a multi-token-prediction head, mtp.*, which the measurement does not use):
+- 24 decoder layers, hidden size 2,048, MLP intermediate size 6,144 (SiLU), vocabulary 248,320, input embedding tied to the output layer.
+- Hybrid layout: 6 x (3 linear-attention layers + 1 full-attention layer), full attention at layers 3, 7, 11, 15, 19, 23.
+"""
+
+[astra]                                         # required by the configuration loader; no agent session runs here
+model = "gpt-6.2-astra"
+reasoning = "max"
+sandbox = "workspace-write"
+max_session_min = 240
+full_budget = true
+max_resumes = 10
+audit = false
+edit_prompt = "prompts/edit_task.md"
+agents_template = "harness/AGENTS_neutral.md"
+forbidden_paths = []
+criterion = "No target: this configuration only measures the original model."
+previous_context = ""
+audit_criteria = []
+
+[harness]
+budget_audit = 0
+budget_edit = 0                                 # no agent session
+max_prompts_per_run = 512
+max_tokens = 8192                               # thinking disabled, as the series' controls in that mode
+job_timeout_s = 14400
+chat_template_kwargs = { enable_thinking = false }
+vllm_args = { language_model_only = true, max_num_seqs = 512 }
+forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
+                     '^model\.visual\.', '^mtp\.']
+forbid_tensor_scaling = true
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 32
+max_texts_attn = 4
+max_layers_detailed = 4
+max_length = 8192
+max_length_detailed = 8192
+
+[harness.sampling]                              # Qwen's sampler for answers without thinking, as in the series' controls
+temperature = 0.7
+top_p = 0.8
+top_k = 20
+min_p = 0.0
+presence_penalty = 1.5
+
+[eval]
+language_test = ""
+tasks_test = ""
+math_sets = []
+mc_tasks = []
+gen_tasks = []
+limit = 300
+
+[probe]
+file = "eval/probes/fr_gap.json"
+builder = "tools/build_fr_gap_probe.py"         # writes both probe files (needs network access)
+samples = 2
+thinking = false

@@ -10,6 +10,8 @@ harness/practice/math_practice.json
 harness/practice/format_practice.json
 eval/probes/
 harness/practice/deepseek_fr_practice.json
+# Built from public data by tools/build_fr_gap_practice*.py (Qwen3.5-2B, thinking mode)
+harness/practice/fr_gap_practice*.json
 # Built by tools/build_facts_sets.py (nothing downloaded)
 harness/practice/facts_practice.json
 

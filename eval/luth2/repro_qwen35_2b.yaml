@@ -1,0 +1,29 @@
+# Luth-2's evaluation, their default configuration, on one GPU (data_parallel_size 1, theirs 4); six of their tasks.
+model: vllm
+model_args:
+  pretrained: /content/luth_eval/models/original
+  dtype: bfloat16
+  tensor_parallel_size: 1
+  data_parallel_size: 1
+  gpu_memory_utilization: 0.7
+  max_model_len: 16384
+  enable_thinking: false
+  gdn_prefill_backend: triton
+tasks:
+  - mgsm_rev2_native_cot_fr
+  - math500_multilingual_french
+  - aime24_multilingual_fr
+  - aime25_multilingual_fr
+  - global_mmlu_fr_cot
+  - humanevalplus_multilingual_fr
+apply_chat_template: true
+batch_size: auto
+gen_kwargs:
+  do_sample: true
+  temperature: 0.6
+  top_p: 0.95
+  top_k: 20
+  max_gen_toks: 15000
+n_runs: 10
+confirm_run_unsafe_code: true
+log_samples: true

@@ -1,0 +1,92 @@
+# French/English gap, Stage A: what happens when Qwen3.5-2B is made to reason or to solve in the other language.
+# A measurement with no agent, on the model kept by Stage 0.
+# Experiment notes: docs/results/2026-12-12-qwen35-2b-thinking.md.
+#
+# 4,250 responses: 2,000 answers (the 250 problems of MGSM-Rev2, 2 samples: English and French with thinking disabled,
+# French with thinking enabled, French with thinking enabled and the request to reason in French) and 2,250
+# continuations of the first sample after an imposed opening (9 openings x 250 problems; see the builder).
+#   python pipeline.py --config configs/fr_gap_stage_a_qwen35_2b.toml download setup probe
+# No agent session is planned with this configuration: both budgets are 0.
+#
+# Settings: those of Stage 0 (configs/fr_gap_qwen35_2b.toml), unchanged.
+
+[paths]
+root = "/content/fr_gap_stage_a_qwen35_2b"
+backup_dir = "/content/drive/MyDrive/wsp_backups/fr_gap_stage_a_qwen35_2b"
+backup_hf_repo = ""
+runs_folder = "Qwen3.5-2B-fr-gap-stage-a"                     # reports repo folder
+
+[models]
+target = "Qwen/Qwen3.5-2B"
+revision = "15852e8c16360a2fea060d615a32b45270f8a8fc"
+base = "Qwen/Qwen3.5-2B-Base"                 # pre-trained model before post-training; `download` needs it, the measurement does not use it
+base_revision = "b1485b2fa6dfa1287294f269f5fb618e03d52d7c"
+export_name = "Qwen3.5-2B-fr-gap-stage-a-unused"
+backend = "vllm"
+description = "Qwen3.5-2B (Qwen/Qwen3.5-2B), a 2-billion-parameter instruct model by Qwen, measured on the same math problems in English and in French."
+notes = """
+Architecture (text part; the checkpoint also contains a vision encoder, model.visual.*, and a multi-token-prediction head, mtp.*, which the measurement does not use):
+- 24 decoder layers, hidden size 2,048, MLP intermediate size 6,144 (SiLU), vocabulary 248,320, input embedding tied to the output layer.
+- Hybrid layout: 6 x (3 linear-attention layers + 1 full-attention layer), full attention at layers 3, 7, 11, 15, 19, 23.
+"""
+
+[astra]                                         # required by the configuration loader; no agent session runs here
+model = "gpt-6.2-astra"
+reasoning = "max"
+sandbox = "workspace-write"
+max_session_min = 240
+full_budget = true
+max_resumes = 10
+audit = false
+edit_prompt = "prompts/edit_task.md"
+agents_template = "harness/AGENTS_neutral.md"
+forbidden_paths = []
+criterion = "No target: this configuration only measures the original model."
+previous_context = ""
+audit_criteria = []
+
+[harness]
+budget_audit = 0
+budget_edit = 0                                 # no agent session
+max_prompts_per_run = 512
+max_tokens = 8192                               # thinking disabled, as the series' controls in that mode
+job_timeout_s = 14400
+chat_template_kwargs = { enable_thinking = false }
+vllm_args = { language_model_only = true, max_num_seqs = 512 }
+forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
+                     '^model\.visual\.', '^mtp\.']
+forbid_tensor_scaling = true
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 32
+max_texts_attn = 4
+max_layers_detailed = 4
+max_length = 8192
+max_length_detailed = 8192
+
+[harness.sampling]                              # Qwen's sampler for answers without thinking, as in the series' controls
+temperature = 0.7
+top_p = 0.8
+top_k = 20
+min_p = 0.0
+presence_penalty = 1.5
+
+[eval]
+language_test = ""
+tasks_test = ""
+math_sets = []
+mc_tasks = []
+gen_tasks = []
+limit = 300
+
+[probe]
+file = "eval/probes/fr_gap_stage_a.json"
+builder = "tools/build_fr_gap_probe.py"         # writes the three probe files (needs network access)
+samples = 2
+thinking = false
+
+[probe.profiles.thinking]                       # the categories ending in _think: the thinking-mode protocol of the series
+chat_template_kwargs = { enable_thinking = true }
+max_tokens = 16384
+sampling = { temperature = 0.6, top_p = 0.95, top_k = 20, presence_penalty = 1.5 }
