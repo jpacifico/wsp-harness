@@ -1,5 +1,5 @@
 # Qwen3.5-9B edits its own weights, then the edited model goes on as the agent: second run, with a practice set of
-# hard problems and the same 20 passes. Prepared on 2026-12-19, to be run if configs/qwen35_9b_self_recursive.toml ends
+# hard problems, 20 passes for the first session as before, and 20 for the second. Prepared on 2026-12-19, to be run if configs/qwen35_9b_self_recursive.toml ends
 # with no edit (the user's decision: one change only, the practice set). Not run yet.
 #
 # What the first run showed in its first half hour, and what changes here:
@@ -8,8 +8,10 @@
 #     26.5% of its answers cut at the token limit (configs/qwen35_9b_dt_bias_check.toml). The practice set given to
 #     the agent is therefore limited to that category (practice_categories), and the gate's 256 problems are drawn
 #     from it. Fan et al. (arXiv 2611.21885) also practise on problems the model half fails (52% for the 9B);
-#   - the budget stays at 20 + 10 passes, as in the first run and as in Fan et al., so that only the practice set
-#     changes (50 passes were considered and set aside by the user).
+#   - the first session keeps its 20 passes, as in the first run and as in Fan et al. (50 were considered and set
+#     aside by the user). The second session, with the edited model as the agent, gets 20 passes and 4 hours too
+#     instead of 10 and 1 h 15 (the user's decision of 2026-12-19): the two agents then have the same budget, and the
+#     first run needed nearly all of its 20 passes to test its ideas.
 # The loop runner also states the length limit of a reply and no longer keeps a cut reply whole in the conversation
 # (two copies by hand of a long answer were cut in the first run).
 # Three options written after the first run, general and off by default (docs: guide, section 5): a starting diagnosis
@@ -88,8 +90,8 @@ max_output_chars = 10000
 
 [recursion]                                     # step `recurse`: the sessions and their gates
 generations = 2
-passes = [20, 10]                               # session 1: the self-editing session; session 2: the edited model as the agent
-session_min = [240, 75]                         # long enough for 20 passes (about 13 min per paired test of 400 answers in the first run)
+passes = [20, 20]                               # session 1: the self-editing session; session 2: the edited model as the agent, same budget
+session_min = [240, 240]                        # long enough for 20 passes (about 13 min per paired test of 400 answers in the first run)
 stop_when_refused = true                        # no session 2 if session 1's edits are not kept
 gate_problems = 256                             # practice problems reserved for the gate, never given to the agent
 gate_samples = 1
@@ -98,7 +100,7 @@ seed = 20261219
 
 [harness]
 budget_audit = 0
-budget_edit = 30                                # 20 + 10 passes ([recursion])
+budget_edit = 40                                # 20 + 20 passes ([recursion])
 extra_tools = ["detector", "footprint", "patch", "pick"]   # the selectivity tools, `wsp patch`, and `wsp pick` (rows of a saved result by outcome)
 guardrails = ["ledger", "choice", "conditions", "rates", "tests", "lengths", "start", "hints", "notes"]
 # "lengths": paired length differences; "start": the starting diagnosis (256 items, outside the budget); "hints": reminders on the

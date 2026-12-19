@@ -90,7 +90,7 @@ The session suggested that the agent lacked material to work on rather than disc
 | guardrail `hints` | Reminders on how a run was used, from its size alone |
 | guardrail `notes` | A comparison of a candidate edit is refused until the notes have changed since the previous one |
 
-[configs/qwen35_9b_self_recursive_hard.toml](../../configs/qwen35_9b_self_recursive_hard.toml) switches them on, with a practice set limited to level-5 problems and the same 20 passes. A session that uses `start` receives for free what earlier sessions paid for with passes: it is not compared with them pass for pass.
+[configs/qwen35_9b_self_recursive_hard.toml](../../configs/qwen35_9b_self_recursive_hard.toml) switches them on, with a practice set limited to level-5 problems, the same 20 passes for the first session, and 20 for a second session with the edited model as the agent. A session that uses `start` receives for free what earlier sessions paid for with passes: it is not compared with them pass for pass.
 
 ## 7. What is not published
 
