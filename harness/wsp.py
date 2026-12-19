@@ -7,6 +7,8 @@ Reading the weights (free; `wsp <command> -h` for details):
   stats NAME [--topk K]           statistics of a tensor (current weights)
   diff NAME [--ref base|original] difference with the reference model (base) or the original model
   diff-summary [--ref ...]        most modified tensors and layers
+  pick RESULTS.jsonl OUT.jsonl [--where passed|failed|failed-cut|failed-not-cut|cut|not-cut|all] [--limit N --seed S]
+                                  rows of a saved result chosen by their outcome, as texts for the analysis tools (free)
 
 Model runs (1 run each):
   run PROMPTS.jsonl OUT.jsonl [--max-tokens N]
@@ -39,7 +41,7 @@ Edits ("edit" phase only):
 Runs and edits are executed by the GPU worker, outside the sandbox: wsp sends it the request
 and waits for its answer. The worker keeps the budget.
 
-Reserved for the pipeline: worker, rebuild, set-phase.
+Reserved for the pipeline: worker, rebuild, set-phase, diagnose.
 """
 import argparse, json, os, sys, shutil, subprocess, time, importlib.util, math, re
 
@@ -83,8 +85,9 @@ LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_len
           "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192,
           "detector_texts": 256, "detector_layers": 4, "detector_max_length": 8192,
           "footprint_texts": 256, "footprint_max_length": 16384, "patch_cases": 32, "patch_max_length": 8192,
+          "start_items": 256, "start_samples": 1, "start_seed": 20261219, "start_excerpts": 3,
           **CFG.get("limits", {})}
-ADMIN = {"worker", "rebuild", "set-phase"}
+ADMIN = {"worker", "rebuild", "set-phase", "diagnose"}
 PHASES = ("audit", "edit", "closed")
 
 
@@ -703,6 +706,79 @@ def choice_stats(base, results, resamples=2000):
             "items_for_two_se_between_best_and_second": (math.ceil(len(items) * (2 * se / abs(mean)) ** 2) if mean else None),
             "items": len(items), "resamples": resamples}
 
+def prompt_fields(r):
+    """What a row was asked with, to make a text of it for the analysis tools."""
+    return {k: r[k] for k in ("prompt", "messages", "system", "chat_template_kwargs") if k in r}
+
+def mean_se(d):
+    m = sum(d) / len(d)
+    return m, (sum((v - m) ** 2 for v in d) / max(len(d) - 1, 1) / len(d)) ** 0.5
+
+def paired_lengths(base, sc):
+    """Length of the answers with the edit against the current weights, on the same rows: the difference in tokens
+    and in the share of answers cut at the token limit, each with its standard error."""
+    t, t_se = mean_se([y["n_tokens"] - x["n_tokens"] for x, y in zip(base, sc)])
+    c, c_se = mean_se([int(y["cut"]) - int(x["cut"]) for x, y in zip(base, sc)])
+    return {"tokens_diff": round(t, 1), "tokens_se": round(t_se, 1),
+            "cut_at_max_tokens_diff_pct": round(100 * c, 2), "cut_se_pct": round(100 * c_se, 2)}
+
+OUTCOMES = ("passed", "failed", "failed-cut", "failed-not-cut", "cut", "not-cut", "all")
+
+def cmd_pick(a):
+    """Rows of a saved result (`wsp score` or `wsp run`) chosen by their outcome, written as texts for the analysis
+    tools: {"id", "prompt" | "messages", "response"}. Runs here, in the sandbox: no run is used."""
+    import random
+    src, out = inside_work(a.results, True), inside_work(a.out)
+    try:
+        rows = read_jsonl(src)
+    except ValueError as e:
+        fail(f"{src}: invalid JSON line ({e}).")
+    if not rows or "response" not in rows[0]:
+        fail(f"{src}: not a result of `wsp score` or `wsp run` (no \"response\").")
+    if a.model:
+        rows = [x for x in rows if x.get("model") == a.model]
+    if a.category:
+        rows = [x for x in rows if x.get("category") == a.category]
+    if not rows:
+        fail("No row left after --model / --category.")
+    graded = all("strict" in x or "ok" in x for x in rows)
+    ok = lambda x: bool(x.get("strict", x.get("ok")))
+    cut = lambda x: bool(x.get("cut")) or x.get("finish_reason") == "length"
+    tests = {"passed": ok, "failed": lambda x: not ok(x), "failed-cut": lambda x: not ok(x) and cut(x),
+             "failed-not-cut": lambda x: not ok(x) and not cut(x), "cut": cut, "not-cut": lambda x: not cut(x),
+             "all": lambda x: True}
+    if not graded and a.where in ("passed", "failed", "failed-cut", "failed-not-cut"):
+        fail(f"{src} has no check results (a `wsp run` output): use --where cut, not-cut or all.")
+    counts = {w: sum(1 for x in rows if tests[w](x)) for w in OUTCOMES if graded or w in ("cut", "not-cut", "all")}
+    picked = [x for x in rows if tests[a.where](x)]
+    if a.limit and a.limit < len(picked):
+        keep = set(random.Random(a.seed).sample(range(len(picked)), a.limit))
+        picked = [x for i, x in enumerate(picked) if i in keep]
+    asked = {}
+    if a.prompts:                                   # rows of `wsp run`, or of an older `wsp score`: the prompts are elsewhere
+        for r in read_jsonl(inside_work(a.prompts, True)):
+            asked[str(r.get("id"))] = r
+    elif os.path.isfile(PRACTICE) and any("prompt" not in x and "messages" not in x for x in picked):
+        for it in json.load(open(PRACTICE, encoding="utf-8"))["items"]:
+            asked[str(it["id"])] = it
+    texts = []
+    for x in picked:
+        q = prompt_fields(x) or prompt_fields(asked.get(str(x.get("id")), {})) or prompt_fields(asked.get(str(x.get("item")), {}))
+        if not ("prompt" in q or "messages" in q):
+            fail(f"{x.get('id')}: its prompt is not in {src}; give the file it was asked from with --prompts.")
+        t = {"id": x["id"], **q, "response": x["response"], "cut": cut(x)}
+        for k in ("model", "category", "n_tokens", "why"):
+            if x.get(k) is not None:
+                t[k] = x[k]
+        if graded:
+            t["passed"] = ok(x)
+        texts.append(t)
+    with open(out, "w", encoding="utf-8") as f:
+        f.write("".join(json.dumps(t, ensure_ascii=False) + "\n" for t in texts))
+    print(json.dumps({"rows": len(rows), "by_outcome": counts, "where": a.where, "written": len(texts), "file": out,
+                      "use": "texts for wsp trace, branches and footprint as they are; detector, patch and fork need "
+                             "their marks or points added to each line"}, ensure_ascii=False, indent=1))
+
 def job_run(spec):
     ph = take_budget()
     prompts, out = inside_work(spec.get("prompts"), True), inside_work(spec.get("out"))
@@ -765,6 +841,8 @@ def job_score(spec):
     paired = bool(spec.get("paired"))
     if paired and not cands:
         fail("--paired needs --with-edit.")
+    if cands:
+        require_notes("comparing a candidate edit")
     samples = max(1, min(int(spec.get("samples") or 1), LIMITS["score_samples"]))
     rows = _checks.generation_rows(items, samples)
     mt = min(int(spec.get("max_tokens") or CFG["max_tokens"]), CFG["max_tokens"])
@@ -784,7 +862,8 @@ def job_score(spec):
             ok, why, strict = _checks.check_task(a["response"], it["checks"], lang_check)
             res.append({"id": r["id"], "item": it["id"], "model": label, "lang": it.get("lang"),
                         "category": it.get("category"), "ok": ok, "strict": strict, "why": why,
-                        "cut": a["finish_reason"] == "length", "n_tokens": a["n_tokens"], "response": a["response"]})
+                        "cut": a["finish_reason"] == "length", "n_tokens": a["n_tokens"],
+                        **(prompt_fields(r) if "pick" not in DISABLED else {}), "response": a["response"]})
         return res
 
     def describe(sc):
@@ -797,6 +876,7 @@ def job_score(spec):
         mean = sum(d) / len(d)
         se = (sum((v - mean) ** 2 for v in d) / max(len(d) - 1, 1) / len(d)) ** 0.5
         return {"fixed": d.count(1), "broken": d.count(-1), "diff_pct": round(100 * mean, 2), "se_pct": round(100 * se, 2),
+                **({"lengths": paired_lengths(base, sc)} if "lengths" in GUARD else {}),
                 "by_current_outcome": by_outcome(base, sc)}
 
     def by_outcome(base, sc):
@@ -1273,6 +1353,46 @@ def job_footprint(spec):
 JOBS = {"run": job_run, "score": job_score, "logprobs": job_logprobs, "trace": job_trace, "branches": job_branches,
         "fork": job_fork, "detector": job_detector, "footprint": job_footprint, "patch": job_patch, "apply": job_apply, "undo": job_undo}
 
+def usage_hints(cmd, spec, result):
+    """Reminders on how a run was used, from its size alone (guardrail "hints"): nothing about what it showed."""
+    out = []
+    T = CFG.get("trace") or {}
+    sized = {"run": ("generated", CFG["max_prompts_per_run"], "generations"),
+             "score": ("generations", CFG["max_prompts_per_run"], "generations"),
+             "logprobs": ("items", LIMITS["logprobs_items"], "items"),
+             "trace": ("texts", {"summary": T.get("max_texts_summary"), "tokens": T.get("max_texts_tokens"),
+                                 "attn": T.get("max_texts_attn")}.get(spec.get("mode") or "summary"), "texts"),
+             "branches": ("texts", LIMITS["branches_texts"], "texts"),
+             "detector": ("texts", LIMITS["detector_texts"], "texts"),
+             "footprint": ("texts", LIMITS["footprint_texts"], "texts"),
+             "patch": ("cases", LIMITS["patch_cases"], "cases")}
+    if cmd in sized:
+        key, limit, unit = sized[cmd]
+        n = result.get(key)
+        if isinstance(n, dict):                       # detector: texts by half
+            n = sum(v for v in n.values() if isinstance(v, int))
+        if isinstance(n, int) and limit and 0 < n <= limit * 0.05:
+            out.append(f"This run held {n} of the {limit} {unit} one run can hold; a run counts as one whatever its size.")
+    cands = len(spec.get("try_list") or []) or int(bool(spec.get("try_delta")))
+    if cmd == "score" and cands == 1:
+        out.append(f"One candidate edit in this run; up to {MAX_CANDIDATES} can be compared on the same rows in one run "
+                   f"(repeat --with-edit), within {CFG['max_prompts_per_run']} generations.")
+    return out
+
+
+def require_notes(what):
+    """Guardrail "notes": the agent's notes must have changed since its previous comparison or applied edit."""
+    if "notes" not in GUARD:
+        return
+    path = os.path.join(WORK, "reports", "notes.md")
+    if not os.path.isfile(path) or not os.path.getsize(path):
+        fail(f"Before {what}, write reports/notes.md: what you have found so far and what this is meant to show.")
+    last = next((e["time"] for e in reversed(load_state()["log"]) if e.get("with_edit") or e.get("cmd") in ("apply", "undo")), None)
+    if last and os.path.getmtime(path) <= time.mktime(time.strptime(last, "%Y-%m-%d %H:%M:%S")):
+        fail(f"Before {what}, add to reports/notes.md what your previous comparison or edit showed and what this one is for "
+             f"(the file has not changed since {last}). Nothing was run.")
+
+
 def cmd_worker(a):
     os.makedirs(QUEUE, exist_ok=True)
     print("GPU worker started", flush=True)
@@ -1292,7 +1412,12 @@ def cmd_worker(a):
                     fail(f"Unknown command: {cmd}")
                 if "with_edit" in DISABLED and (spec.get("try_delta") or spec.get("try_list")):
                     fail("--with-edit is not available in this experiment.")
-                res = {"ok": True, "result": JOBS[cmd](spec)}
+                result = JOBS[cmd](spec)
+                if "hints" in GUARD and isinstance(result, dict):
+                    h = usage_hints(cmd, spec, result)
+                    if h:
+                        result["hints"] = h
+                res = {"ok": True, "result": result}
             except HarnessError as e:
                 res = {"ok": False, "error": str(e)}
             except Exception as e:
@@ -1322,6 +1447,93 @@ def cmd_rebuild(a):
         write_tensors({k: tensor_from(p, k) for k, p in final.items()})
     print(f"Weights rebuilt: original + {len(s['edits'])} edit(s).")
 
+def cmd_diagnose(a):
+    """Reserved for the pipeline, before a session and outside the budget: the original model answers a seeded
+    sample of the practice set under the session's generation settings. Written to WORK/start/: items.jsonl (the
+    items), answers.jsonl (the rows of `wsp score`, with their prompts) and digest.md (counts, lengths, and the
+    beginning and end of a few answers of each outcome). The answers go to the store of generated answers, so
+    `wsp score start/items.jsonl OUT.jsonl` reuses them without using a run."""
+    import _checks, random
+    s = load_state()
+    if s["edits"]:
+        fail("The starting diagnosis is of the original weights: no edit must be applied.")
+    if not os.path.isfile(PRACTICE):
+        fail("No practice set in this harness.")
+    data = json.load(open(PRACTICE, encoding="utf-8"))
+    items = sorted(data["items"], key=lambda it: str(it["id"]))
+    n, k = int(LIMITS["start_items"]), max(1, int(LIMITS["start_samples"]))
+    items = random.Random(int(LIMITS["start_seed"])).sample(items, min(n, len(items)))
+    rows = _checks.generation_rows(items, k)
+    mt = CFG["max_tokens"]
+    answers, generated = generate_rows(CUR, rows, mt, reuse=True)
+    by_id = {it["id"]: it for it in items}
+    lang_check = _checks.make_language_checker() if any(c["type"] == "language" for it in items for c in it["checks"]) else None
+    sc = []
+    for r, x in zip(rows, answers):
+        it = by_id[r["id"].rsplit("_s", 1)[0]]
+        ok, why, strict = _checks.check_task(x["response"], it["checks"], lang_check)
+        sc.append({"id": r["id"], "item": it["id"], "model": "current", "lang": it.get("lang"), "category": it.get("category"),
+                   "ok": ok, "strict": strict, "why": why, "cut": x["finish_reason"] == "length", "n_tokens": x["n_tokens"],
+                   **prompt_fields(r), "response": x["response"]})
+    d = os.path.join(WORK, "start")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "items.jsonl"), "w", encoding="utf-8") as f:
+        f.write("".join(json.dumps(it, ensure_ascii=False) + "\n" for it in items))
+    with open(os.path.join(d, "answers.jsonl"), "w", encoding="utf-8") as f:
+        f.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in sc))
+    with open(os.path.join(d, "digest.md"), "w", encoding="utf-8") as f:
+        f.write(start_digest(sc, len(items), k, mt))
+    print(json.dumps({"items": len(items), "samples": k, "answers": len(sc), "generated": generated,
+                      "summary": _checks.summarize(sc)["all"], "folder": d}, ensure_ascii=False))
+
+
+def start_digest(sc, n_items, samples, max_tokens):
+    """A description of the answers, with no reading of them: counts by outcome and by category, lengths, and the
+    beginning and end of a few answers of each outcome."""
+    import random
+    pct = lambda v, n: f"{100 * v / n:.1f}%" if n else "-"
+    def quant(v, q):
+        v = sorted(v)
+        return v[min(len(v) - 1, int(q * len(v)))] if v else "-"
+    groups = {"passed": [x for x in sc if x["strict"]],
+              "failed, answer cut at the token limit": [x for x in sc if not x["strict"] and x["cut"]],
+              "failed otherwise": [x for x in sc if not x["strict"] and not x["cut"]]}
+    L = [f"# Starting diagnosis: the original model on {n_items} practice items", "",
+         f"Made before the session, outside your budget: {samples} sample(s) per item, {len(sc)} answers, under the "
+         f"generation settings of `wsp run` and `wsp score` (at most {max_tokens:,} new tokens). The rows are in "
+         "start/answers.jsonl (as written by `wsp score`, with their prompts) and the items in start/items.jsonl. "
+         "These answers are stored: `wsp score start/items.jsonl OUT.jsonl` reuses them without using a run. "
+         "This file only describes the answers.", "",
+         "## Outcomes", "", "| outcome | answers | share | tokens: median | tokens: 9 in 10 are under |", "|---|---|---|---|---|"]
+    for name, xs in groups.items():
+        L.append(f"| {name} | {len(xs)} | {pct(len(xs), len(sc))} | {quant([x['n_tokens'] for x in xs], 0.5)} | {quant([x['n_tokens'] for x in xs], 0.9)} |")
+    done = [x for x in sc if not x["cut"]]
+    L += ["", f"Answers cut at the token limit: {sum(x['cut'] for x in sc)} of {len(sc)} ({pct(sum(x['cut'] for x in sc), len(sc))}). "
+              f"Of the {len(done)} answers that were not cut, {sum(x['strict'] for x in done)} pass ({pct(sum(x['strict'] for x in done), len(done))}).", ""]
+    cats = sorted({x.get("category") or "" for x in sc} - {""})
+    if len(cats) > 1:
+        L += ["## By category", "", "| category | answers | passed | cut at the token limit | mean tokens |", "|---|---|---|---|---|"]
+        for c in cats:
+            xs = [x for x in sc if x.get("category") == c]
+            L.append(f"| {c} | {len(xs)} | {pct(sum(x['strict'] for x in xs), len(xs))} | {pct(sum(x['cut'] for x in xs), len(xs))} | {round(sum(x['n_tokens'] for x in xs) / len(xs))} |")
+        L.append("")
+    reasons = {}
+    for x in sc:
+        if not x["strict"]:
+            reasons[x["why"]] = reasons.get(x["why"], 0) + 1
+    if reasons:
+        L += ["## Reasons given by the checks for the failed answers", ""] + [f"- {n} x {w}" for w, n in sorted(reasons.items(), key=lambda kv: -kv[1])[:8]] + [""]
+    rng = random.Random(0)
+    k = int(LIMITS["start_excerpts"])
+    L += ["## A few answers of each outcome", "", f"Chosen at random; the first 300 and the last 600 characters of each answer.", ""]
+    for name, xs in groups.items():
+        for x in rng.sample(xs, min(k, len(xs))):
+            r = x["response"]
+            L += [f"### {name}: {x['id']} ({x.get('category') or 'no category'}, {x['n_tokens']} tokens; check: {x['why']})", "",
+                  "Beginning:", "", "    " + r[:300].replace("\n", "\n    "), "", "End:", "", "    " + r[-600:].replace("\n", "\n    "), ""]
+    return "\n".join(L) + "\n"
+
+
 def cmd_set_phase(a):
     s = load_state()
     s["phase"] = a.phase
@@ -1342,6 +1554,7 @@ def help_text() -> str:
             "detector": ("  detector ", "                                  can the network's state tell marked positions"),
             "footprint": ("  footprint ", "                                  where an edit changes what the model would write"),
             "patch": ("  patch ",),
+            "pick": ("  pick ", "                                  rows of a saved result chosen by their outcome"),
             "with_edit": ("  score ... --with-edit", "                                  current and current + edit", *more,
                           "  Option --with-edit", "  the current weights plus that edit")}
     prefixes = tuple(x for tool in DISABLED for x in drop.get(tool, ()))
@@ -1358,6 +1571,18 @@ def main():
     q.add_argument("--topk", type=int, default=10); q.add_argument("--rank", type=int, default=8); q.set_defaults(f=cmd_diff)
     q = sub.add_parser("diff-summary"); q.add_argument("--ref", choices=["base", "original"], default="base")
     q.add_argument("--top", type=int, default=25); q.set_defaults(f=cmd_diff_summary)
+    q = (sub if "pick" not in DISABLED else argparse.ArgumentParser().add_subparsers()).add_parser(
+        "pick", description="Rows of a saved result chosen by their outcome, written as texts for the analysis tools "
+        "({\"id\", \"prompt\" | \"messages\", \"response\"}, with \"passed\", \"cut\", \"n_tokens\", \"why\"). RESULTS.jsonl: the output "
+        "of `wsp score` (outcomes: passed, failed, failed-cut = failed with the answer cut at the token limit, "
+        "failed-not-cut) or of `wsp run` (cut, not-cut; give its prompts with --prompts). Free: no run is used. It "
+        "prints how many rows of the file have each outcome.")
+    q.add_argument("results"); q.add_argument("out")
+    q.add_argument("--where", choices=OUTCOMES, default="all")
+    q.add_argument("--model", help="only the rows of this model in a paired result: current, edited, or edited:NAME.py")
+    q.add_argument("--category"); q.add_argument("--limit", type=int, help="random subset of N rows (after the filters)")
+    q.add_argument("--seed", type=int, default=0); q.add_argument("--prompts", metavar="PROMPTS.jsonl", help="where the prompts are, for a `wsp run` output")
+    q.set_defaults(f=cmd_pick)
     edit_opt = "with_edit" not in DISABLED
     q = sub.add_parser("run"); q.add_argument("prompts"); q.add_argument("out"); q.add_argument("--max-tokens", type=int)
     if edit_opt:
@@ -1459,13 +1684,14 @@ def main():
     sub.add_parser("undo").set_defaults(f=cmd_undo)
     sub.add_parser("worker").set_defaults(f=cmd_worker)
     sub.add_parser("rebuild").set_defaults(f=cmd_rebuild)
+    sub.add_parser("diagnose").set_defaults(f=cmd_diagnose)
     q = sub.add_parser("set-phase"); q.add_argument("phase", choices=PHASES); q.set_defaults(f=cmd_set_phase)
     a = p.parse_args()
     if a.cmd == "score" and a.practice and a.items and not a.out:   # `score --practice OUT`
         a.items, a.out = None, a.items
     if a.cmd == "score" and not a.out:
         p.error("score: OUT is required.")
-    for attr in ("prompts", "out", "texts", "file", "items", "forks", "with_edit"):   # relative paths -> absolute
+    for attr in ("prompts", "out", "texts", "file", "items", "forks", "with_edit", "results"):   # relative paths -> absolute
         v = getattr(a, attr, None)
         if v:
             setattr(a, attr, [os.path.abspath(x) for x in v] if isinstance(v, list) else os.path.abspath(v))

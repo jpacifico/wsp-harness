@@ -443,7 +443,50 @@ SMOKE = [{"id": 1, "prompt": "Explique en trois phrases ce qu'est la photosynthÃ
 
 
 def smoke(ctx):
-    """Runs the original Chocolatine in BF16 on three prompts (outside Astra's budget)."""
+    """The original model answers and every tool works (outside the agent's budget). The checks run with the worker's
+    own Hugging Face cache, so that what a tool fetches at first use (compiled kernels of the model's layers, for
+    example) is there during a session, where the worker is offline; one tool is then run again offline to check it.
+    With the guardrail "start", the starting diagnosis is made here too."""
+    p = ctx.paths
+    worker_hf = p.harness / "cache" / "hf"
+    worker_hf.mkdir(parents=True, exist_ok=True)
+    saved = os.environ.get("HF_HOME")
+    os.environ["HF_HOME"] = str(worker_hf)
+    try:
+        done = _smoke_checks(ctx)
+        tmp = p.harness / "tmp"
+        try:                                           # as in a session: the same cache, and no access to the Hub
+            run([sys.executable, p.harness / "_trace.py", p.original, tmp / "smoke_trace.jsonl", tmp / "smoke_trace_offline.pt",
+                 "0", "tokens", "resid,attn_out,mlp_out", "512"], cwd=p.harness, env={**os.environ, "HF_HUB_OFFLINE": "1"})
+        except StepError as e:
+            raise StepError("wsp trace works with access to the Hugging Face Hub but not offline with the worker's cache "
+                            f"({worker_hf}): a session's tools would fail.\n{e}")
+        log.info("wsp trace also works offline with the worker's cache (as in a session)")
+    finally:
+        if saved is None:
+            os.environ.pop("HF_HOME", None)
+        else:
+            os.environ["HF_HOME"] = saved
+    return done + "; tools checked offline" + start_diagnosis(ctx)
+
+
+def start_diagnosis(ctx) -> str:
+    """Guardrail "start": before any session and outside the budget, the original model answers a sample of the
+    practice set; its graded answers and a digest go to start/ in the agent's workspace (`wsp diagnose`). Made once."""
+    p, h = ctx.paths, ctx.cfg["harness"]
+    if "start" not in h["guardrails"]:
+        return ""
+    if (p.work / "start" / "digest.md").exists():
+        return "; starting diagnosis in place"
+    if not (p.harness / "practice.json").exists():
+        raise StepError('The guardrail "start" needs a practice set ([harness] practice).')
+    log.info("Starting diagnosis: the original model answers %s practice items (%s sample(s) each), outside the budgetâ€¦",
+             h["limits"]["start_items"], h["limits"]["start_samples"])
+    wsp(p, "diagnose")
+    return f"; starting diagnosis made ({h['limits']['start_items']} items)"
+
+
+def _smoke_checks(ctx) -> str:
     from steps_agent import stop_worker
     p = ctx.paths
     stop_worker(p)

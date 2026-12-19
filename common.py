@@ -193,13 +193,22 @@ def src_path(rel: str) -> Path:
 HARNESS_LIMITS = {"logprobs_items": 256, "logprobs_continuations": 16, "logprobs_max_length": 2048, "score_samples": 4,
                   "branches_texts": 64, "branches_points": 64, "branches_max_length": 8192,
                   "detector_texts": 256, "detector_layers": 4, "detector_max_length": 8192,
-                  "footprint_texts": 256, "footprint_max_length": 16384, "patch_cases": 32, "patch_max_length": 8192}
+                  "footprint_texts": 256, "footprint_max_length": 16384, "patch_cases": 32, "patch_max_length": 8192,
+                  # the starting diagnosis (guardrail "start"): items and samples answered by the original, its seed,
+                  # and the answers of each outcome shown in the digest
+                  "start_items": 256, "start_samples": 1, "start_seed": 20261219, "start_excerpts": 3}
 # Optional information in the agent's results, off unless listed in [harness] guardrails. ledger, choice, conditions:
 # docs/design/decision-guardrails.md (G3 to G5). rates, tests: docs/design/speed-and-exploration.md (P1, P3).
-GUARDRAILS = {"ledger", "choice", "conditions", "rates", "tests"}
+# lengths: the paired difference in answer length and in answers cut at the token limit, in `wsp score --paired`.
+# start: before the session and outside the budget, the original model's graded answers on a sample of the practice
+# set, with a digest (start/ in the agent's workspace; made by the step smoke).
+# hints: reminders on how a run was used, from its size alone (a run that held very few texts; one candidate where
+# several fit). notes: a comparison of a candidate edit is refused until reports/notes.md has changed since the
+# previous comparison or applied edit.
+GUARDRAILS = {"ledger", "choice", "conditions", "rates", "tests", "lengths", "start", "hints", "notes"}
 # Tools that are off unless listed in [harness] extra_tools. detector, footprint: docs/design/selectivity-tools.md.
 # patch: docs/design/speed-and-exploration.md (P2).
-OPTIONAL_TOOLS = {"detector", "footprint", "patch"}
+OPTIONAL_TOOLS = {"detector", "footprint", "patch", "pick"}   # pick: rows of a saved result chosen by their outcome (free)
 
 
 def render(template: str, **values) -> str:

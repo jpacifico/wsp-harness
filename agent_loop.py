@@ -26,6 +26,8 @@ COMMAND
 {fence}
 The block may span several lines, for example to write a file with a here-document or to run a Python script. You then receive the command's output and exit code, and you reply again. A command may last a long time: you receive its output when it ends. Output longer than {max_output} characters is shortened in the middle: send long results to a file and read the parts you need.
 
+A reply, your reasoning included, is limited to {max_reply} tokens: a longer one is cut and its command is lost. To put text that is already in a file into another file, use a command that selects or copies it; do not write it out again yourself.
+
 When your work is finished, reply with your final message, no fenced block, and the word DONE alone on the last line."""
 FIRST = "The file AGENTS.md of your folder. Follow it.\n\n{agents}\n\n---\n\n{prompt}"
 NO_BLOCK = ("Your reply has no fenced bash block, so nothing was run. To run a command, end your reply with one fenced bash "
@@ -119,7 +121,8 @@ class Session:
     def first_messages(self, prompt: str) -> list:
         agents = self.work / "AGENTS.md"
         text = agents.read_text(encoding="utf-8") if agents.exists() else "(no AGENTS.md)"
-        return [{"role": "system", "content": SYSTEM.format(work=self.work, fence=FENCE, max_output=self.s["max_output_chars"])},
+        return [{"role": "system", "content": SYSTEM.format(work=self.work, fence=FENCE, max_output=self.s["max_output_chars"],
+                                                            max_reply=self.s["max_reply_tokens"])},
                 {"role": "user", "content": FIRST.format(agents=text, prompt=prompt)}]
 
     def restart(self, messages: list, head: int) -> list:
@@ -158,7 +161,9 @@ class Session:
             turns += 1
             restarted = False
             blocks = list(BLOCK.finditer(text))
-            messages.append({"role": "assistant", "content": text})
+            # A reply cut at the length limit with no command: only its start is kept in the conversation
+            kept = text if blocks or finish != "length" or len(text) <= 3000 else text[:1500] + "\n[… the rest of this reply, cut at the length limit, is left out …]"
+            messages.append({"role": "assistant", "content": kept})
             if blocks:
                 nudges = 0
                 said = text[:blocks[-1].start()].strip()

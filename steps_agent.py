@@ -354,6 +354,8 @@ def edit(ctx):
         raise StepError("This configuration has [recursion]: its sessions are run by the step `recurse`, not `edit`.")
     if cfg["astra"]["audit"] and not (p.work / "reports" / "audit.json").exists():
         raise StepError("No audit (reports/audit.json): run the `audit` step first.")
+    if "start" in cfg["harness"]["guardrails"] and not (p.work / "start" / "digest.md").exists():
+        raise StepError('The guardrail "start" is on but the starting diagnosis is missing: run the `smoke` step first.')
     st = harness_state(p)
     cont = cfg["astra"].get("continue_session", False) or bool(cfg["astra"].get("resume_thread"))   # continue the same session
     if not cont and (st["edits"] or st["runs_used"].get("edit", 0) or (p.work / "reports" / "edit_report.json").exists()):
@@ -584,7 +586,7 @@ def import_edits(ctx):
 
 
 # ---------- archive ----------
-KEEP_IN_WORK = {"AGENTS.md", "prompts", "reports", "queue", "cache", ".git", ".gitignore"}
+KEEP_IN_WORK = {"AGENTS.md", "prompts", "reports", "queue", "cache", ".git", ".gitignore", "start"}   # start: the starting diagnosis (of the original)
 RESET_AFTER_ARCHIVE = ["edit", "review", "export", "eval-language", "eval-tasks", "eval-math", "eval-lm", "results", "publish"]
 
 

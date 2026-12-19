@@ -1,4 +1,5 @@
 # Records activations. Called by the worker only.
+# Input: one JSON line per text, {"id", "text"}, {"id", "messages"} or {"id", "prompt" | "messages", "response"}.
 #   summary: mean over tokens + last token, for mlp_out, attn_out and resid
 #   tokens : token-by-token activations (float16) for the requested keys, with the list of tokens
 #   attn   : attention patterns [heads, query, key] (float16), with the list of tokens
@@ -44,7 +45,14 @@ ids, tokens, acts, attn = [], [], {}, {}
 with torch.no_grad():
     for i, r in enumerate(rows):
         kw = {**json.loads(os.environ.get("WSP_CHAT_KWARGS") or "{}"), **(r.get("chat_template_kwargs") or {})}
-        text = tok.apply_chat_template(r["messages"], tokenize=False, **kw) if "messages" in r else r["text"]
+        if "response" in r and ("prompt" in r or "messages" in r):
+            # a prompt and a saved answer, as the other analysis tools take them (e.g. a line written by `wsp pick`):
+            # the prompt with the chat template and the generation prompt, then the answer as it was generated
+            m = r["messages"] if "messages" in r else ([{"role": "system", "content": r["system"]}] if r.get("system") else []) \
+                + [{"role": "user", "content": r["prompt"]}]
+            text = tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True, **kw) + r["response"]
+        else:
+            text = tok.apply_chat_template(r["messages"], tokenize=False, **kw) if "messages" in r else r["text"]
         enc = tok(text, return_tensors="pt", truncation=True, max_length=max_len).to(device)
         cap.clear()
         o = model(**enc, output_attentions=(mode == "attn"))

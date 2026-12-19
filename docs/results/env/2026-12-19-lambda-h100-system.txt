@@ -1,0 +1,18 @@
+date: 2026-12-19T12:11:55Z
+os: Ubuntu 24.04.5 LTS, kernel 6.8.0-1064-nvidia
+gpu: NVIDIA H100 PCIe, 81559 MiB, 580.196.11
+cuda (torch): 13.0 92400
+python: Python 3.12.3
+node: v20.20.2, npm 10.8.2
+codex: codex-cli 0.177.1
+bubblewrap: bubblewrap 0.9.0
+uv: uv 0.14.0 (x86_64-unknown-linux-gnu)
+code: 4ba74fccfb22e164e870d79bd3a76377b21366b6 + uncommitted files copied by scp
+hub kernels:
+  kernels--kernels-community--activation 6064191d675bef0616c20c22cc66a24bf7a800f1
+  kernels--kernels-community--einops bd3d771e5db40a9f478b21f4b2ac32a738796869
+  kernels--kernels-community--fla 8ece54e6ffeceb91ce2d1ceaaa007033c10562ae
+  kernels--kernels-community--mamba-ssm 0cc3095d361f74c3ecdc06a517f8be932745cf3b
+models:
+  Qwen/Qwen3.5-9B c202236235762e1c871ad0ccb60c8ee5ba337b9a
+  Qwen/Qwen3.5-9B-Base 68c46c4b3498877f3ef123c856ecfde50c39f404
