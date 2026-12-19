@@ -112,7 +112,7 @@ def live_sandbox_test(ctx) -> tuple[bool | None, str]:
         for f in (probe_in, probe_out):
             f.unlink(missing_ok=True)
         try:
-            r = subprocess.run(agent_cmd(ctx, prompt, thread, effort="low"), capture_output=True, text=True,
+            r = subprocess.run(agent_cmd(ctx, prompt, thread, effort="low", bare=True), capture_output=True, text=True,
                                timeout=600, env=env, stdin=subprocess.DEVNULL, cwd=p.work)
         except subprocess.TimeoutExpired:
             return None, "live test: Codex did not finish within 10 minutes", None

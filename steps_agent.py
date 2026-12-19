@@ -162,7 +162,7 @@ def agent_env(ctx, env: dict) -> dict:
     return env
 
 
-def loop_cmd(ctx, prompt: str, thread: str | None = None) -> list[str]:
+def loop_cmd(ctx, prompt: str, thread: str | None = None, bare: bool = False) -> list[str]:
     """agent_loop.py: the same events on its output as `codex exec --json`, so that a session is followed, resumed
     and reviewed in the same way."""
     from steps_setup import sandbox_test
@@ -176,15 +176,19 @@ def loop_cmd(ctx, prompt: str, thread: str | None = None) -> list[str]:
     spec = {"base_url": local_base_url(loc), "model": a["model"], "work": str(p.work), "state": str(p.harness / "agent_loop"),
             "sandbox_cmd": base, "sampling": loc["sampling"], "max_reply_tokens": loc["max_reply_tokens"],
             "max_output_chars": loc["max_output_chars"], "context_limit": loc["auto_compact_token_limit"],
-            "max_turns": loc["max_turns"], "command_timeout_s": ctx.cfg["harness"]["job_timeout_s"] + 600,
-            "thinking": a["reasoning"] != "none"}
+            "max_turns": 8 if bare else loc["max_turns"], "command_timeout_s": ctx.cfg["harness"]["job_timeout_s"] + 600,
+            "thinking": a["reasoning"] != "none",
+            # bare (the live test of `check`): the test's instruction only, without AGENTS.md. Given the session's rules,
+            # the model treated the test as a session and called a `wsp` tool, which waits for a worker that only runs
+            # during sessions (seen 2026-12-19)
+            "agents_md": not bare}
     return [sys.executable, str(SRC / "agent_loop.py"), json.dumps(spec), *(["--resume", thread] if thread else []), prompt]
 
 
-def agent_cmd(ctx, prompt: str, thread: str | None = None, effort: str | None = None) -> list[str]:
+def agent_cmd(ctx, prompt: str, thread: str | None = None, effort: str | None = None, bare: bool = False) -> list[str]:
     a = ctx.cfg["astra"]
     if a["runner"] == "loop":
-        return loop_cmd(ctx, prompt, thread)
+        return loop_cmd(ctx, prompt, thread, bare)
     return codex_cmd(a, ctx.paths.work, prompt, thread, effort)
 
 

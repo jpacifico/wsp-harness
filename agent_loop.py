@@ -120,6 +120,10 @@ class Session:
     # ----- the conversation
     def first_messages(self, prompt: str) -> list:
         agents = self.work / "AGENTS.md"
+        if not self.s.get("agents_md", True):          # the live test of `check`: its instruction only
+            return [{"role": "system", "content": SYSTEM.format(work=self.work, fence=FENCE, max_output=self.s["max_output_chars"],
+                                                                max_reply=self.s["max_reply_tokens"])},
+                    {"role": "user", "content": prompt}]
         text = agents.read_text(encoding="utf-8") if agents.exists() else "(no AGENTS.md)"
         return [{"role": "system", "content": SYSTEM.format(work=self.work, fence=FENCE, max_output=self.s["max_output_chars"],
                                                             max_reply=self.s["max_reply_tokens"])},
