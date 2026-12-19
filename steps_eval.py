@@ -265,8 +265,42 @@ def tasks_table(summary: dict):
 
 
 # ---------- math: MATH-500 and GSM8K, in the protocol of the MIT / Qwen evaluation ----------
+BUILTIN_MATH_SETS = ("math500", "gsm8k", "ifeval")
+
+
+def practice_problems(name: str, spec: dict, cfg) -> list[dict]:
+    """A math set drawn from a practice file: [eval.practice_sets.NAME] file (default: [harness] practice), categories
+    (default: all), n (default: all), seed. Only the items graded by one "math" check and asked with the math
+    instruction are taken. These problems are NOT held out from an agent that was given this file: use such a set for
+    measurements with no agent session (an edit built outside any session, the original model), not to score a session."""
+    import random
+    if name in BUILTIN_MATH_SETS or not re.fullmatch(r"[A-Za-z0-9_]+", name):
+        raise StepError(f"[eval.practice_sets] {name}: a name is made of letters, digits and _, and is not one of "
+                        f"{', '.join(BUILTIN_MATH_SETS)}")
+    src = spec.get("file") or cfg["harness"].get("practice")
+    if not src or not src_path(src).exists():
+        raise StepError(f"[eval.practice_sets] {name}: practice file {src or '(none)'} not found (the step setup builds "
+                        "the one named by [harness] practice)")
+    cats, tail = set(spec.get("categories") or []), "\n" + MATH_INSTRUCTION
+    pool = [it for it in json.loads(src_path(src).read_text(encoding="utf-8"))["items"]
+            if (not cats or it.get("category") in cats) and [c.get("type") for c in it.get("checks", [])] == ["math"]
+            and it.get("prompt", "").endswith(tail)]
+    pool.sort(key=lambda it: it["id"])
+    random.Random(int(spec.get("seed", 0))).shuffle(pool)
+    n = int(spec.get("n") or len(pool))
+    if not pool or len(pool) < n:
+        raise StepError(f"[eval.practice_sets] {name}: {len(pool)} suitable item(s) in {src} for categories "
+                        f"{sorted(cats) or 'all'}, {n} asked")
+    return [{"pid": it["id"], "problem": it["prompt"][:-len(tail)], "answer": it["checks"][0]["answer"],
+             "subject": f"{it.get('subject', '?')} {it.get('category', '?')}"} for it in pool[:n]]
+
+
 def math_problems(name: str, cfg) -> list[dict]:
-    """[{"pid", "problem", "answer", "subject"}] of a held-out math set (downloaded from the Hugging Face Hub)."""
+    """[{"pid", "problem", "answer", "subject"}] of a held-out math set (downloaded from the Hugging Face Hub), or of a
+    set drawn from a practice file ([eval.practice_sets.NAME], see practice_problems)."""
+    spec = (cfg["eval"].get("practice_sets") or {}).get(name)
+    if spec is not None:
+        return practice_problems(name, spec, cfg)
     from huggingface_hub import hf_hub_download
     if name == "math500":
         f = hf_hub_download("HuggingFaceH4/MATH-500", "test.jsonl", repo_type="dataset")
@@ -284,7 +318,7 @@ def math_problems(name: str, cfg) -> list[dict]:
         return [{"pid": f"ifeval_{r['key']}", "problem": r["prompt"], "subject": "ifeval", "kind": "ifeval",
                  "instruction_id_list": list(r["instruction_id_list"]), "kwargs": list(r["kwargs"])}
                 for r in load_dataset("google/IFEval", split="train")]
-    raise StepError(f"Unknown math set: {name} (math500, gsm8k or ifeval)")
+    raise StepError(f"Unknown math set: {name} (math500, gsm8k, ifeval, or a name defined in [eval.practice_sets])")
 
 
 def grade_ifeval(response: str, pb: dict, thinking: bool) -> tuple[bool, str]:

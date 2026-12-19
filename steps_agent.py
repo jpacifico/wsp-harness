@@ -44,6 +44,150 @@ def stop_worker(p) -> None:
         log.info("GPU worker stopped")
 
 
+# ---------- a locally served agent ([astra.local]) ----------
+LOCAL_KEY_ENV = "WSP_LOCAL_API_KEY"                 # vLLM asks for no key; Codex wants the name of a variable
+LOCAL_PROVIDER = "wsp_local"
+
+
+def local_agent(cfg) -> dict | None:
+    return cfg["astra"].get("local") or None
+
+
+def local_base_url(loc: dict) -> str:
+    return f"http://127.0.0.1:{int(loc['port'])}/v1"
+
+
+def agent_server_marker(p) -> str:
+    return f"wsp-agent-{p.root.name}"                 # a served model name, unique per experiment folder
+
+
+def agent_server_pids(p) -> list[int]:
+    r = subprocess.run(["pgrep", "-f", f"served-model-name {agent_server_marker(p)}"], capture_output=True, text=True)
+    return [int(x) for x in r.stdout.split()]
+
+
+def stop_agent_server(p) -> None:
+    """Stops the server and the engine processes it started (it leads its own process group)."""
+    pids = agent_server_pids(p)
+    if not pids:
+        return
+    for sig, wait in ((signal.SIGTERM, 30), (signal.SIGKILL, 5)):
+        for pid in agent_server_pids(p):
+            try:
+                os.killpg(os.getpgid(pid), sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+        for _ in range(wait):
+            if not agent_server_pids(p):
+                break
+            time.sleep(1)
+        if not agent_server_pids(p):
+            break
+    log.info("Agent server stopped")
+
+
+def agent_server_cmd(cfg, p) -> list[str]:
+    """`vllm serve` for the agent's LLM. With weights = "original" it serves the target model's unedited weights: the
+    model that edits is the model being edited, and the edits never reach the weights that reason during the session.
+    The server answers to two names: a marker used to find its process, and the one the runner asks for ([astra] model)."""
+    loc = local_agent(cfg)
+    weights = p.original if loc["weights"] == "original" else Path(loc["weights"]).expanduser()
+    vllm = [shutil.which("vllm")] if shutil.which("vllm") else [sys.executable, "-m", "vllm.entrypoints.cli.main"]
+    return [*vllm, "serve", str(weights), "--host", "127.0.0.1", "--port", str(int(loc["port"])), "--dtype", "bfloat16",
+            "--max-model-len", str(int(loc["max_model_len"])),
+            "--gpu-memory-utilization", str(loc["gpu_memory_utilization"]), *map(str, loc["serve_args"]),
+            "--served-model-name", agent_server_marker(p), cfg["astra"]["model"]]
+
+
+def start_agent_server(ctx) -> None:
+    """Starts the agent's server and waits until it lists its model. It keeps its share of the GPU for the whole
+    session: the runs of the edited model must fit next to it ([astra.local] job_vllm_args)."""
+    import urllib.request
+    p, loc = ctx.paths, local_agent(ctx.cfg)
+    stop_agent_server(p)
+    if loc["weights"] == "original" and not (p.original / "config.json").exists():
+        raise StepError("The agent is the original model, which is not downloaded yet: run `download` first.")
+    logf = p.harness / "logs" / "agent_server.log"
+    logf.parent.mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k not in SECRET_ENV}
+    env.update(HF_HUB_OFFLINE="1")
+    cmd = agent_server_cmd(ctx.cfg, p)
+    log.info("Starting the agent's server: %s", " ".join(cmd))
+    proc = subprocess.Popen(cmd, stdout=open(logf, "a"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                            start_new_session=True, env=env)
+    url, t0 = local_base_url(loc) + "/models", time.time()
+    while time.time() - t0 < loc["start_timeout_s"]:
+        if proc.poll() is not None:
+            raise StepError(f"The agent's server stopped while starting (code {proc.returncode}): see {logf}")
+        try:
+            with urllib.request.urlopen(url, timeout=5) as r:
+                if r.status == 200:
+                    log.info("Agent server ready in %d s (log: %s)", time.time() - t0, logf)
+                    return
+        except OSError:
+            pass
+        time.sleep(5)
+    stop_agent_server(p)
+    raise StepError(f"The agent's server did not answer within {loc['start_timeout_s']} s: see {logf}")
+
+
+def codex_home(ctx) -> Path:
+    """A Codex configuration folder of this experiment for a locally served agent: Codex reads the provider from
+    its config.toml and keeps the conversations there (needed to resume one). Outside the agent's workspace."""
+    p, a, loc = ctx.paths, ctx.cfg["astra"], local_agent(ctx.cfg)
+    home = p.harness / "codex_home"
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "config.toml").write_text(f"""# Written by the pipeline (steps_agent.codex_home) from [astra.local]: do not edit.
+model = {json.dumps(a["model"])}
+model_provider = "{LOCAL_PROVIDER}"
+model_context_window = {int(loc["context_window"])}
+model_auto_compact_token_limit = {int(loc["auto_compact_token_limit"])}
+project_doc_max_bytes = 131072
+
+[model_providers.{LOCAL_PROVIDER}]
+name = "Local vLLM server (WSP-Harness)"
+base_url = "{local_base_url(loc)}"
+env_key = "{LOCAL_KEY_ENV}"
+wire_api = "responses"
+""", encoding="utf-8")
+    return home
+
+
+def agent_env(ctx, env: dict) -> dict:
+    """What the agent's runner needs in its environment besides the caller's own variables."""
+    if local_agent(ctx.cfg):
+        env = dict(env, **{LOCAL_KEY_ENV: "local"})
+        if ctx.cfg["astra"]["runner"] == "codex":
+            env["CODEX_HOME"] = str(codex_home(ctx))
+    return env
+
+
+def loop_cmd(ctx, prompt: str, thread: str | None = None) -> list[str]:
+    """agent_loop.py: the same events on its output as `codex exec --json`, so that a session is followed, resumed
+    and reviewed in the same way."""
+    from steps_setup import sandbox_test
+    p, a, loc = ctx.paths, ctx.cfg["astra"], local_agent(ctx.cfg)
+    if a["sandbox"] == "workspace-write":
+        ok, msg, base = sandbox_test(p, with_base=True)
+        if not ok:
+            raise StepError(f"The loop runner runs each command with `codex sandbox`, which does not work here: {msg}")
+    else:
+        base = []
+    spec = {"base_url": local_base_url(loc), "model": a["model"], "work": str(p.work), "state": str(p.harness / "agent_loop"),
+            "sandbox_cmd": base, "sampling": loc["sampling"], "max_reply_tokens": loc["max_reply_tokens"],
+            "max_output_chars": loc["max_output_chars"], "context_limit": loc["auto_compact_token_limit"],
+            "max_turns": loc["max_turns"], "command_timeout_s": ctx.cfg["harness"]["job_timeout_s"] + 600,
+            "thinking": a["reasoning"] != "none"}
+    return [sys.executable, str(SRC / "agent_loop.py"), json.dumps(spec), *(["--resume", thread] if thread else []), prompt]
+
+
+def agent_cmd(ctx, prompt: str, thread: str | None = None, effort: str | None = None) -> list[str]:
+    a = ctx.cfg["astra"]
+    if a["runner"] == "loop":
+        return loop_cmd(ctx, prompt, thread)
+    return codex_cmd(a, ctx.paths.work, prompt, thread, effort)
+
+
 # ---------- an Astra session ----------
 def codex_cmd(a: dict, work: Path, prompt: str, thread: str | None = None, effort: str | None = None) -> list[str]:
     """`codex exec` for a new session, or `codex exec resume THREAD` to go on in the same conversation.
@@ -66,8 +210,14 @@ def run_agent(ctx, prompt: str, phase: str, tag: str, resume_message=None) -> Pa
     if a["sandbox"] == "danger-full-access":
         log.warning("Sandbox disabled: Astra can write anywhere (harness, budget, weights). "
                     "The rules only hold through AGENTS.md and the `review` step.")
-    wsp(p, "set-phase", phase)
-    start_worker(p)
+    if local_agent(ctx.cfg):
+        start_agent_server(ctx)
+    try:
+        wsp(p, "set-phase", phase)
+        start_worker(p)
+    except BaseException:
+        stop_agent_server(p)
+        raise
     cache = p.work / "cache"
     for sub in ("hf", "xdg", "tmp"):
         (cache / sub).mkdir(parents=True, exist_ok=True)
@@ -76,6 +226,7 @@ def run_agent(ctx, prompt: str, phase: str, tag: str, resume_message=None) -> Pa
                XDG_CACHE_HOME=str(cache / "xdg"), TMPDIR=str(cache / "tmp"), HF_HUB_OFFLINE="1")
     for secret in SECRET_ENV:      # Astra never gets the Hugging Face or GitHub tokens
         env.pop(secret, None)
+    env = agent_env(ctx, env)
     session_log = p.harness / "logs" / f"session_{tag}_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"
     log.info("Astra session \"%s\" started (raw log: %s, limit %s min)", tag, session_log, a["max_session_min"])
     t0, usage, timed_out = time.time(), [], threading.Event()
@@ -101,7 +252,7 @@ def run_agent(ctx, prompt: str, phase: str, tag: str, resume_message=None) -> Pa
     try:
         with open(session_log, "w") as raw:
             while True:
-                proc = subprocess.Popen(codex_cmd(a, p.work, message, thread), stdout=subprocess.PIPE,
+                proc = subprocess.Popen(agent_cmd(ctx, message, thread), stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT, text=True, env=env, cwd=p.work,
                                         stdin=subprocess.DEVNULL, start_new_session=True)
                 current["proc"] = proc
@@ -149,6 +300,8 @@ def run_agent(ctx, prompt: str, phase: str, tag: str, resume_message=None) -> Pa
             kill()
             proc.wait()
         stop_worker(p)
+        if local_agent(ctx.cfg):
+            stop_agent_server(p)
         wsp(p, "set-phase", "closed", echo=False)
         # Copy of the reports outside Astra's reach: this is the reference copy afterwards
         if (p.work / "reports").is_dir():

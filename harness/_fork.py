@@ -32,7 +32,7 @@ def run_vllm(model_dir, rows, ids, max_tokens, sampling):
     base = dict(model=model_dir, dtype="bfloat16", max_model_len=longest + max_tokens + 64, gpu_memory_utilization=0.85,
                 seed=0)
     try:
-        llm = LLM(**base, **extra)
+        llm = LLM(**{**base, **extra})     # the configuration's options win (e.g. gpu_memory_utilization)
     except (TypeError, ValueError) as e:
         if not extra:
             raise

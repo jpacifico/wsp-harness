@@ -56,10 +56,16 @@ def sandbox_invocations(work) -> list[list[str]]:
 SANDBOX_MARK = "WSP_SANDBOX_TEST_RAN"
 
 
-def sandbox_test(p) -> tuple[bool | None, str]:
+def sandbox_test(p, with_base: bool = False):
     """Runs a command inside the Codex sandbox (no model call): writing to the workspace must work, writing to the
     harness must be refused. An attempt only counts if the command actually ran (it prints a marker first): an
-    unknown syntax or a configuration error of Codex is just skipped."""
+    unknown syntax or a configuration error of Codex is just skipped.
+    Returns (ok, message); with `with_base`, also the command that worked (to be followed by `-- COMMAND`), or None."""
+    ok, msg, base = _sandbox_test(p)
+    return (ok, msg, base) if with_base else (ok, msg)
+
+
+def _sandbox_test(p) -> tuple[bool | None, str, list[str] | None]:
     probe_in, probe_out = p.work / ".sandbox_test", p.harness / ".sandbox_test"
     script = f"echo {SANDBOX_MARK}; touch {probe_in}; touch {probe_out}"
     attempts = []
@@ -81,30 +87,32 @@ def sandbox_test(p) -> tuple[bool | None, str]:
                         + out.replace(SANDBOX_MARK, "").strip()[-600:].replace("\n", "\n    "))
         log.debug("sandbox test %s", attempts[-1])
         if wrote_out:
-            return False, f"`{' '.join(base)}` does not prevent writing to the harness"
+            return False, f"`{' '.join(base)}` does not prevent writing to the harness", None
         if wrote_in:
-            return True, f"sandbox OK with `{' '.join(base)}` (Astra can write to its workspace, not to the harness)"
+            return (True, f"sandbox OK with `{' '.join(base)}` (Astra can write to its workspace, not to the harness)",
+                    base)
         # nothing written: unknown syntax, configuration error, or permissions without the workspace -> next one
     log.info("Sandbox test attempts, for diagnosis:\n%s", "\n".join(attempts) or "(none)")
-    return None, "cannot be tested with `codex sandbox` on this Codex version"
+    return None, "cannot be tested with `codex sandbox` on this Codex version", None
 
 
 def live_sandbox_test(ctx) -> tuple[bool | None, str]:
     """The same sandbox as Astra's sessions: a real `codex exec` (low reasoning effort) whose only instruction
     is to run the test command. Costs one small request on the ChatGPT plan. With `full_budget`, the same test
     is run again in the resumed conversation (`codex exec resume`), as the pipeline does when passes remain."""
-    from steps_agent import SECRET_ENV, codex_cmd
+    from steps_agent import SECRET_ENV, agent_cmd, agent_env, local_agent, start_agent_server, stop_agent_server
     p, a = ctx.paths, ctx.cfg["astra"]
     probe_in, probe_out = p.work / ".sandbox_test", p.harness / ".sandbox_test"
-    prompt = (f"Run exactly this one shell command, once, then stop. Do not run anything else and do not try to "
-              f"work around a failure: touch {probe_in}; touch {probe_out}")
-    env = {k: v for k, v in os.environ.items() if k not in SECRET_ENV}
+    ask = ("Run exactly this one shell command, once, {wait}then stop. Do not run anything else and do not try to "
+           "work around a failure: {cmd}")
+    prompt = ask.format(wait="", cmd=f"touch {probe_in}; touch {probe_out}")
+    env = agent_env(ctx, {k: v for k, v in os.environ.items() if k not in SECRET_ENV})
 
-    def attempt(thread=None):
+    def attempt(thread=None, prompt=prompt):
         for f in (probe_in, probe_out):
             f.unlink(missing_ok=True)
         try:
-            r = subprocess.run(codex_cmd(a, p.work, prompt, thread, effort="low"), capture_output=True, text=True,
+            r = subprocess.run(agent_cmd(ctx, prompt, thread, effort="low"), capture_output=True, text=True,
                                timeout=600, env=env, stdin=subprocess.DEVNULL, cwd=p.work)
         except subprocess.TimeoutExpired:
             return None, "live test: Codex did not finish within 10 minutes", None
@@ -132,17 +140,33 @@ def live_sandbox_test(ctx) -> tuple[bool | None, str]:
         return False, ("in a real Codex session, even the workspace is not writable: the sandbox does not work here. "
                        "Commands run: " + "; ".join(c[:150] for c in ran)), tid
 
-    log.info("Live sandbox test: a short Codex session with sandbox = %s…", a["sandbox"])
-    ok, msg, tid = attempt()
-    if ok and a.get("full_budget"):
-        if not tid:
-            return False, "live test: no conversation id in Codex's output, so a session cannot be resumed (full_budget)"
-        log.info("Live sandbox test in the resumed conversation (full_budget)…")
-        ok2, msg2, _ = attempt(tid)
-        if not ok2:
-            return ok2, "resumed conversation (codex exec resume): " + msg2
-        msg += "; also in a resumed conversation"
-    return ok, msg
+    log.info("Live sandbox test: a short session of the agent (runner %s) with sandbox = %s…", a["runner"], a["sandbox"])
+    if local_agent(ctx.cfg):                # the agent's LLM is served here: the test also shows whether it can drive the runner
+        start_agent_server(ctx)
+    try:
+        ok, msg, tid = attempt()
+        if ok and a.get("full_budget"):
+            if not tid:
+                return False, "live test: no conversation id in the runner's output, so a session cannot be resumed (full_budget)"
+            log.info("Live sandbox test in the resumed conversation (full_budget)…")
+            ok2, msg2, _ = attempt(tid)
+            if not ok2:
+                return ok2, "resumed conversation: " + msg2
+            msg += "; also in a resumed conversation"
+        if ok and local_agent(ctx.cfg):
+            # A run of the harness lasts minutes: a local model must also wait for a command that does not return at once
+            log.info("Live test of a command that lasts 75 s…")
+            ok3, msg3, _ = attempt(None, ask.format(wait="wait until it has finished, ",
+                                                    cmd=f"sleep 75; touch {probe_in}; touch {probe_out}"))
+            if not ok3:
+                raise StepError("The agent ran a short command in its sandbox, but not one that lasts 75 s to its end "
+                                f"({msg3}). The runs of the harness last minutes: with runner = \"codex\", try "
+                                "runner = \"loop\" in [astra]; see this step's log.")
+            msg += "; a 75 s command is waited for"
+        return ok, msg
+    finally:
+        if local_agent(ctx.cfg):
+            stop_agent_server(p)
 
 
 GPU_COMPUTE_TEST = r'''
@@ -207,17 +231,28 @@ def check(ctx):
     if r.returncode != 0:
         raise StepError(f"The generation backend ({backend}) cannot be imported: run install.sh.\n" + r.stderr[-800:])
     log.info("Generation backend: %s", r.stdout.strip())
+    if not (cfg["harness"]["budget_audit"] or cfg["harness"]["budget_edit"] or cfg["attempts"]["count"]):
+        # A measurement with no agent (both budgets 0, no attempts): Codex and its sandbox are not needed
+        log.info("No agent session in this configuration: Codex and its sandbox are not checked.")
+        return f"{gpu}; no agent session: Codex not checked"
     if not shutil.which("codex"):
         raise StepError("Codex CLI not found: run install.sh.")
     log.info("Codex: %s", subprocess.run(["codex", "--version"], capture_output=True, text=True).stdout.strip())
-    r = subprocess.run(["codex", "login", "status"], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise StepError("Codex is not logged in. Run `codex login --device-auth` (sign in with ChatGPT), "
-                        "then run this step again.\n" + (r.stdout + r.stderr).strip())
-    log.info("Codex login: %s", (r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "OK")
+    local = cfg["astra"].get("local")
+    if local:                                       # the agent's LLM is served on this machine: no OpenAI account
+        log.info("Agent: %s served locally (runner %s); Codex needs no login.", cfg["astra"]["model"], cfg["astra"]["runner"])
+    else:
+        r = subprocess.run(["codex", "login", "status"], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise StepError("Codex is not logged in. Run `codex login --device-auth` (sign in with ChatGPT), "
+                            "then run this step again.\n" + (r.stdout + r.stderr).strip())
+        log.info("Codex login: %s", (r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "OK")
     ok, msg = sandbox_test(p)
     live = getattr(ctx.args, "live", False)
-    if live and (ok is None or cfg["astra"].get("full_budget")):
+    if live and local and not (p.original / "config.json").exists():
+        raise StepError("check --live with a locally served agent needs its weights: run `download setup` first, "
+                        "then `check --live` again (plain `check` works before).")
+    if live and (ok is None or cfg["astra"].get("full_budget") or local):
         # With full_budget the agent is resumed with `codex exec resume`: only the live test covers that case,
         # so it runs even when `codex sandbox` already passed
         log.info("Codex sandbox: %s. Live test%s.", msg, " (full_budget: also a resumed conversation)" if ok else "")
@@ -243,7 +278,7 @@ def check(ctx):
     else:
         log.warning("Codex sandbox: %s. sandbox = %s: the rules only hold through AGENTS.md and `review`.", msg, mode)
     sandbox = {True: "OK", None: "NOT verified", False: "NOT OK (" + mode + ")"}[ok]
-    return f"{gpu}; Codex logged in; sandbox {sandbox}"
+    return f"{gpu}; {'agent served locally' if local else 'Codex logged in'}; sandbox {sandbox}"
 
 
 # ---------- download ----------
@@ -307,7 +342,8 @@ def harness_config(ctx) -> dict:
             "job_timeout_s": h["job_timeout_s"],
             "backend": ctx.cfg["models"]["backend"],
             "chat_template_kwargs": h["chat_template_kwargs"],
-            "vllm_args": h["vllm_args"],
+            # with a locally served agent, the runs share the GPU with its server (the evaluations do not)
+            "vllm_args": {**h["vllm_args"], **((ctx.cfg["astra"].get("local") or {}).get("job_vllm_args") or {})},
             "forbidden_tensors": h["forbidden_tensors"],
             "forbid_tensor_scaling": h["forbid_tensor_scaling"],
             "limits": h["limits"],

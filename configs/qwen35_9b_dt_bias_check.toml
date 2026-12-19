@@ -1,0 +1,124 @@
+# Qwen3.5-9B in thinking mode: does an edit that helps this model exist? A check with no agent session.
+#
+# Fan et al. ("Language Models Can Rewrite Their Own Weights", arXiv 2611.21885) report that Qwen3.5-9B, asked to edit
+# its own weights, breaks itself, and that Qwen3.5-27B improves itself: its best edit adds 0.5 to the time-step bias
+# (linear_attn.dt_bias) of every linear-attention layer (63.8% against 57.2% on their held-out problems, fewer answers
+# cut at the token limit). Here the same change is applied to Qwen3.5-9B at three strengths (+0.25, +0.5, +1.0;
+# tools/analysis/dt_bias_reference.py) and each edited model is compared with the original on the same problems and
+# seeds. Qwen3.5-9B has 24 linear-attention layers; their dt_bias holds 32 values each, between -8.7 and 18.5.
+#
+# Problems: 400 level-5 problems drawn from the practice set (train split of MATH, minus MATH-500), 2 samples each:
+# 800 answers per model, 3,200 in all, at most 16,384 tokens each. No agent chooses anything here, so the problems need
+# not be held out; MATH-500 stays unused for a later session.
+#
+# What the run tells:
+# - the original's share of answers cut at the token limit on these problems (is there room for a repair?);
+# - for each strength, accuracy, cut answers, mean tokens, and the answers fixed and broken against the original.
+# Proposed reading, to confirm before the run: an edit that helps exists if, at one strength at least, the edited
+# model fixes more answers than it breaks with a one-sided sign test below 0.05 / 3 (three strengths tried). A negative
+# result does not show that no edit exists: this is one transposed edit, not a search.
+#
+# Not run yet.
+#   python pipeline.py --config configs/qwen35_9b_dt_bias_check.toml check download setup eval-refs
+# No agent session is planned with this configuration: both budgets are 0, and `check` does not ask for Codex.
+# Disk: the weights are 19.3 GB; the original, the pre-trained base (downloaded by `download`, not used here) and one
+# copy per strength are on disk during the step, about 100 GB, and the three copies are removed at its end.
+
+[paths]
+root = "/content/qwen35_9b_dt_bias"
+backup_dir = "/content/drive/MyDrive/wsp_backups/qwen35_9b_dt_bias"
+backup_hf_repo = ""
+runs_folder = "Qwen3.5-9B-dt-bias-check"                      # reports repo folder
+
+[models]
+target = "Qwen/Qwen3.5-9B"
+revision = "c202236235762e1c871ad0ccb60c8ee5ba337b9a"   # main on 2026-12-19
+base = "Qwen/Qwen3.5-9B-Base"                 # pre-trained model before post-training: reference of `wsp diff`
+base_revision = "68c46c4b3498877f3ef123c856ecfde50c39f404"   # main on 2026-12-19
+export_name = "Qwen3.5-9B-dt-bias-check-unused"
+backend = "vllm"
+description = "Qwen3.5-9B (Qwen/Qwen3.5-9B), a 9-billion-parameter instruct model by Qwen, used here in thinking mode on math problems."
+notes = """
+Architecture (text part; the checkpoint also contains a vision encoder, model.visual.*, and a multi-token-prediction head, mtp.*, which the evaluation does not use):
+- 32 decoder layers, hidden size 4,096, MLP intermediate size 12,288 (SiLU, gate_proj/up_proj/down_proj), vocabulary 248,320. The output layer, lm_head.weight, is a tensor of its own: it is not tied to the input embedding.
+- Hybrid layout: 8 x (3 linear-attention layers + 1 full-attention layer). Full attention at layers 3, 7, 11, 15, 19, 23, 27, 31 (self_attn: q_proj with an output gate, k_proj, v_proj, o_proj, q_norm, k_norm; 16 query heads, 4 key/value heads, head dimension 256, partial rotary). Linear attention (Gated DeltaNet) at the other layers (linear_attn: in_proj_qkv, in_proj_z, in_proj_a, in_proj_b, conv1d, A_log, dt_bias, norm, out_proj; 16 key heads and 32 value heads of dimension 128).
+- Tensor names: model.language_model.layers.<L>.<module>.weight, model.language_model.embed_tokens.weight, model.language_model.norm.weight, lm_head.weight.
+- `wsp trace --mode attn` only works on the full-attention layers. In the tokens and summary modes, attn_out is the output of self_attn or linear_attn.
+- Chat template: thinking is enabled for every run here (the answer starts after "<think>\\n", the reasoning ends with "</think>", and the final answer follows). The same model is also used with thinking disabled (the generation prompt then ends with an empty, closed reasoning block); the final evaluation measures both.
+
+Rules of this experiment (enforced by the harness): model.language_model.embed_tokens, lm_head (the output layer), model.language_model.norm.weight, model.visual.* and mtp.* cannot be edited, and an edit that only multiplies a whole tensor by a constant is refused.
+"""
+
+[astra]                                         # required by the configuration loader; no agent session runs here
+model = "gpt-6.3-astra"
+reasoning = "max"
+sandbox = "workspace-write"
+max_session_min = 240
+full_budget = true
+max_resumes = 10
+audit = false
+edit_prompt = "prompts/edit_task.md"
+agents_template = "harness/AGENTS_neutral.md"
+forbidden_paths = []
+criterion = "No target: this configuration only compares the original model with edits built outside any session."
+previous_context = ""
+audit_criteria = []
+
+[harness]
+budget_audit = 0
+budget_edit = 0                                 # no agent session
+max_prompts_per_run = 512
+max_tokens = 16384                              # as in the series, and as in Fan et al.
+job_timeout_s = 14400
+min_gpu_gb = 75                                 # 80 GB: the weights take 19 GB of it, the rest holds the answers being generated
+practice = "harness/practice/math_practice.json"           # built by `setup` from the train splits of MATH (minus MATH-500) and GSM8K
+practice_builder = "tools/build_math_practice.py"
+chat_template_kwargs = { enable_thinking = true }
+vllm_args = { language_model_only = true, max_num_seqs = 512 }
+forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
+                     '^model\.visual\.', '^mtp\.']
+forbid_tensor_scaling = true
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 16
+max_texts_attn = 4
+max_layers_detailed = 4
+max_length = 16384
+max_length_detailed = 16384
+
+[harness.sampling]                              # thinking-mode protocol of the series
+temperature = 0.6
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+presence_penalty = 1.5
+
+[eval]
+language_test = ""
+tasks_test = ""
+math_sets = ["practice_L5"]                     # defined below; the original and the three edited models answer it (step eval-refs)
+practice_L5_samples = 2                         # 800 answers per model
+mc_tasks = []
+gen_tasks = []
+limit = 300
+
+[eval.practice_sets.practice_L5]                # drawn from [harness] practice: not held out, which a run with no agent does not need
+categories = ["math_L5"]
+n = 400
+seed = 20261219
+
+[[eval.reference_models]]
+name = "dt_bias_plus_0.25"
+build = "tools/analysis/dt_bias_reference.py"
+args = ["0.25"]
+
+[[eval.reference_models]]
+name = "dt_bias_plus_0.5"                       # the strength of Fan et al. on Qwen3.5-27B
+build = "tools/analysis/dt_bias_reference.py"
+args = ["0.5"]
+
+[[eval.reference_models]]
+name = "dt_bias_plus_1.0"
+build = "tools/analysis/dt_bias_reference.py"
+args = ["1.0"]

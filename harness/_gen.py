@@ -26,7 +26,7 @@ def main():
     params = [SamplingParams(max_tokens=max_tokens, seed=int(r.get("seed", 0)), **sampling) for r in rows]
     base = dict(model=model_dir, dtype="bfloat16", max_model_len=max_tokens + 4096, gpu_memory_utilization=0.85, seed=0)
     try:
-        llm = LLM(**base, **extra)
+        llm = LLM(**{**base, **extra})     # the configuration's options win (e.g. gpu_memory_utilization)
     except (TypeError, ValueError) as e:              # an option this vLLM version does not know
         if not extra:
             raise

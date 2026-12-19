@@ -81,6 +81,16 @@ def _load_config(path: str | Path | None = None) -> dict:
     a.setdefault("edit_prompt", "prompts/edit.md")
     a.setdefault("forbidden_paths", [])               # other experiments on the same server, off limits for Astra
     a.setdefault("agents_template", "harness/AGENTS.md")   # the rules and tool descriptions given to the agent
+    # What drives the agent's LLM: "codex" (the Codex CLI), or "loop" (agent_loop.py: one shell command per reply, run
+    # in the Codex sandbox; for a local model that cannot follow Codex's own protocol)
+    a.setdefault("runner", "codex")
+    if a["runner"] not in ("codex", "loop"):
+        raise SystemExit(f'[astra] runner: "{a["runner"]}" is not "codex" or "loop"')
+    if a.get("local"):                                # [astra.local]: the agent's LLM is served on this machine by vLLM
+        for k, v in LOCAL_AGENT_DEFAULTS.items():
+            a["local"].setdefault(k, v)
+    elif a["runner"] == "loop":
+        raise SystemExit('[astra] runner = "loop" needs a locally served model ([astra.local])')
     at = cfg.setdefault("attempts", {})               # the budget split into independent sessions (steps attempts, select)
     for k, v in [("count", 0), ("budget", 0), ("selection_problems", 512), ("selection_samples", 1), ("seed", 20261204),
                  ("eval_sets", ["math500"]), ("deepen_passes", 0), ("deepen_prompt", "prompts/continue_session.md")]:
@@ -109,6 +119,24 @@ def _load_config(path: str | Path | None = None) -> dict:
     os.environ["WSP_VLLM_ARGS"] = json.dumps(h["vllm_args"])
     return cfg
 
+
+# [astra.local]: the agent's LLM served on this machine by `vllm serve`, next to the runs of the edited model.
+LOCAL_AGENT_DEFAULTS = {
+    "weights": "original",               # "original": the target model's unedited weights (self-editing); or a folder
+    "port": 8000,
+    "gpu_memory_utilization": 0.35,      # the server's share of the GPU; the runs get job_vllm_args' share
+    "max_model_len": 131072,
+    "serve_args": [],                    # other `vllm serve` options (parsers of the model's reasoning and tool calls…)
+    "job_vllm_args": {},                 # vLLM options of the agent's runs during the session, over [harness] vllm_args
+    "context_window": 120000,            # what the runner is told (Codex: model_context_window)
+    "auto_compact_token_limit": 90000,   # the conversation is summarised (Codex) or restarted from the notes (loop) above this
+    "start_timeout_s": 1200,
+    # runner = "loop" only
+    "sampling": {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.0},
+    "max_reply_tokens": 12000,
+    "max_output_chars": 10000,
+    "max_turns": 0,                      # 0: no limit of its own (the session's time limit and the budget still hold)
+}
 
 DEFAULT_AUDIT_CRITERIA = [
     "Language consistency (answers in French, does not switch language mid-answer)",

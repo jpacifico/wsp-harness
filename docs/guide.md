@@ -40,6 +40,31 @@ Open [colab_launcher.ipynb](../colab_launcher.ipynb) on a runtime with an A100 a
 
 The notebook holds no state: everything is in files on the server, so you can close it and come back. If a cell stays at `[ ]` and nothing happens, the notebook is not connected to the Colab server (section 7).
 
+### On Lambda
+
+A Lambda instance is a virtual machine, so the Codex sandbox works there and agent sessions can run: the second and third sessions on Qwen3.5-2B, and the restart of the third, ran on one, with an H100 80 GB. [tools/lambda_setup.sh](../tools/lambda_setup.sh) sets the instance up like a Colab server: `/content` and a backup folder, Node 20, bubblewrap and the Codex CLI, user namespaces allowed for the sandbox (Ubuntu 24.04 restricts them by default), a Python 3.12 environment in `/content/venv`, the code and the dependencies. It asks for no key.
+
+```bash
+ssh ubuntu@<address of the instance>                       # with the SSH key registered at Lambda
+curl -fsSLO https://raw.githubusercontent.com/jpacifico/wsp-harness/main/tools/lambda_setup.sh
+bash lambda_setup.sh                                       # or: bash lambda_setup.sh BRANCH
+source /content/venv/bin/activate && cd /content/chocolatine-wsp
+codex login --device-auth                                  # only for an agent session
+
+CFG=configs/qwen35_math_branches.toml
+python pipeline.py --config $CFG check --live              # is the machine ready?
+python pipeline.py --config $CFG all --detach              # in the background: it goes on if the SSH connection drops
+python pipeline.py --config $CFG status
+```
+
+What differs from Colab:
+
+- **No time limit, and you pay until you terminate the instance.** A step run with `--detach` keeps going when you disconnect; nothing stops the instance at the end.
+- **No Google Drive.** The backups are written to `/content/drive/MyDrive/wsp_backups/` on the instance's own disk. That disk is erased when the instance is terminated: copy what you keep to another machine first (`scp -r ubuntu@<address>:/content/drive/MyDrive/wsp_backups .`), or set `[paths] backup_hf_repo`. A backup holds the agent's workspace, the harness state, the evaluations and the report, not the full weights.
+- **Another GPU than the sessions of the article** (an A100 on Colab). The software is the same; a session is one trajectory in any case (section 4).
+
+For a configuration with no agent session (both budgets at 0), `check` tests the GPU only, and Codex needs no login.
+
 ### On RunPod (no agent session)
 
 A RunPod pod is a Docker container: the agent's sandbox cannot work there (section 1), so use it only for runs without an agent, such as evaluating saved or rebuilt models (`eval-refs`) or a scripted measurement (`probe`). [tools/runpod_setup.sh](../tools/runpod_setup.sh), run in the pod's terminal, sets the pod up like a Colab server: `/content` on the container disk (the persistent volume refuses `chmod`), the code, the dependencies, the original model's shared answers, the controller, and a copy of the backups to the volume every 10 minutes. Skip `check`, which tests Codex and its sandbox, for example:
@@ -100,6 +125,7 @@ Copy the closest configuration and change what you need. The fields you will tou
 | Where the experiment lives on the server (one folder per experiment) | `[paths] root`, `backup_dir`, `runs_folder` |
 | The model to edit | `[models] target`, `revision`, `base`, `notes` (architecture facts given to the agent) |
 | The agent's LLM and reasoning effort | `[astra] model`, `reasoning` |
+| An agent served on the same machine (for example the model editing itself) | `[astra.local]` and `[astra] runner`: see "A local model as the agent" below |
 | The task | `[astra] edit_prompt` (a file in [prompts/](../prompts/)), `criterion` |
 | The budget | `[harness] budget_edit`; `[astra] full_budget = true` to make the session last until every pass is used (the agent is resumed in the same conversation if it stops, at most `max_resumes` times); `max_session_min` for the session's time limit |
 | The agent's rules and tool descriptions | `[astra] agents_template`: [harness/AGENTS.md](../harness/AGENTS.md) by default; [harness/AGENTS_neutral.md](../harness/AGENTS_neutral.md) has the same tools described without hints about any solution, with examples on unrelated problems |
@@ -107,7 +133,7 @@ Copy the closest configuration and change what you need. The fields you will tou
 | Optional information in the agent's results | `[harness] guardrails`: any of `"ledger"` (which practice items a comparison uses for the first time; the comparisons made so far and the edit files never run, in `wsp status`), `"choice"` (statistics of a choice among several candidates), `"conditions"` (a flag when answers are limited to fewer tokens than in the evaluation). Empty by default: the tools and their descriptions are then unchanged |
 | The tools | `[harness] disabled_tools`, for example `["fork"]`, or `["score", "logprobs", "with_edit", "branches", "fork"]` for the basic tools only |
 | Parts of the model that cannot be edited | `[harness] forbidden_tensors`, `forbid_tensor_scaling` |
-| The evaluation | `[eval] math_sets` (`math500`, `gsm8k`, `ifeval`) and their `*_samples`, `control_no_thinking`, `no_thinking_models`, `mc_tasks`, `reference_models` |
+| The evaluation | `[eval] math_sets` (`math500`, `gsm8k`, `ifeval`) and their `*_samples`, `control_no_thinking`, `no_thinking_models`, `mc_tasks`, `reference_models`; `[eval.practice_sets.NAME]` (`categories`, `n`, `seed`) adds a set drawn from the practice file, for measurements with no agent session only: those problems are not held out from an agent |
 | A measurement before any session, and after | `[probe] file`, `builder`, `samples`, `thinking`, and `[probe.profiles.NAME]` for other generation settings; run by the step `probe` (report in `report/probe.md`) |
 | A check at another token limit | `[eval_long] sets`, `max_tokens`, `samples`, `original`, run by the step `eval-long` (results in `eval_results/math_<max_tokens>/`, apart from the main evaluation) |
 
@@ -119,6 +145,17 @@ Rules of thumb for a fair comparison:
 - **Keep the evaluation sets away from the agent.** Its practice data must come from disjoint sources.
 
 A target other than math needs held-out tests and graders of its own: see `probe`, `language_test`, `tasks_test` and `eval-tasks` in [phases.md](phases.md), and the graders in [harness/_checks.py](../harness/_checks.py). A neutral task prompt for such a target is [prompts/edit_task.md](../prompts/edit_task.md): it states the target and how it is checked, and nothing about how to reach it.
+
+### A local model as the agent
+
+The agent's LLM can be an open model served on the same GPU instead of a model reached through an OpenAI account. With `weights = "original"` it is the target model itself: the model that edits is the model being edited. [configs/qwen35_9b_self_edit_p50.toml](../configs/qwen35_9b_self_edit_p50.toml) is the example (not run yet when this was written).
+
+- **`[astra.local]`** makes the pipeline start `vllm serve` on the agent's weights before a session and stop it afterwards: `weights`, `port`, `gpu_memory_utilization`, `max_model_len`, `serve_args` (the parsers of the model's reasoning and tool calls, from its model card). The server always holds the unedited weights; the agent's edits act only on the runs it asks for.
+- **The GPU is shared** between that server and the runs of the edited model: `job_vllm_args = { gpu_memory_utilization = ... }` gives the runs their share during the session. The evaluations run afterwards, with the server stopped, on `[harness] vllm_args`.
+- **`[astra] runner`** chooses what drives the model. `"codex"` (default) is the Codex CLI, pointed at the local server through a configuration folder the pipeline writes (`wsp_harness/codex_home/`); no OpenAI login is needed. `"loop"` is [agent_loop.py](../agent_loop.py), for a model that cannot follow Codex's protocol: the model replies with one fenced bash block, the command runs in the same sandbox (`codex sandbox`, so the Codex CLI must still be installed), and its output is sent back. Workspace, `AGENTS.md`, task prompt, tools, budget and the `review` step are the same with both.
+- **`check --live`**, run after `download` and `setup`, starts the server and has the agent run one command in its sandbox, resume the conversation, and wait for a command that lasts 75 s. It uses no pass. If it fails with `"codex"`, try `"loop"`.
+
+The agent's commands have no network access in the sandbox, so they cannot call the server themselves: every run of a model still goes through the worker and its budget.
 
 ### Sessions built on other sessions
 
