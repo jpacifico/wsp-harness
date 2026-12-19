@@ -149,3 +149,12 @@ sets = ["math500"]
 max_tokens = 32768
 samples = { math500 = 2 }
 original = true                                 # no published figure for this model at this limit: the original is run too
+
+[publish]                                       # step `publish`: the card, then the upload with --yes (private)
+repo = "jpacifico/Qwen3.5-9B-WSP-self-recursive"
+private = true
+license = "apache-2.0"
+include_edit_tensors = true
+languages = ["en"]
+tags = ["weight-space-programming", "wsp-harness", "math", "reasoning", "qwen3.5"]
+agent = "Qwen3.5-9B itself (the weights kept after each session)"                               # display name of the agent in the card
