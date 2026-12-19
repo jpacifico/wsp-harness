@@ -231,7 +231,8 @@ def check(ctx):
     if r.returncode != 0:
         raise StepError(f"The generation backend ({backend}) cannot be imported: run install.sh.\n" + r.stderr[-800:])
     log.info("Generation backend: %s", r.stdout.strip())
-    if not (cfg["harness"]["budget_audit"] or cfg["harness"]["budget_edit"] or cfg["attempts"]["count"]):
+    if not (cfg["harness"]["budget_audit"] or cfg["harness"]["budget_edit"] or cfg["attempts"]["count"]
+            or cfg["recursion"]["generations"]):
         # A measurement with no agent (both budgets 0, no attempts): Codex and its sandbox are not needed
         log.info("No agent session in this configuration: Codex and its sandbox are not checked.")
         return f"{gpu}; no agent session: Codex not checked"
@@ -379,6 +380,14 @@ def setup(ctx):
             data["items"] = [it for it in items if it["id"] not in held]
             (p.harness / "practice.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             log.info("Practice set: %d items (%s), without the %d of the validation reserve", len(data["items"]),
+                     practice, len(held))
+        elif ctx.cfg["recursion"]["generations"]:    # the reserve of the gate between generations: never shown
+            from steps_recursion import gate_ids
+            data = json.loads(src_path(practice).read_text(encoding="utf-8"))
+            held = gate_ids(ctx.cfg, items)
+            data["items"] = [it for it in items if it["id"] not in held]
+            (p.harness / "practice.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            log.info("Practice set: %d items (%s), without the %d of the gate's reserve", len(data["items"]),
                      practice, len(held))
         else:
             shutil.copy(src_path(practice), p.harness / "practice.json")

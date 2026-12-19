@@ -807,6 +807,9 @@ def results(ctx):
     if ctx.cfg["attempts"]["count"]:
         from steps_attempts import attempts_md
         parts += attempts_md(ctx)
+    if ctx.cfg["recursion"]["generations"]:
+        from steps_recursion import recursion_md
+        parts += recursion_md(ctx)
     if lang:
         parts += ["## Language test", "", md_table(*language_table(lang)), ""]
         parts += [f"- `{k}` prompts: {v['fixed']} fixed, {v['broken']} broken" for k, v in lang["pairs"].items()] + [""]

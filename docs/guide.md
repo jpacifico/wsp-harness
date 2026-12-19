@@ -157,6 +157,8 @@ The agent's LLM can be an open model served on the same GPU instead of a model r
 
 The agent's commands have no network access in the sandbox, so they cannot call the server themselves: every run of a model still goes through the worker and its budget.
 
+**Several generations.** With `[recursion] generations` and `passes`, the step `recurse` replaces `edit` and `review`: the model a session leaves is the agent of the next one ([configs/qwen35_9b_self_recursive.toml](../configs/qwen35_9b_self_recursive.toml), not run yet when this was written). Between two sessions, a gate with no agent compares the weights the session left with the weights before it on practice problems kept out of the agent's practice set (`gate_problems`, `gate_samples`, `gate_categories`, `seed`). The edits are kept if the paired gain exceeds `min_gain` points; otherwise they are removed, and the weights from before that session stay the agent. The next session is a new conversation in the same workspace, told the gate's verdict ([prompts/continue_generation.md](../prompts/continue_generation.md)). `[harness] budget_edit` must equal `generations` × `passes`; `max_session_min` is the limit of one session. `recurse` can be run again after an interruption; the record is `eval_results/recursion/recursion.json`, and `results` adds a table of the generations.
+
 ### Sessions built on other sessions
 
 - **More passes for a finished session:** `continue_session = true` with a larger `budget_edit`. The agent keeps its workspace and notes, and gets a continuation prompt.

@@ -1,0 +1,5 @@
+CONTINUATION. This is session {{GENERATION}} of {{GENERATIONS}} on the same task. {{VERDICT}}
+
+You have used {{USED}} of the {{BUDGET}} runs allowed so far; {{LEFT}} runs remain for this session. The current weights are the ones `wsp status` lists. Your notes (reports/notes.md), scripts, edits, saved outputs and artifacts are still in your workspace. Your previous final report was moved to reports/edit_report_after_{{USED}}_runs.json. Read your notes first.
+
+Continue from where you stopped: improve the model further if you can. Measure any new edit against the current weights on problems not used to choose it, and undo what does not help. Problems already used for selection or validation in an earlier session count as used. Keep adding to reports/notes.md. At the end, write a new reports/edit_report.json that describes all kept edits, then stop. In that report, "before" is the model at the start of this session. The original model is compared with your submitted model by the held-out evaluation, after the last session: that comparison does not need a share of your runs.

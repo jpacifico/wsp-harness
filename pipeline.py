@@ -19,6 +19,7 @@ Steps, in order:
   audit          Astra session: audit of the criteria            (costly: --redo to run it again)
   edit           Astra session: targeted weight edits            (costly: --redo to run it again)
   review         re-read Astra's commands and scripts for rule breaches
+  recurse        with [recursion]: the sessions of every generation, each followed by its gate (costly)
   export         rebuild and export the edited model, compare it with the original
   eval-language  held-out language test, original vs edited
   eval-tasks     held-out test of small agentic-pipeline tasks (if configured), original vs edited
@@ -54,6 +55,7 @@ import steps_agent
 import steps_attempts
 import steps_eval
 import steps_probe
+import steps_recursion
 import steps_setup
 
 
@@ -71,6 +73,7 @@ STEPS = [Step("check", steps_setup.check), Step("download", steps_setup.download
          Step("edit", steps_agent.edit, costly=True), Step("review", steps_agent.review),
          Step("attempts", steps_attempts.attempts, costly=True), Step("select", steps_attempts.select),
          Step("eval-attempts", steps_attempts.eval_attempts), Step("deepen", steps_attempts.deepen, costly=True),
+         Step("recurse", steps_recursion.recurse, costly=True),
          Step("export", steps_eval.export), Step("eval-language", steps_eval.eval_language),
          Step("eval-tasks", steps_eval.eval_tasks), Step("eval-math", steps_eval.eval_math),
          Step("eval-refs", steps_eval.eval_refs), Step("eval-long", steps_eval.eval_long),

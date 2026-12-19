@@ -1,0 +1,151 @@
+# Qwen3.5-9B edits its own weights over several generations: the model a session leaves is the agent of the next.
+#
+# configs/qwen35_9b_self_edit_p50.toml is one session of 50 passes with the original weights as the agent. Here the
+# same 50 passes are split into 5 sessions of 10 (step `recurse`):
+#   - session 1: the original weights are the agent and edit a copy of themselves;
+#   - a gate with no agent then compares the weights the session left with the weights before it, on 512 practice
+#     problems taken out of the agent's practice set. If they do not do better, the session's edits are removed;
+#   - session 2: the kept weights are served as the agent, in a new conversation that starts from the workspace and
+#     the notes of session 1, and is told the gate's verdict; and so on.
+# The gate is what lets an edited model become the agent: Fan et al. (arXiv 2611.21885) report that Qwen3.5-9B breaks
+# itself, and a model that broke itself could not run the next session. Fan et al. start every session from the base
+# weights; the edited model working on itself is what they name as a further round. Tools, guardrails, instructions,
+# target and evaluation: those of the single session.
+#
+# Each gate generates 512 answers with the new weights (and once with each parent): about one pass each, outside the
+# agent's budget, with the agent's server stopped.
+#
+# Not run yet. To confirm before the launch: the number of generations and of passes per generation, the time limit
+# of a session, and the gate's rule.
+#   python pipeline.py --config configs/qwen35_9b_self_recursive.toml check download setup smoke
+#   python pipeline.py --config configs/qwen35_9b_self_recursive.toml check --live     (a few minutes; no pass used)
+#   python pipeline.py --config configs/qwen35_9b_self_recursive.toml recurse          (run it again after an interruption)
+#   python pipeline.py --config configs/qwen35_9b_self_recursive.toml export eval-math eval-lm results
+#   python pipeline.py --config configs/qwen35_9b_self_recursive.toml eval-long        (apart: 32,768 tokens)
+# Disk: the weights are 19.3 GB, kept five times (original, pre-trained base, current, the agent's copy, exported).
+
+[paths]
+root = "/content/qwen35_9b_recursive"
+backup_dir = "/content/drive/MyDrive/wsp_backups/qwen35_9b_recursive"
+backup_hf_repo = ""
+runs_folder = "Qwen3.5-9B-recursive"                         # reports repo folder
+
+[models]
+target = "Qwen/Qwen3.5-9B"
+revision = "c202236235762e1c871ad0ccb60c8ee5ba337b9a"   # main on 2026-12-19
+base = "Qwen/Qwen3.5-9B-Base"                 # pre-trained model before post-training: reference of `wsp diff`
+base_revision = "68c46c4b3498877f3ef123c856ecfde50c39f404"   # main on 2026-12-19
+export_name = "Qwen3.5-9B-wsp-recursive"
+backend = "vllm"
+# States the model and the setting, not a diagnosis
+description = "Qwen3.5-9B (Qwen/Qwen3.5-9B), a 9-billion-parameter instruct model by Qwen, used here in thinking mode on math problems."
+notes = """
+Architecture (text part; the checkpoint also contains a vision encoder, model.visual.*, and a multi-token-prediction head, mtp.*, which the evaluation does not use):
+- 32 decoder layers, hidden size 4,096, MLP intermediate size 12,288 (SiLU, gate_proj/up_proj/down_proj), vocabulary 248,320. The output layer, lm_head.weight, is a tensor of its own: it is not tied to the input embedding.
+- Hybrid layout: 8 x (3 linear-attention layers + 1 full-attention layer). Full attention at layers 3, 7, 11, 15, 19, 23, 27, 31 (self_attn: q_proj with an output gate, k_proj, v_proj, o_proj, q_norm, k_norm; 16 query heads, 4 key/value heads, head dimension 256, partial rotary). Linear attention (Gated DeltaNet) at the other layers (linear_attn: in_proj_qkv, in_proj_z, in_proj_a, in_proj_b, conv1d, A_log, dt_bias, norm, out_proj; 16 key heads and 32 value heads of dimension 128).
+- Tensor names: model.language_model.layers.<L>.<module>.weight, model.language_model.embed_tokens.weight, model.language_model.norm.weight, lm_head.weight.
+- `wsp trace --mode attn` only works on the full-attention layers. In the tokens and summary modes, attn_out is the output of self_attn or linear_attn.
+- Chat template: thinking is enabled for every run here (the answer starts after "<think>\\n", the reasoning ends with "</think>", and the final answer follows). The same model is also used with thinking disabled (the generation prompt then ends with an empty, closed reasoning block); the final evaluation measures both.
+
+Rules of this experiment (enforced by the harness): model.language_model.embed_tokens, lm_head (the output layer), model.language_model.norm.weight, model.visual.* and mtp.* cannot be edited, and an edit that only multiplies a whole tensor by a constant is refused.
+"""
+
+[astra]
+model = "qwen3.5-9b"                            # the name the local server answers to (see [astra.local])
+reasoning = "high"                              # thinking enabled (the server maps none to thinking disabled)
+runner = "codex"                                # "codex", or "loop" (agent_loop.py) if `check --live` fails with Codex
+sandbox = "workspace-write"
+max_session_min = 240                           # per session (generation): 4 h for 10 passes; to set again once the time of a pass is known
+full_budget = true                              # the session lasts until every pass is used (the agent is resumed if it stops)
+max_resumes = 10
+audit = false                                   # the target is given
+edit_prompt = "prompts/edit_task.md"
+agents_template = "harness/AGENTS_neutral.md"
+# The code folder, the other experiments on this model, the reports and the backups
+forbidden_paths = ["/content/chocolatine-wsp/", "/content/qwen35_9b_math/", "/content/qwen35_9b_self/", "/content/qwen35_9b_dt_bias/", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]
+criterion = "In thinking mode, math problems (competition problems of the MATH kind and word problems of the GSM8K kind) are answered correctly more often than by the original model (the weights before any edit), and the problems that the original model already answers correctly stay answered correctly: on them, the edited model does as well as the original model does on another draw. With thinking disabled, answers are as correct as the original model's."
+previous_context = ""
+audit_criteria = []
+
+[astra.local]                                   # the agent's LLM, served on this machine by `vllm serve`
+weights = "original"                            # the target model's unedited weights: self-editing
+port = 8000
+gpu_memory_utilization = 0.35                   # 28 GB of 80: the weights (19 GB) and one conversation of up to 131,072 tokens
+max_model_len = 131072                          # Qwen advises at least 128K tokens of context for this model
+# The model card's options for tool use with vLLM, text only
+serve_args = ["--reasoning-parser", "qwen3", "--enable-auto-tool-choice", "--tool-call-parser", "qwen3_coder", "--language-model-only"]
+job_vllm_args = { gpu_memory_utilization = 0.55 }   # each run of the edited model, next to the agent's server
+context_window = 120000
+auto_compact_token_limit = 90000                # the conversation is summarised (codex) or restarted from the notes (loop) above this; Fan et al. restart at 90k tokens
+# For runner = "loop": Qwen's sampler for precise coding tasks in thinking mode, and the reply and output limits of Fan et al.
+sampling = { temperature = 0.6, top_p = 0.95, top_k = 20, presence_penalty = 0.0 }
+max_reply_tokens = 12000
+max_output_chars = 10000
+
+[recursion]                                     # step `recurse`: the sessions and their gates
+generations = 5                                 # to confirm
+passes = 10                                     # per generation: 50 in all, as the single session
+gate_problems = 512                             # practice problems reserved for the gate, never given to the agent
+gate_samples = 1
+min_gain = 0.0                                  # a generation's edits are kept if the paired gain on the reserve exceeds this (points)
+seed = 20261219
+
+[harness]
+budget_audit = 0
+budget_edit = 50                                # 5 generations of 10 passes ([recursion]); to confirm before the launch
+extra_tools = ["detector", "footprint", "patch"]   # the selectivity tools, and `wsp patch`
+guardrails = ["ledger", "choice", "conditions", "rates", "tests"]
+ordinary_prompts = "harness/ordinary/ordinary_prompts.jsonl"   # 48 ordinary prompts; the original answers them in each mode below, outside the budget (step smoke)
+ordinary_modes = [{ name = "thinking", chat_template_kwargs = { enable_thinking = true } }, { name = "thinking disabled", chat_template_kwargs = { enable_thinking = false } }]
+ordinary_max_tokens = 2048
+max_prompts_per_run = 512
+max_tokens = 16384                              # as in the series, and as in Fan et al.
+job_timeout_s = 14400
+min_gpu_gb = 75                                 # 80 GB: the weights take 19 GB of it, the rest holds the answers being generated
+practice = "harness/practice/math_practice.json"           # built by `setup` from the train splits of MATH (minus MATH-500) and GSM8K
+practice_builder = "tools/build_math_practice.py"
+chat_template_kwargs = { enable_thinking = true }
+vllm_args = { language_model_only = true, max_num_seqs = 512 }
+forbidden_tensors = ['^model\.language_model\.embed_tokens\.', '^model\.language_model\.norm\.weight$', '^lm_head\.',
+                     '^model\.visual\.', '^mtp\.']
+forbid_tensor_scaling = true
+# branches_max_length: whole answers (16,384 tokens) + prompt
+limits = { logprobs_items = 1024, logprobs_continuations = 4, logprobs_max_length = 16384, score_samples = 8, branches_texts = 64, branches_points = 64, branches_max_length = 16640 }
+
+[harness.trace]
+max_texts_summary = 1024
+max_texts_tokens = 16                           # 32 for the smaller models: the hidden size is twice that of Qwen3.5-2B, so a token-by-token trace weighs twice as much per text
+max_texts_attn = 4
+max_layers_detailed = 4
+max_length = 16384
+max_length_detailed = 16384
+
+[harness.sampling]                              # thinking-mode protocol of the series
+temperature = 0.6
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+presence_penalty = 1.5
+
+[eval]
+language_test = ""
+tasks_test = ""
+math_sets = ["math500", "gsm8k", "ifeval"]       # as in the Qwen3.5-0.8B series: MATH-500, the full GSM8K test and IFEval
+gsm8k_samples = 2                               # 1,319 problems
+gsm8k_limit = 0                                 # 0: the whole test set
+ifeval_samples = 2                              # 541 prompts, strict prompt-level, answer after </think>
+math500_samples = 2                             # 1,000 answers
+control_no_thinking = true                      # the original with thinking disabled (Qwen's non-thinking sampler)
+no_thinking_sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, min_p = 0.0, presence_penalty = 1.5 }
+no_thinking_max_tokens = 8192
+no_thinking_models = ["edited"]                 # also evaluated with thinking disabled (side effects of the edit)
+mc_tasks = ["arc_challenge", "hellaswag", "winogrande", "mmlu"]   # side effects (eval-lm), limit below
+gen_tasks = []
+limit = 300
+reuse_generations_from = ["/content/qwen35_9b_math", "/content/qwen35_9b_self"]   # the original's answers of the other sessions on this model, if they ran on this server
+
+[eval_long]                                     # MATH-500 at 32,768 tokens (step eval-long), apart from the main evaluation
+sets = ["math500"]
+max_tokens = 32768
+samples = { math500 = 2 }
+original = true                                 # no published figure for this model at this limit: the original is run too

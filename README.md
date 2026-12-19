@@ -153,6 +153,7 @@ A session can start from another one: `continue_session` adds passes to a finish
 | `audit` | Agent session: scores each criterion and says whether a weight edit could help (skipped when the target is given) |
 | `edit` | Agent session: edits the weights toward the target, within the budget |
 | `review` | Re-reads the agent's commands and scripts, looking for rule breaches |
+| `recurse` | With `[recursion]`: the model as its own agent over several sessions, each followed by a gate on reserved practice problems; replaces `edit` and `review` |
 | `attempts`, `select`, `eval-attempts`, `deepen` | With `[attempts]`: the budget split into independent sessions, the best one chosen on reserved practice problems, the short held-out evaluation of each, and optionally more passes for the selected one |
 | `export` | Rebuilds the edited model, copies it with its edits, compares it with the original |
 | `eval-language`, `eval-tasks` | Held-out language and agentic-task tests, for a target that is not math |

@@ -95,6 +95,10 @@ def _load_config(path: str | Path | None = None) -> dict:
     for k, v in [("count", 0), ("budget", 0), ("selection_problems", 512), ("selection_samples", 1), ("seed", 20261204),
                  ("eval_sets", ["math500"]), ("deepen_passes", 0), ("deepen_prompt", "prompts/continue_session.md")]:
         at.setdefault(k, v)
+    rc = cfg.setdefault("recursion", {})              # the model as its own agent over several sessions (step `recurse`)
+    for k, v in [("generations", 0), ("passes", 0), ("gate_problems", 512), ("gate_samples", 1), ("gate_categories", []),
+                 ("seed", 20261219), ("min_gain", 0.0), ("continue_prompt", "prompts/continue_generation.md")]:
+        rc.setdefault(k, v)
     pr = cfg.setdefault("probe", {})                  # scripted measurements on held-out prompts (step `probe`)
     for k, v in [("file", ""), ("builder", ""), ("samples", 1), ("thinking", False), ("profiles", {})]:
         pr.setdefault(k, v)

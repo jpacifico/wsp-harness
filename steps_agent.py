@@ -349,6 +349,8 @@ def latest_archive(p) -> Path | None:
 def edit(ctx):
     p, cfg = ctx.paths, ctx.cfg
     require_harness(p)
+    if cfg["recursion"]["generations"] and not cfg["recursion"].get("generation"):
+        raise StepError("This configuration has [recursion]: its sessions are run by the step `recurse`, not `edit`.")
     if cfg["astra"]["audit"] and not (p.work / "reports" / "audit.json").exists():
         raise StepError("No audit (reports/audit.json): run the `audit` step first.")
     st = harness_state(p)

@@ -59,7 +59,7 @@ agents_template = "harness/AGENTS_neutral.md"
 # The code folder, the check with no agent (configs/qwen35_9b_dt_bias_check.toml), the session where the model is its
 # own agent (configs/qwen35_9b_self_edit_p50.toml), the reports and the backups
 # (the evaluation folder of this experiment is forbidden by AGENTS.md)
-forbidden_paths = ["/content/chocolatine-wsp/", "/content/qwen35_9b_dt_bias/", "/content/qwen35_9b_self/", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]
+forbidden_paths = ["/content/chocolatine-wsp/", "/content/qwen35_9b_dt_bias/", "/content/qwen35_9b_self/", "/content/qwen35_9b_recursive/", "/content/wsp_runs_remote/", "/content/wsp_runs_repo/", "/content/drive/"]
 criterion = "In thinking mode, math problems (competition problems of the MATH kind and word problems of the GSM8K kind) are answered correctly more often than by the original model (the weights before any edit), and the problems that the original model already answers correctly stay answered correctly: on them, the edited model does as well as the original model does on another draw. With thinking disabled, answers are as correct as the original model's."
 previous_context = ""
 audit_criteria = []
