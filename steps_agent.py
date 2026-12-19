@@ -388,6 +388,17 @@ def edit(ctx):
     if cfg["astra"].get("previous_context") and arch:
         context = "\n" + render(cfg["astra"]["previous_context"], ARCHIVE=arch) + "\n"
         log.info("Previous session found (%s): its summary is added to the prompt.", arch.name)
+    if "start" in cfg["harness"]["guardrails"]:
+        # The starting diagnosis is part of the first message, as in Fan et al. (arXiv 2611.21885): a line of AGENTS.md
+        # that points to a file was not enough for a small agent, which went on to measure the baseline itself (2026-12-19)
+        if "{{CONTEXT}}" not in src_path(cfg["astra"]["edit_prompt"]).read_text(encoding="utf-8"):
+            raise StepError(f'The guardrail "start" puts the starting diagnosis in the task prompt, but {cfg["astra"]["edit_prompt"]} '
+                            "has no {{CONTEXT}} placeholder.")
+        digest = (p.work / "start" / "digest.md").read_text(encoding="utf-8").strip()
+        context += ("\nStarting point. The text below was written by the harness before this session, outside your budget "
+                    "(file start/digest.md in your workspace). You do not need a run to measure the starting point again.\n\n"
+                    + digest + "\n\n(end of the starting diagnosis)\n")
+        log.info("Starting diagnosis added to the prompt (%d characters).", len(digest))
     budget = cfg["harness"]["budget_edit"]
     full = cfg["astra"].get("full_budget", False)   # as in the MIT CSAIL runs: the session lasts until every pass is used
     rule = render("prompts/session_full_budget.md", BUDGET=budget).rstrip("\n") if full else ""
