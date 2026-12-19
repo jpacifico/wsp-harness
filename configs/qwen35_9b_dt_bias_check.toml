@@ -5,7 +5,7 @@
 # (linear_attn.dt_bias) of every linear-attention layer (63.8% against 57.2% on their held-out problems, fewer answers
 # cut at the token limit). Here the same change is applied to Qwen3.5-9B at three strengths (+0.25, +0.5, +1.0;
 # tools/analysis/dt_bias_reference.py) and each edited model is compared with the original on the same problems and
-# seeds. Qwen3.5-9B has 24 linear-attention layers; their dt_bias holds 32 values each, between -8.7 and 18.5.
+# seeds (only +0.25 was run to its end, see the end of the file). Qwen3.5-9B has 24 linear-attention layers; their dt_bias holds 32 values each, between -8.7 and 18.5.
 #
 # Problems: 400 level-5 problems drawn from the practice set (train split of MATH, minus MATH-500), 2 samples each:
 # 800 answers per model, 3,200 in all, at most 16,384 tokens each. No agent chooses anything here, so the problems need
@@ -113,12 +113,5 @@ name = "dt_bias_plus_0.25"
 build = "tools/analysis/dt_bias_reference.py"
 args = ["0.25"]
 
-[[eval.reference_models]]
-name = "dt_bias_plus_0.5"                       # the strength of Fan et al. on Qwen3.5-27B
-build = "tools/analysis/dt_bias_reference.py"
-args = ["0.5"]
-
-[[eval.reference_models]]
-name = "dt_bias_plus_1.0"
-build = "tools/analysis/dt_bias_reference.py"
-args = ["1.0"]
+# +0.5 (the strength of Fan et al. on Qwen3.5-27B) and +1.0 were planned. +0.5 was stopped after 17 minutes of
+# generation and +1.0 was not started (the user's decisions of 2026-12-19, once +0.25 had answered the question: GPU time).

@@ -149,7 +149,9 @@ def live_sandbox_test(ctx) -> tuple[bool | None, str]:
             if not tid:
                 return False, "live test: no conversation id in the runner's output, so a session cannot be resumed (full_budget)"
             log.info("Live sandbox test in the resumed conversation (full_budget)…")
-            ok2, msg2, _ = attempt(tid)
+            # A new instruction: asked the very same thing again, a model may answer that it already did it (seen 2026-12-19)
+            ok2, msg2, _ = attempt(tid, "New check, independent of the previous one: run this command now, even if you "
+                                        "ran it before, then stop. " + prompt)
             if not ok2:
                 return ok2, "resumed conversation: " + msg2
             msg += "; also in a resumed conversation"
@@ -373,6 +375,11 @@ def setup(ctx):
         items = json.loads(src_path(practice).read_text(encoding="utf-8"))["items"]
         for it in items:
             validate_item(it)
+        cats = set(ctx.cfg["harness"]["practice_categories"])   # e.g. only the problems hard enough for this model
+        if cats:
+            items = [it for it in items if it.get("category") in cats]
+            if not items:
+                raise StepError(f"[harness] practice_categories {sorted(cats)}: no item of {practice} has one of them.")
         if ctx.cfg["attempts"].get("attempt"):       # the reserve serves the selection between attempts: never shown
             from steps_attempts import reserve_ids
             data = json.loads(src_path(practice).read_text(encoding="utf-8"))
@@ -384,11 +391,16 @@ def setup(ctx):
         elif ctx.cfg["recursion"]["generations"]:    # the reserve of the gate between generations: never shown
             from steps_recursion import gate_ids
             data = json.loads(src_path(practice).read_text(encoding="utf-8"))
-            held = gate_ids(ctx.cfg, items)
+            held = gate_ids(ctx.cfg, items)               # drawn among the items the agent would otherwise get
             data["items"] = [it for it in items if it["id"] not in held]
             (p.harness / "practice.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             log.info("Practice set: %d items (%s), without the %d of the gate's reserve", len(data["items"]),
                      practice, len(held))
+        elif cats:
+            data = json.loads(src_path(practice).read_text(encoding="utf-8"))
+            data["items"] = items
+            (p.harness / "practice.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            log.info("Practice set: %d items (%s), categories %s only", len(items), practice, ", ".join(sorted(cats)))
         else:
             shutil.copy(src_path(practice), p.harness / "practice.json")
             log.info("Practice set: %d items (%s)", len(items), practice)

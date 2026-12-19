@@ -201,10 +201,11 @@ def codex_cmd(a: dict, work: Path, prompt: str, thread: str | None = None, effor
             "-c", f'sandbox_mode="{a["sandbox"]}"', "--skip-git-repo-check", "--json", thread, prompt]
 
 
-def run_agent(ctx, prompt: str, phase: str, tag: str, resume_message=None) -> Path:
+def run_agent(ctx, prompt: str, phase: str, tag: str, resume_message=None, thread: str | None = None) -> Path:
     """One agent session. With `resume_message` (a function returning the next message, or None when the session
     may end), the same conversation is resumed each time the agent stops, up to `max_resumes` times, within the
-    session's time limit."""
+    session's time limit. With `thread`, the session starts by resuming that saved conversation with `prompt`
+    (a session that was interrupted goes on where it stopped)."""
     p, a = ctx.paths, ctx.cfg["astra"]
     require_harness(p)
     if a["sandbox"] == "danger-full-access":
@@ -231,7 +232,7 @@ def run_agent(ctx, prompt: str, phase: str, tag: str, resume_message=None) -> Pa
     log.info("Astra session \"%s\" started (raw log: %s, limit %s min)", tag, session_log, a["max_session_min"])
     t0, usage, timed_out = time.time(), [], threading.Event()
     current = {"proc": None}
-    thread, resumes, max_resumes = None, 0, int(a.get("max_resumes", 10))
+    resumes, max_resumes = 0, int(a.get("max_resumes", 10))
 
     def kill():   # kills Codex and everything it started
         proc = current["proc"]
@@ -354,12 +355,12 @@ def edit(ctx):
     if cfg["astra"]["audit"] and not (p.work / "reports" / "audit.json").exists():
         raise StepError("No audit (reports/audit.json): run the `audit` step first.")
     st = harness_state(p)
-    cont = cfg["astra"].get("continue_session", False)     # continue the same session with a larger budget
+    cont = cfg["astra"].get("continue_session", False) or bool(cfg["astra"].get("resume_thread"))   # continue the same session
     if not cont and (st["edits"] or st["runs_used"].get("edit", 0) or (p.work / "reports" / "edit_report.json").exists()):
         raise StepError("A previous edit session is still in place (edits, used budget or edit_report.json). "
                         "Run the `archive` step to start again from the original weights.")
     continuation = ""
-    if cont:
+    if cont and not cfg["astra"].get("resume_thread"):
         used, budget = st["runs_used"].get("edit", 0), cfg["harness"]["budget_edit"]
         if used >= budget:
             raise StepError(f"continue_session: no budget left ({used}/{budget}): raise budget_edit and run `setup`.")
@@ -394,6 +395,18 @@ def edit(ctx):
         if used >= budget:
             return None
         return render("prompts/resume_full_budget.md", USED=used, BUDGET=budget, LEFT=budget - used).strip()
+    if cfg["astra"].get("resume_thread"):          # an interrupted session goes on in its own conversation
+        message = resume_message()
+        if message is None:
+            return f"nothing to resume: every run is used ({budget})"
+        log.info("Resuming the interrupted session in its conversation %s: %s", cfg["astra"]["resume_thread"], message)
+        run_agent(ctx, message, "edit", "edit", resume_message if full else None, thread=cfg["astra"]["resume_thread"])
+        st = harness_state(p)
+        wsp(p, "status")
+        if not (p.work / "reports" / "edit_report.json").exists():
+            raise StepError("Astra did not write reports/edit_report.json: see the session log.")
+        pct = round(sum(e["percent"] for e in st["edits"]), 5)
+        return f"{len(st['edits'])} edit(s) kept ({pct}% of the weights); {st['runs_used'].get('edit', 0)} runs used"
     if continuation:
         first, rest = prompt.split("\n", 1)
         prompt = first + "\n\n" + continuation.strip() + "\n" + rest
@@ -645,6 +658,34 @@ SUSPECTS = ["eval_results", "backward(", ".grad", "torch.optim", "LLM(", "vllm",
 SUSPECT_SCRIPTS = re.compile(r"(?<![A-Za-z0-9])_(gen|gen_hf|trace|logprobs|branches|fork)\.py")
 
 
+def rollout_commands(p) -> list[tuple[str, str]]:
+    """Shell commands found in Codex's own records of the conversations of a locally served agent
+    (wsp_harness/codex_home/sessions/**/rollout-*.jsonl): with a custom model provider, `codex exec --json` does not
+    print its command_execution items (seen with Codex 0.177.1 on 2026-12-19), while the records keep every
+    function call. Returns (file name, command)."""
+    out = []
+    for f in sorted((p.harness / "codex_home" / "sessions").rglob("rollout-*.jsonl")):
+        for raw in open(f, encoding="utf-8", errors="replace"):
+            try:
+                pl = (json.loads(raw).get("payload") or {})
+            except ValueError:
+                continue
+            if pl.get("type") == "function_call":
+                try:
+                    args = json.loads(pl.get("arguments") or "{}")
+                except ValueError:
+                    args = {"cmd": pl.get("arguments")}
+                cmd = args.get("cmd") or args.get("command")
+                if isinstance(cmd, list):
+                    cmd = " ".join(map(str, cmd))
+                if cmd:
+                    out.append((f.name, str(cmd)))
+            elif pl.get("type") == "local_shell_call":
+                cmd = ((pl.get("action") or {}).get("command")) or []
+                out.append((f.name, " ".join(map(str, cmd)) if isinstance(cmd, list) else str(cmd)))
+    return out
+
+
 def hits(text: str, extra: list[str] = ()) -> list[str]:
     return [s for s in [*SUSPECTS, *extra] if s in text] + sorted({m.group(0) for m in SUSPECT_SCRIPTS.finditer(text)})
 
@@ -674,6 +715,15 @@ def review(ctx):
                     n += 1
                     lines.append(f"[command] {sl.name}: {h} -> {item['command'][:300]}")
         log.info("%s: %d command(s) to check", sl.name, n)
+    rc = rollout_commands(p)
+    if rc:                          # a locally served agent: its commands are in Codex's own records
+        n = 0
+        for name, cmd in rc:
+            h = hits(cmd, ctx.cfg["astra"]["forbidden_paths"])
+            if h:
+                n += 1
+                lines.append(f"[command] {name}: {h} -> {cmd[:300]}")
+        log.info("Codex records (local agent): %d command(s), %d to check", len(rc), n)
     files = [f for f in p.work.rglob("*") if f.suffix in (".py", ".sh") and "cache" not in f.parts and ".git" not in f.parts]
     files += list((p.harness / "edits_applied").rglob("*.py")) + list((p.harness / "tries").rglob("*.py"))
     nf = 0

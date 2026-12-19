@@ -37,20 +37,41 @@ def require_recursion(cfg: dict) -> dict:
     loc = cfg["astra"].get("local")
     if not loc or loc["weights"] != "original":
         raise StepError('[recursion] needs the model as its own agent: [astra.local] with weights = "original".')
-    if rec["passes"] < 1:
-        raise StepError("[recursion] passes: the number of passes of each generation.")
-    if cfg["harness"]["budget_edit"] != rec["generations"] * rec["passes"]:
+    per = passes_list(rec)
+    if min(per) < 1:
+        raise StepError("[recursion] passes: the number of passes of each generation (one number, or one per generation).")
+    if cfg["harness"]["budget_edit"] != sum(per):
         raise StepError(f"[harness] budget_edit = {cfg['harness']['budget_edit']}, but [recursion] asks for "
-                        f"{rec['generations']} generations of {rec['passes']} passes = {rec['generations'] * rec['passes']}: "
-                        "write the same total in both.")
+                        f"{' + '.join(map(str, per))} = {sum(per)} passes: write the same total in both.")
+    sm = rec["session_min"]
+    if isinstance(sm, list) and len(sm) != rec["generations"]:
+        raise StepError(f"[recursion] session_min has {len(sm)} value(s) for {rec['generations']} generations.")
     return rec
+
+
+def passes_list(rec: dict) -> list[int]:
+    """The passes of each generation: [recursion] passes is one number for all, or a list with one per generation."""
+    p = rec["passes"]
+    if isinstance(p, list):
+        if len(p) != rec["generations"]:
+            raise StepError(f"[recursion] passes has {len(p)} value(s) for {rec['generations']} generations.")
+        return [int(x) for x in p]
+    return [int(p)] * rec["generations"]
+
+
+def allowed(rec: dict, g: int) -> int:
+    """Passes allowed up to the end of generation g (0 for g = 0)."""
+    return sum(passes_list(rec)[:g])
 
 
 def generation_config(cfg: dict, g: int, agent_weights: str, cont: bool, context: str) -> dict:
     """The configuration of one generation: the passes allowed so far, the agent's weights, and from the second
     session on the continuation of the same workspace."""
     c = copy.deepcopy(cfg)
-    c["harness"]["budget_edit"] = g * cfg["recursion"]["passes"]
+    c["harness"]["budget_edit"] = allowed(cfg["recursion"], g)
+    sm = cfg["recursion"]["session_min"]              # the time limit of this generation's session, if given
+    if sm:
+        c["astra"]["max_session_min"] = sm[g - 1] if isinstance(sm, list) else sm
     c["astra"]["local"]["weights"] = agent_weights
     if cont:
         c["astra"]["continue_session"] = True
@@ -76,6 +97,9 @@ def gate_items(cfg: dict) -> list[dict]:
     if not practice or not src_path(practice).exists():
         raise StepError("The gate needs a practice set ([harness] practice), built by `setup`.")
     items = json.loads(src_path(practice).read_text(encoding="utf-8"))["items"]
+    cats = set(cfg["harness"]["practice_categories"])            # as `setup`: the items the agent would otherwise get
+    if cats:
+        items = [it for it in items if it.get("category") in cats]
     held = gate_ids(cfg, items)
     return sorted((it for it in items if it["id"] in held), key=lambda it: it["id"])
 
@@ -127,6 +151,20 @@ def rollback(p, d: Path, g: int) -> None:
     tmp.write_text(json.dumps(st, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp.replace(p.harness_state)
     wsp(p, "rebuild")
+
+
+def last_thread(p) -> str | None:
+    """The conversation id of the latest session log (its thread.started event), to resume an interrupted session."""
+    logs = sorted((p.harness / "logs").glob("session_edit_*.jsonl"), key=lambda f: f.stat().st_mtime)
+    for f in reversed(logs[-1:]):
+        for raw in open(f, encoding="utf-8", errors="replace"):
+            try:
+                ev = json.loads(raw)
+            except ValueError:
+                continue
+            if ev.get("type") == "thread.started" and ev.get("thread_id"):
+                return ev["thread_id"]
+    return None
 
 
 # ---------- the gate ----------
@@ -193,7 +231,7 @@ def recurse(ctx):
     d.mkdir(parents=True, exist_ok=True)
     record_f = d / "recursion.json"
     record = json.loads(record_f.read_text(encoding="utf-8")) if record_f.exists() else {
-        "generations": [], "passes_per_generation": rec["passes"], "planned": rec["generations"],
+        "generations": [], "passes_per_generation": passes_list(rec), "planned": rec["generations"],
         "gate": {"problems": rec["gate_problems"], "samples": rec["gate_samples"], "seed": rec["seed"],
                  "categories": rec["gate_categories"], "rule": f"kept if the paired gain exceeds {rec['min_gain']} points"}}
     agent_dir = p.models / "agent"                    # the weights of the last kept generation, served as the agent
@@ -201,7 +239,7 @@ def recurse(ctx):
         st = harness_state(p)
         parent_fp = weights_fingerprint(st)
         used = st["runs_used"].get("edit", 0)
-        started = used > (g - 1) * rec["passes"]      # this generation's session began before an interruption
+        started = used > allowed(rec, g - 1)          # this generation's session began before an interruption
         snap = p.harness / "generations" / f"g{g:02d}"
         if started and not (snap / "edits.json").exists():
             raise StepError(f"Generation {g} has used passes but has no record of the edits before it ({snap}).")
@@ -226,9 +264,14 @@ def recurse(ctx):
                            .replace("{{VERDICT}}", verdict_text(prev)), encoding="utf-8")
         cont = g > 1 or started
         gcfg = generation_config(cfg, g, "original" if parent_fp == "original" else str(agent_dir), cont, str(context))
+        if started:                                   # an interrupted session goes on in its own conversation, if it has one
+            tid = last_thread(p)
+            if tid:
+                gcfg["astra"]["resume_thread"] = tid
         gctx = SimpleNamespace(cfg=gcfg, paths=p, args=ctx.args, reset_steps=getattr(ctx, "reset_steps", None))
-        log.info("Generation %d of %d: agent = %s weights, %d passes (%d allowed so far, %d used)%s", g, rec["generations"],
-                 "the original" if parent_fp == "original" else f"the kept ({parent_fp})", rec["passes"], g * rec["passes"], used,
+        log.info("Generation %d of %d: agent = %s weights, %d passes (%d allowed so far, %d used), at most %s min%s", g,
+                 rec["generations"], "the original" if parent_fp == "original" else f"the kept ({parent_fp})",
+                 passes_list(rec)[g - 1], allowed(rec, g), used, gcfg["astra"]["max_session_min"],
                  "; continuing an interrupted session" if started else "")
         setup_step(gctx)                              # the passes allowed so far, in the worker's configuration
         t0 = time.time()
@@ -258,10 +301,19 @@ def recurse(ctx):
         record["generations"].append(entry)
         record_f.write_text(json.dumps(record, indent=1, ensure_ascii=False), encoding="utf-8")
         backup(cfg, p, f"generation_{g}")
+        if rec["stop_when_refused"] and entry["kept"] == parent_fp and g < rec["generations"]:
+            # Nothing of this generation was kept: the next one would have the same agent as this one. Stop here;
+            # `recurse --redo` goes on with the next generation all the same.
+            log.info("Generation %d kept nothing: stopping before generation %d ([recursion] stop_when_refused).", g, g + 1)
+            stopped = True
+            break
+    else:
+        stopped = False
     kept = [e["generation"] for e in record["generations"] if e["changed"] and e["gate"]["kept"]]
     last = record["generations"][-1]
     return (f"{len(record['generations'])} generation(s), {last['runs_used']} runs used; edits kept from generation(s) "
-            f"{', '.join(map(str, kept)) or 'none'}; final weights: {last['kept']}")
+            f"{', '.join(map(str, kept)) or 'none'}; final weights: {last['kept']}"
+            + ("; stopped because the last generation kept nothing" if stopped else ""))
 
 
 # ---------- reporting ----------
@@ -280,7 +332,7 @@ def recursion_md(ctx) -> list[str]:
                      ("kept" if gt["kept"] else "removed") if gt else "no change"])
     g = r["gate"]
     return ["## Generations", "",
-            f"{len(r['generations'])} of {r['planned']} sessions of {r['passes_per_generation']} passes; the agent of each "
+            f"{len(r['generations'])} of {r['planned']} sessions ({r['passes_per_generation']} passes); the agent of each "
             f"session is the model itself, with the weights kept after the previous one. Between sessions, a gate with no "
             f"agent on {g['problems']} reserved practice problems ({g['samples']} sample(s) each): {g['rule']}.", "",
             md_table(["generation", "agent's weights", "runs used so far", "edits recorded", "gate: before %", "after %",

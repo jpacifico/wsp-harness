@@ -1,27 +1,27 @@
-# Qwen3.5-9B edits its own weights over several generations: the model a session leaves is the agent of the next.
+# Qwen3.5-9B edits its own weights, then the edited model goes on as the agent: a short recursive run.
 #
-# configs/qwen35_9b_self_edit_p50.toml is one session of 50 passes with the original weights as the agent. Here the
-# same 50 passes are split into 5 sessions of 10 (step `recurse`):
-#   - session 1: the original weights are the agent and edit a copy of themselves;
-#   - a gate with no agent then compares the weights the session left with the weights before it, on 512 practice
-#     problems taken out of the agent's practice set. If they do not do better, the session's edits are removed;
-#   - session 2: the kept weights are served as the agent, in a new conversation that starts from the workspace and
-#     the notes of session 1, and is told the gate's verdict; and so on.
+# Step `recurse`, two generations:
+#   - session 1 (20 passes, 2 h 30 at most): the original weights are the agent and edit a copy of themselves. This
+#     is the self-editing session of configs/qwen35_9b_self_edit_p20.toml (same tools, guardrails, instructions and
+#     target), whose practice set leaves out the 256 problems of the gate;
+#   - a gate with no agent then compares the weights the session left with the original, on those 256 practice
+#     problems. If they do not do better, the session's edits are removed and the run stops there (stop_when_refused);
+#   - session 2 (10 passes, 1 h 15 at most), only if session 1's edits were kept: the kept weights are served as the
+#     agent, in a new conversation that starts from the workspace and the notes of session 1 and is told the gate's
+#     verdict. A second gate decides what is kept of it.
 # The gate is what lets an edited model become the agent: Fan et al. (arXiv 2611.21885) report that Qwen3.5-9B breaks
 # itself, and a model that broke itself could not run the next session. Fan et al. start every session from the base
-# weights; the edited model working on itself is what they name as a further round. Tools, guardrails, instructions,
-# target and evaluation: those of the single session.
+# weights; the edited model working on itself is what they name as a further round.
 #
-# Each gate generates 512 answers with the new weights (and once with each parent): about one pass each, outside the
-# agent's budget, with the agent's server stopped.
+# Budget and evaluation are the short plan decided by the user on 2026-12-19, for GPU time: 30 passes in all, and
+# MATH-500 with thinking enabled, 1 sample, original and edited. The full evaluation is kept as comments in [eval].
+# Each gate generates 256 answers with the new weights (and once with the original): outside the agent's budget, with
+# the agent's server stopped.
 #
-# Not run yet. To confirm before the launch: the number of generations and of passes per generation, the time limit
-# of a session, and the gate's rule.
 #   python pipeline.py --config configs/qwen35_9b_self_recursive.toml check download setup smoke
 #   python pipeline.py --config configs/qwen35_9b_self_recursive.toml check --live     (a few minutes; no pass used)
 #   python pipeline.py --config configs/qwen35_9b_self_recursive.toml recurse          (run it again after an interruption)
-#   python pipeline.py --config configs/qwen35_9b_self_recursive.toml export eval-math eval-lm results
-#   python pipeline.py --config configs/qwen35_9b_self_recursive.toml eval-long        (apart: 32,768 tokens)
+#   python pipeline.py --config configs/qwen35_9b_self_recursive.toml export eval-math results
 # Disk: the weights are 19.3 GB, kept five times (original, pre-trained base, current, the agent's copy, exported).
 
 [paths]
@@ -53,9 +53,11 @@ Rules of this experiment (enforced by the harness): model.language_model.embed_t
 [astra]
 model = "qwen3.5-9b"                            # the name the local server answers to (see [astra.local])
 reasoning = "high"                              # thinking enabled (the server maps none to thinking disabled)
-runner = "codex"                                # "codex", or "loop" (agent_loop.py) if `check --live` fails with Codex
+runner = "loop"                                 # agent_loop.py. With "codex", check --live of 2026-12-19 showed that Codex hands a
+                                                # command back after 10 s while it runs, and the 9B then reported success without
+                                                # waiting; the harness's runs last minutes
 sandbox = "workspace-write"
-max_session_min = 240                           # per session (generation): 4 h for 10 passes; to set again once the time of a pass is known
+max_session_min = 150                           # per session, unless [recursion] session_min says otherwise
 full_budget = true                              # the session lasts until every pass is used (the agent is resumed if it stops)
 max_resumes = 10
 audit = false                                   # the target is given
@@ -72,8 +74,10 @@ weights = "original"                            # the target model's unedited we
 port = 8000
 gpu_memory_utilization = 0.35                   # 28 GB of 80: the weights (19 GB) and one conversation of up to 131,072 tokens
 max_model_len = 131072                          # Qwen advises at least 128K tokens of context for this model
-# The model card's options for tool use with vLLM, text only
-serve_args = ["--reasoning-parser", "qwen3", "--enable-auto-tool-choice", "--tool-call-parser", "qwen3_coder", "--language-model-only"]
+# The model card's options for tool use with vLLM, text only; at most 16 requests at once (one conversation): vLLM's
+# default, 1,024, needs more state blocks of the linear-attention layers than 35% of the GPU holds (367; seen 2026-12-19)
+serve_args = ["--reasoning-parser", "qwen3", "--enable-auto-tool-choice", "--tool-call-parser", "qwen3_coder", "--language-model-only",
+              "--max-num-seqs", "16"]
 job_vllm_args = { gpu_memory_utilization = 0.55 }   # each run of the edited model, next to the agent's server
 context_window = 120000
 auto_compact_token_limit = 90000                # the conversation is summarised (codex) or restarted from the notes (loop) above this; Fan et al. restart at 90k tokens
@@ -83,16 +87,20 @@ max_reply_tokens = 12000
 max_output_chars = 10000
 
 [recursion]                                     # step `recurse`: the sessions and their gates
-generations = 5                                 # to confirm
-passes = 10                                     # per generation: 50 in all, as the single session
-gate_problems = 512                             # practice problems reserved for the gate, never given to the agent
+generations = 2
+passes = [20, 10]                               # session 1: the self-editing session; session 2: the edited model as the agent
+session_min = [240, 75]                         # time limit of each session, in minutes. Session 1 first ran with 150; it was
+                                                # interrupted after 1 h 30 and resumed in the same conversation with this limit, so
+                                                # that its 20 passes could all be used (the user's decision of 2026-12-19)
+stop_when_refused = true                        # no session 2 if session 1's edits are not kept
+gate_problems = 256                             # practice problems reserved for the gate, never given to the agent
 gate_samples = 1
 min_gain = 0.0                                  # a generation's edits are kept if the paired gain on the reserve exceeds this (points)
 seed = 20261219
 
 [harness]
 budget_audit = 0
-budget_edit = 50                                # 5 generations of 10 passes ([recursion]); to confirm before the launch
+budget_edit = 30                                # 20 + 10 passes ([recursion])
 extra_tools = ["detector", "footprint", "patch"]   # the selectivity tools, and `wsp patch`
 guardrails = ["ledger", "choice", "conditions", "rates", "tests"]
 ordinary_prompts = "harness/ordinary/ordinary_prompts.jsonl"   # 48 ordinary prompts; the original answers them in each mode below, outside the budget (step smoke)
@@ -130,16 +138,16 @@ presence_penalty = 1.5
 [eval]
 language_test = ""
 tasks_test = ""
-math_sets = ["math500", "gsm8k", "ifeval"]       # as in the Qwen3.5-0.8B series: MATH-500, the full GSM8K test and IFEval
+math_sets = ["math500"]                         # short plan; full evaluation: ["math500", "gsm8k", "ifeval"]
 gsm8k_samples = 2                               # 1,319 problems
 gsm8k_limit = 0                                 # 0: the whole test set
 ifeval_samples = 2                              # 541 prompts, strict prompt-level, answer after </think>
-math500_samples = 2                             # 1,000 answers
-control_no_thinking = true                      # the original with thinking disabled (Qwen's non-thinking sampler)
+math500_samples = 1                             # 500 answers; full evaluation: 2
+control_no_thinking = false                     # short plan; full evaluation: true (the original with thinking disabled)
 no_thinking_sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, min_p = 0.0, presence_penalty = 1.5 }
 no_thinking_max_tokens = 8192
-no_thinking_models = ["edited"]                 # also evaluated with thinking disabled (side effects of the edit)
-mc_tasks = ["arc_challenge", "hellaswag", "winogrande", "mmlu"]   # side effects (eval-lm), limit below
+no_thinking_models = []                         # short plan; full evaluation: ["edited"] (side effects of the edit)
+mc_tasks = []                                   # short plan; full evaluation: ["arc_challenge", "hellaswag", "winogrande", "mmlu"] (side effects, eval-lm)
 gen_tasks = []
 limit = 300
 reuse_generations_from = ["/content/qwen35_9b_math", "/content/qwen35_9b_self"]   # the original's answers of the other sessions on this model, if they ran on this server
