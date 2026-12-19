@@ -96,6 +96,7 @@ def agent_server_cmd(cfg, p) -> list[str]:
     return [*vllm, "serve", str(weights), "--host", "127.0.0.1", "--port", str(int(loc["port"])), "--dtype", "bfloat16",
             "--max-model-len", str(int(loc["max_model_len"])),
             "--gpu-memory-utilization", str(loc["gpu_memory_utilization"]), *map(str, loc["serve_args"]),
+            *(["--enable-sleep-mode"] if loc["sleep_during_runs"] else []),
             "--served-model-name", agent_server_marker(p), cfg["astra"]["model"]]
 
 
@@ -111,6 +112,8 @@ def start_agent_server(ctx) -> None:
     logf.parent.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k not in SECRET_ENV}
     env.update(HF_HUB_OFFLINE="1")
+    if loc["sleep_during_runs"]:
+        env["VLLM_SERVER_DEV_MODE"] = "1"           # the /sleep and /wake_up endpoints, used by the worker
     cmd = agent_server_cmd(ctx.cfg, p)
     log.info("Starting the agent's server: %s", " ".join(cmd))
     proc = subprocess.Popen(cmd, stdout=open(logf, "a"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,

@@ -1353,6 +1353,38 @@ def job_footprint(spec):
 JOBS = {"run": job_run, "score": job_score, "logprobs": job_logprobs, "trace": job_trace, "branches": job_branches,
         "fork": job_fork, "detector": job_detector, "footprint": job_footprint, "patch": job_patch, "apply": job_apply, "undo": job_undo}
 
+MODEL_JOBS = {"run", "score", "logprobs", "trace", "branches", "fork", "detector", "footprint", "patch"}
+
+class agent_asleep:
+    """During a run, the agent's own server (a model served on this machine) sleeps: its weights go to CPU memory and
+    its cache is freed, so the run has the GPU. It is woken before the result is written, so the agent finds it ready."""
+    def __init__(self, cmd):
+        self.url = CFG.get("agent_server") or ""
+        self.on = bool(self.url) and cmd in MODEL_JOBS
+    def call(self, path):
+        import urllib.request
+        req = urllib.request.Request(self.url + path, data=b"", method="POST")
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.status
+    def __enter__(self):
+        if self.on:
+            try:
+                self.call("/sleep?level=1")
+            except Exception as e:                    # the run goes on; it may lack memory, as before this existed
+                print(time.strftime("%H:%M:%S"), "agent server: sleep failed:", e, flush=True)
+        return self
+    def __exit__(self, *exc):
+        if self.on:
+            for attempt in range(3):
+                try:
+                    self.call("/wake_up")
+                    break
+                except Exception as e:
+                    print(time.strftime("%H:%M:%S"), f"agent server: wake_up failed ({attempt + 1}/3):", e, flush=True)
+                    time.sleep(5)
+        return False
+
+
 def usage_hints(cmd, spec, result):
     """Reminders on how a run was used, from its size alone (guardrail "hints"): nothing about what it showed."""
     out = []
@@ -1412,7 +1444,8 @@ def cmd_worker(a):
                     fail(f"Unknown command: {cmd}")
                 if "with_edit" in DISABLED and (spec.get("try_delta") or spec.get("try_list")):
                     fail("--with-edit is not available in this experiment.")
-                result = JOBS[cmd](spec)
+                with agent_asleep(cmd):
+                    result = JOBS[cmd](spec)
                 if "hints" in GUARD and isinstance(result, dict):
                     h = usage_hints(cmd, spec, result)
                     if h:

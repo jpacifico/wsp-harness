@@ -134,6 +134,10 @@ LOCAL_AGENT_DEFAULTS = {
     "max_model_len": 131072,
     "serve_args": [],                    # other `vllm serve` options (parsers of the model's reasoning and tool calls…)
     "job_vllm_args": {},                 # vLLM options of the agent's runs during the session, over [harness] vllm_args
+    # The worker puts the server to sleep during each run (vLLM's sleep mode: its weights go to CPU memory and its cache
+    # is freed, about 26 GB for Qwen3.5-9B) and wakes it before answering: the agent waits for the run anyway, and
+    # the runs get the whole GPU. Without it, the analysis tools could not read an answer of 16,384 tokens (2026-12-19)
+    "sleep_during_runs": True,
     "context_window": 120000,            # what the runner is told (Codex: model_context_window)
     "auto_compact_token_limit": 90000,   # the conversation is summarised (Codex) or restarted from the notes (loop) above this
     "start_timeout_s": 1200,

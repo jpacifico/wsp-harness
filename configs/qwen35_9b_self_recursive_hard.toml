@@ -80,7 +80,9 @@ max_model_len = 131072                          # Qwen advises at least 128K tok
 # default, 1,024, needs more state blocks of the linear-attention layers than 35% of the GPU holds (367; seen 2026-12-19)
 serve_args = ["--reasoning-parser", "qwen3", "--enable-auto-tool-choice", "--tool-call-parser", "qwen3_coder", "--language-model-only",
               "--max-num-seqs", "16"]
-job_vllm_args = { gpu_memory_utilization = 0.55 }   # each run of the edited model, next to the agent's server
+# The worker puts the agent's server to sleep during each run ([astra.local] sleep_during_runs, on by default): the runs
+# have the GPU (0.85, as in [harness] vllm_args's default). In the first run they had 55% next to the awake server.
+job_vllm_args = {}
 context_window = 120000
 auto_compact_token_limit = 90000                # the conversation is summarised (codex) or restarted from the notes (loop) above this; Fan et al. restart at 90k tokens
 # For runner = "loop": Qwen's sampler for precise coding tasks in thinking mode, and the reply and output limits of Fan et al.

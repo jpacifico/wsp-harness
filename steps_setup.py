@@ -351,7 +351,10 @@ def harness_config(ctx) -> dict:
             "forbid_tensor_scaling": h["forbid_tensor_scaling"],
             "limits": h["limits"],
             "disabled_tools": h["disabled_tools"],
-            "guardrails": h["guardrails"]}
+            "guardrails": h["guardrails"],
+            # a locally served agent that the worker puts to sleep during each run (its address on this machine)
+            "agent_server": (f"http://127.0.0.1:{int(loc['port'])}" if (loc := ctx.cfg["astra"].get("local"))
+                             and loc.get("sleep_during_runs") else "")}
 
 
 def setup(ctx):
