@@ -2,7 +2,7 @@
 
 This note records what was run on 2026-12-19 on [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B), how to run it again, and what happened, incidents included. Three runs finished: a check with no agent, and two sessions in which the model was its own agent. Neither session kept an edit. The same day told as a story, with what I take from it: [the experiment report](2026-12-19-qwen35-9b-self-editing-report.md).
 
-**Why this model.** Fan et al., [Language Models Can Rewrite Their Own Weights](https://arxiv.org/abs/2611.21885) (version 3), give Qwen3.5 models their own weights, a starting diagnosis on 256 practice problems, a Python session and 20 forward passes (answers with and without the edit, or hidden-state reads). They report that the 27B model improves itself (up to +6.6 points on their held-out problems) and that the 9B model submits an edit that breaks it (47.5% to 0.0%). The question here: with WSP-Harness and its tools in place of that framework, does the 9B do better?
+**Why this model.** Fan et al., [Language Models Can Rewrite Their Own Weights](https://arxiv.org/abs/2611.21885) (version 3), give Qwen3.5 models their own weights, a starting diagnosis on 256 practice problems, a Python session and 20 forward passes (answers with and without the edit, or hidden-state reads). They report that the 27B model improves itself (up to +6.6 points on their held-out problems at 16,384 tokens, in their second protocol: sessions at 4,096 tokens and 128 answers per forward pass, with a check on reserved problems before the model submits) and that the 9B model submits an edit that breaks it (47.5% to 0.0%). The question here: with WSP-Harness and its tools in place of that framework, does the 9B do better?
 
 ## 1. Setting
 
