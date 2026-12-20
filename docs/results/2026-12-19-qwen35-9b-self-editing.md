@@ -2,7 +2,7 @@
 
 This note records what was run on 2026-12-19 on [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B), how to run it again, and what happened, incidents included. Three runs finished: a check with no agent, and two sessions in which the model was its own agent. Neither session kept an edit. The same day told as a story, with what I take from it: [the experiment report](2026-12-19-qwen35-9b-self-editing-report.md).
 
-**Why this model.** Fan et al., [Language Models Can Rewrite Their Own Weights](https://arxiv.org/abs/2611.21885) (version 3), give Qwen3.5 models their own weights, a Python session and 20 forward passes. They report that the 27B model improves itself (up to +6.6 points on their held-out problems) and that the 9B model submits an edit that breaks it (47.5% to 0.0%). The question here: with WSP-Harness in place of a bare Python session, does the 9B do better?
+**Why this model.** Fan et al., [Language Models Can Rewrite Their Own Weights](https://arxiv.org/abs/2611.21885) (version 3), give Qwen3.5 models their own weights, a starting diagnosis on 256 practice problems, a Python session and 20 forward passes (answers with and without the edit, or hidden-state reads). They report that the 27B model improves itself (up to +6.6 points on their held-out problems) and that the 9B model submits an edit that breaks it (47.5% to 0.0%). The question here: with WSP-Harness and its tools in place of that framework, does the 9B do better?
 
 ## 1. Setting
 
@@ -34,7 +34,7 @@ Configuration: [configs/qwen35_9b_self_recursive.toml](../../configs/qwen35_9b_s
 
 - **Agent.** The original weights of the 9B, served on the same GPU by `vllm serve` (35% of the memory), each run of the edited copy getting 55%. The agent is not told that the model it edits is itself. Tools, guardrails, practice set and neutral instructions are those of the GPT-6.3 Astra sessions on Qwen3.5-2B.
 - **Runner.** `agent_loop.py`: the model replies with one shell command, which runs in the Codex sandbox, and receives its output. With the Codex CLI itself, the model ran a short command correctly, but when Codex handed back a 75-second command after 10 seconds as "still running", it reported success and stopped.
-- **Budget.** 20 passes, as in Fan et al. A second session of 10 passes, with the edited model as the agent, was to follow only if a gate on 256 reserved practice problems kept the first session's edits.
+- **Budget.** 20 passes, as in Fan et al. (their forward pass is also up to 512 answers, or a hidden-state read; they count 200 code runs as well). No starting diagnosis in this session, unlike theirs. A second session of 10 passes, with the edited model as the agent, was to follow only if a gate on 256 reserved practice problems kept the first session's edits.
 
 **Outcome: no edit kept; the model is unchanged.** The second generation (the edited model as the agent) and the held-out evaluation were therefore not run.
 
@@ -89,7 +89,7 @@ The session suggested that the agent lacked material to work on rather than disc
 
 | Option | What it does |
 |---|---|
-| guardrail `start` | Before the session and outside the budget, the original model answers 256 practice items; its graded answers and a digest (outcomes, lengths, the beginning and end of a few answers of each outcome, with no reading of them) are placed in the workspace |
+| guardrail `start` | As in Fan et al.: before the session and outside the budget, the original model answers 256 practice items; its graded answers and a digest (outcomes, lengths, the beginning and end of a few answers of each outcome, with no reading of them) are placed in the workspace |
 | tool `pick` | `wsp pick`: the rows of a saved result with a given outcome, written as texts for the analysis tools; free |
 | guardrail `lengths` | In `wsp score --paired`, the paired difference in tokens per answer and in answers cut at the token limit, with standard errors |
 | guardrail `hints` | Reminders on how a run was used, from its size alone |

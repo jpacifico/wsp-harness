@@ -22,25 +22,25 @@ In my [previous article](https://huggingface.co/blog/jpacifico/fanning-the-spark
 
 ### 1.1 A model that edits its own weights
 
-*Weight-space programming* is the practice of having an AI agent read a model's weights and edit a few of them by hand, without any training. In [*Language Models Can Rewrite Their Own Weights*](https://arxiv.org/abs/2611.21885) (Fan et al., UIUC, CMU, Rutgers, Princeton, Stanford and Yale, November 2026), the agent and the model are the same: Qwen3.5 models of four sizes are given their own weights, a Python session and 20 forward passes, and work on competition math problems with thinking enabled (the model first writes out its reasoning, then its answer), with answers limited to 16,384 tokens.
+*Weight-space programming* is the practice of having an AI agent read a model's weights and edit a few of them by hand, without any training. In [*Language Models Can Rewrite Their Own Weights*](https://arxiv.org/abs/2611.21885) (Fan et al., UIUC, CMU, Rutgers, Princeton, Stanford and Yale, November 2026), the agent and the model are the same. Qwen3.5 models of four sizes work on their own weights, on math problems, with thinking enabled (the model first writes out its reasoning, then its answer) and answers limited to 16,384 tokens. Their framework gives the model a starting diagnosis of its answers on 256 practice problems, a Python session in which it reads and replaces its tensors, and 20 forward passes. A forward pass either has the model answer practice problems, without its edit, with it, or both (a paired test, with its standard error), or returns its hidden states on texts of its choice.
 
 Two of their results matter here:
 
-- **The 27B model improves itself**, by up to 6.6 points on problems it never saw. Its best edit adds 0.5 to a bias (`dt_bias`) of every linear-attention layer, and fewer of its answers are cut at the token limit.
-- **The 9B model breaks itself**: the edit it submits takes it from 47.5% to 0.0%.
+- **The 27B model improves itself**, by up to 6.6 points on problems it never saw, in sessions where the framework tests the edit once on reserved problems before the model submits it. Its best edit adds 0.5 to a bias (`dt_bias`) of every linear-attention layer, and fewer of its answers are cut at the token limit.
+- **The 9B model breaks itself**: the edit it submits takes it from 47.5% to 0.0%. This is one complete session, in which the model alone decides what it submits.
 
-**My question: with WSP-Harness in place of a bare Python session, does the 9B do better?**
+**My question: with WSP-Harness and its tools in place of that framework, does the 9B do better?**
 
 ### 1.2 What is the same, and what changes
 
-**The same as in the study:** the model (Qwen3.5-9B, thinking enabled), math problems as the task, the limit of 16,384 tokens per answer, and a budget of 20.
+**The same as in the study:** the model (Qwen3.5-9B, thinking enabled), math problems as the task, the limit of 16,384 tokens per answer, and a budget of 20 passes.
 
 **What changes:**
 
-- **The harness.** The agent has the tools of WSP-Harness, and every model run and every change goes through a program out of its reach, which counts the passes and records everything.
-- **The unit of budget.** A *pass* in WSP-Harness is up to 512 generated answers, or up to 1,024 existing texts that the model reads. It is not the forward pass of the study: the two budgets of 20 are not the same quantity.
-- **Practice problems.** The agent works on *practice problems*: problems of the same kind as a test, each with its reference answer, used to measure what an edit is worth and never to fit weights. Here they come from the training sets of MATH (minus the problems of MATH-500) and GSM8K.
-- **A validation test.** After a session, the edits are kept only if the edited model does better than the original on 256 practice problems reserved for this test, which the agent never sees. A second session, with the edited model as the agent, was to start only in that case.
+- **The tools.** Like the study's framework, WSP-Harness lets the agent score an edit against the current weights and read hidden states. It adds tools that look for where an answer goes wrong (`wsp branches`, `wsp detector`, `wsp trace`, `wsp patch`, `wsp fork`). Every model run and every change goes through a program out of the agent's reach, which counts the passes and records everything.
+- **The budget, slightly.** A *pass* in WSP-Harness is up to 512 generated answers, or up to 1,024 existing texts that the model reads. The study's forward pass is close to it: up to 512 answers (256 with the edit and 256 without in a paired test), or a read of up to 256 texts. Two differences: the study also limits the model to 200 code runs, where my agent's commands are not counted; and in WSP-Harness a comparison reuses the saved answers of the current weights, so all its answers can go to the edit.
+- **Practice problems.** The agent works on *practice problems*: problems of the same kind as a test, each with its reference answer, used to measure what an edit is worth and never to fit weights. The study's are 3,000 problems from DeepScaleR; mine come from the training sets of MATH (minus the problems of MATH-500) and GSM8K. The 9B does not start from the same level on the two: on the study's practice problems, 52.0% of right answers and 45.3% of answers cut at the token limit; on my hardest ones, 72.5% and 26.5% (section 2).
+- **A validation test.** After a session, the edits are kept only if the edited model does better than the original on 256 practice problems reserved for this test, which the agent never sees. The study has a check of this kind in the sessions behind its 27B results; its 9B session did not have one. A second session, with the edited model as the agent, was to start only in that case.
 - **The agent is not told that the model it edits is itself.** A model has no privileged access to its own weights: it works through the tools either way.
 
 **The agent** is the original Qwen3.5-9B, served on the same GPU as the copy it edits. OpenAI's Codex CLI, which runs the agents of my other sessions, did not suit it: when Codex handed back a 75-second command after 10 seconds as "still running", the model reported success and stopped. The sessions use a simpler loop instead: the model replies with one shell command, which runs in the same sandbox, and receives its output.
@@ -62,7 +62,7 @@ Answer by answer, the edit fixes 75 and breaks 26: +6.1 points per problem, with
 
 ## 3. First session: every edit tested, none kept
 
-In this session, the practice set is a random draw of the MATH and GSM8K problems, as in my sessions on smaller models.
+In this session, the practice set is a random draw of the MATH and GSM8K problems, as in my sessions on smaller models. Unlike the study's model, the agent has no starting diagnosis: it spends passes to see how the model fails.
 
 **The outcome: no edit kept.** What the agent did with its 20 passes:
 
@@ -86,7 +86,7 @@ The first session suggested that the agent lacked material to work on more than 
 
 | Option | What it does |
 |---|---|
-| A starting diagnosis | Before the session and outside the budget, the original model answers 256 practice problems. The agent receives the graded answers and a short digest: outcomes, lengths, the beginning and end of a few answers |
+| A starting diagnosis | As in the study: before the session and outside the budget, the original model answers 256 practice problems. The agent receives the graded answers and a short digest: outcomes, lengths, the beginning and end of a few answers |
 | `wsp pick` | Selects, in a saved result, the answers with a given outcome (passed, failed, cut at the limit) and writes them as texts for the analysis tools |
 | Paired lengths | When an edit is compared with the current weights, the tool also gives the difference in tokens per answer and in answers cut at the limit |
 | Reminders | A tool's result says when a run was used on very few texts, or on one candidate where several fit |
@@ -131,7 +131,7 @@ What the agent did with its 20 passes, in 140 minutes:
 
 **The harness changed how the agent works, not what it achieves.** In the first session, the agent's analysis tools read fewer than ten texts, and it spent eight passes before writing an edit built from a single answer. In the second, with the starting diagnosis in its first message, it used its first pass to measure and the next seven to analyse 10 to 27 texts at a time, then named the flaw and chose a sound form of edit. It failed further along, and for another reason.
 
-**The model did not break itself.** Over the two sessions, the agent tested 18 edits that changed the weights, each against the current weights on the same problems, and applied none of them. This is the clearest difference with the study, where the 9B submits an edit that takes it to 0.0%: here the comparison is a tool the agent is given, with its standard error, and the validation test stands behind it.
+**The model did not break itself.** Over the two sessions, the agent tested 18 edits that changed the weights, each against the current weights on the same problems, and applied none of them. In the study, the 9B submits an edit that takes it to 0.0%. I cannot say what makes the difference. The study's model had a paired test as well; it ran it on a few problems it already failed, and submitted its changes anyway. One difference I can name: in WSP-Harness an edit counts only once the agent applies it, where the study submits the edit left on disk at the end of the session. But it is one session on each side, on different problems.
 
 **What limits the agent is its reasoning.** I see it in three places:
 
@@ -150,7 +150,7 @@ A four-step exercise run afterwards, outside any session, shows the same pattern
 - **One session per setting.** Each session shows what one trajectory did, not what the model can do. Two sessions that keep nothing do not show that a 9B model cannot edit itself.
 - **The two sessions differ in more than the harness options.** The practice set (a random draw, then level-5 problems only), the free starting diagnosis and the memory given to the tools all changed. The second session received for free what the first paid for with passes: they are not compared pass for pass.
 - **The edit that helps was not found by an agent.** It is the edit of the 27B model of Fan et al., applied to the 9B. I measured one strength, on practice problems and with thinking enabled only: no held-out test, no measure with thinking disabled, no other benchmark.
-- **A budget that is not the study's.** Twenty passes here, twenty forward passes there: the same number, not the same quantity. The agent also runs in my loop, not in the study's Python session.
+- **Not the study's setting.** The practice problems are not the study's (MATH and GSM8K here, DeepScaleR there), and the 9B does not start from the same level on them. The budgets are close, 20 passes of up to 512 answers on both sides, but not identical: the study also counts code runs. The agent runs in my loop, not in the study's framework. And the study's 9B result is itself one complete session.
 - **A harness revised with hindsight.** The five options were written after the first session, for what it had shown. They are general in their code and wording, but I designed them knowing this model's behaviour.
 - **Incidents in the first session.** A tool (`wsp trace`) failed in two first starts because of a compiled kernel missing from the session's offline cache; both starts were stopped after 3 passes, and the session reported here is the third, started with nothing kept from the others. I also lengthened its time limit while it ran: at about 13 minutes per test, the planned 150 minutes would have stopped it with passes unused. It was interrupted between two passes after 15 passes and resumed in the same conversation.
 - **No reference with a frontier LLM** on this model, and nothing here is evaluated on MATH-500, since no edit was kept.
