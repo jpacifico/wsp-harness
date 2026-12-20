@@ -1,6 +1,6 @@
 # Qwen3.5-9B: does an edit exist, and can the model find one itself? (2026-12-19)
 
-This note records what was run on 2026-12-19 on [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B), how to run it again, and what happened, incidents included. Two runs finished: a check with no agent, and one session in which the model was its own agent. The session kept no edit.
+This note records what was run on 2026-12-19 on [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B), how to run it again, and what happened, incidents included. Three runs finished: a check with no agent, and two sessions in which the model was its own agent. Neither session kept an edit. The same day told as a story, with what I take from it: [the experiment report](2026-12-19-qwen35-9b-self-editing-report.md).
 
 **Why this model.** Fan et al., [Language Models Can Rewrite Their Own Weights](https://arxiv.org/abs/2611.21885) (version 3), give Qwen3.5 models their own weights, a Python session and 20 forward passes. They report that the 27B model improves itself (up to +6.6 points on their held-out problems) and that the 9B model submits an edit that breaks it (47.5% to 0.0%). The question here: with WSP-Harness in place of a bare Python session, does the 9B do better?
 
@@ -28,7 +28,7 @@ Paired on the 800 answers: 75 fixed, 26 broken (one-sided sign test, p = 5.6e-7)
 
 **What the original's failed answers are.** Of its 212 answers cut at the token limit, 2 end in a loop (last 6,000 characters compressing below 15%, the definition of Fan et al.). The others are long reasoning that keeps checking itself. Of the 588 answers that finish, 578 are correct (98.3%); their median length is 7,238 tokens, and one in ten exceeds 14,391. The loss at this token limit is over-long reasoning, not the repetition loops of Qwen3.5-0.8B and 2B.
 
-## 3. The model as its own agent
+## 3. The model as its own agent: first session
 
 Configuration: [configs/qwen35_9b_self_recursive.toml](../../configs/qwen35_9b_self_recursive.toml), step `recurse`. The code that ran is commit `302a0b1` (see section 5 for what changed during the session).
 
@@ -36,7 +36,7 @@ Configuration: [configs/qwen35_9b_self_recursive.toml](../../configs/qwen35_9b_s
 - **Runner.** `agent_loop.py`: the model replies with one shell command, which runs in the Codex sandbox, and receives its output. With the Codex CLI itself, the model ran a short command correctly, but when Codex handed back a 75-second command after 10 seconds as "still running", it reported success and stopped.
 - **Budget.** 20 passes, as in Fan et al. A second session of 10 passes, with the edited model as the agent, was to follow only if a gate on 256 reserved practice problems kept the first session's edits.
 
-**Outcome: no edit kept; the model is unchanged.** The second session and the held-out evaluation were therefore not run.
+**Outcome: no edit kept; the model is unchanged.** The second generation (the edited model as the agent) and the held-out evaluation were therefore not run.
 
 What the agent did with its 20 passes:
 
@@ -68,17 +68,22 @@ python pipeline.py --config $C check download setup smoke
 python pipeline.py --config $C check --live              # the agent runs a command, resumes, and waits 75 s
 python pipeline.py --config $C recurse
 python pipeline.py --config $C export eval-math results  # only useful if an edit was kept
+
+C=configs/qwen35_9b_self_recursive_hard.toml            # the second session (section 7)
+python pipeline.py --config $C check download setup smoke   # smoke also writes the starting diagnosis
+python pipeline.py --config $C check --live
+python pipeline.py --config $C recurse
 ```
 
 The agent is a language model sampled at each step: another run gives another session.
 
-## 5. Incidents, and what they changed in the harness
+## 5. Incidents of the first session, and what they changed in the harness
 
 - **A tool failed in the first two starts of the session.** `wsp trace` could not load a compiled kernel: with the `kernels` and flash-linear-attention releases of 16 and 18 December, the model's layers fetch kernels from the Hugging Face Hub at first use; the preparation step fetched them into the default cache, while a session's worker is offline with its own cache. Both starts were stopped after 3 passes and archived; the session reported above is the third, started with an empty answer cache. Since then `smoke` runs its tool checks with the worker's cache and runs one tool again offline, and `install.sh` pins the versions.
 - **The session's time limit was lengthened while it ran.** It started with 150 minutes; at about 13 minutes per paired test this would have stopped it with passes unused. It was interrupted between two passes after 15 passes and resumed in the same conversation with the pipeline's usual message for a session that is not over, with a limit of 240 minutes. The first 15 passes ran with the code of commit `4ba74fc` plus the changes of that morning; the feature that resumes an interrupted session was added in between.
 - **With a locally served agent, `codex exec --json` does not always print the agent's commands.** The `review` step now also reads them in Codex's own records.
 
-## 6. Written after the session, not yet used in a session
+## 6. Written after the first session, used in the second
 
 The session suggested that the agent lacked material to work on rather than discipline. Five options, general and off by default (the instructions rendered for earlier configurations are unchanged, checked character for character on four of them):
 
@@ -92,6 +97,54 @@ The session suggested that the agent lacked material to work on rather than disc
 
 [configs/qwen35_9b_self_recursive_hard.toml](../../configs/qwen35_9b_self_recursive_hard.toml) switches them on, with a practice set limited to level-5 problems, the same 20 passes for the first session, and 20 for a second session with the edited model as the agent. A session that uses `start` receives for free what earlier sessions paid for with passes: it is not compared with them pass for pass.
 
-## 7. What is not published
+## 7. Second session: level-5 problems and the five options
 
-The full records of the session (the agent's workspace, conversations and logs) and the commands that drove the instance during the day.
+Configuration: [configs/qwen35_9b_self_recursive_hard.toml](../../configs/qwen35_9b_self_recursive_hard.toml), step `recurse`. The session reported here ran on commit `88c31c9`.
+
+- **Practice set.** The 2,302 level-5 problems of MATH's train split: 256 reserved for the gate, 2,046 for the agent.
+- **Options on.** `start`, `pick`, `lengths`, `hints` and `notes` (section 6), with the guardrails and tools of the first session.
+- **Budget.** 20 passes and at most 240 minutes, then the gate on the 256 reserved problems; a second generation of 20 passes, with the edited model as the agent, only if the gate kept the edits (the user's decision of 2026-12-19: the same budget for both agents).
+- **Agent.** The original weights of the 9B, served by `vllm serve` on the same GPU and put to sleep during each run of the edited copy (vLLM's sleep mode); the runs get the default GPU share.
+
+**Starting diagnosis** (step `smoke`, outside the budget, 19.5 minutes), 256 level-5 items, 1 sample: 171 passed (66.8%), 79 cut at the token limit (30.9%), 6 failed otherwise (2.3%). Of the 177 answers not cut, 171 pass (96.6%).
+
+**Two starts stopped before the session reported here**, each archived with nothing carried over:
+
+- 16:10, commit `0a48151`. The digest was a file named by one line of `AGENTS.md`. The agent did not open it and set out to score the starting point itself. Stopped with 0 passes used. Since commit `4cbfe13`, the digest is written in the session's first message, after the target, as Fan et al. give their starting diagnosis.
+- 16:16, commit `4cbfe13`. With the digest in its first message, the agent read it and reused its answers for free (128 items, 0 generations). Then `wsp branches` ran out of GPU memory: on one answer of 16,384 tokens it peaks at 56,915 MiB with the GPU to itself, and the agent's server held 28 GB of the 80. Stopped after 1 pass. Since commit `88c31c9`, the worker puts the agent's server to sleep before each run and wakes it before writing the result: on the server, sleep freed 25.9 GB in about 5 s and waking took 0.4 s, after which the model answered correctly.
+
+**Outcome: one edit applied, which changed no stored value; the model is unchanged.** The session ran from 16:27 to 18:48 (140 minutes) and used its 20 passes. Its last edit multiplies `model.language_model.layers.31.post_attention_layernorm.weight` by 0.999, which is below the resolution of bfloat16 near 1 (about 0.4%): `wsp apply` answered `"changed": 0`. Generation 2 and the evaluation on MATH-500 were not run (see the incidents below for the gate).
+
+What the agent did with its 20 passes:
+
+| Passes | Use | Result |
+|---|---|---|
+| 1 | score of the original on 64 level-5 practice items | 60.9%, 37.5% cut at the token limit |
+| 2 to 7 | `wsp branches` on 20 failed answers selected with `wsp pick` (five times, only the number of points changing), `wsp trace` on 10 passed answers | "Failed answers are cut off mid-derivation before reaching `\boxed{}`" |
+| 8 | `wsp detector` on its own file of 27 texts, layers 28 to 31 | AUC 0.85 to 0.95 on 16 held-out positions |
+| 9 to 13 | four paired tests of a quiet unit of layer 31's MLP (unit 9897) given a new job, and `wsp branches` once more | 0.0%, 42.2%, 0.0%, 0.0% against 60.9% |
+| 14 | `wsp patch` on 32 cut answers (46 minutes) | 13 cases used, 19 skipped (more than 8,192 tokens before the point) |
+| 15 to 16 | `wsp detector` on 128 texts, `wsp branches` | AUC 0.66 to 0.70 |
+| 17 to 19 | two more versions of the unit; `wsp fork` from character 16,000 of 32 cut answers, no insert | 0.0%, 0.0%; 14 of 32 cut again, 0 right |
+| 20 | paired test of the layer-31 norm weight times 0.999 | 65.6% against 60.9% (5 fixed, 2 broken, standard error 4.1), with no weight changed |
+
+- It named the flaw in its notes: "The model needs help recognizing when to stop reasoning and output the answer." It chose to give a quiet unit a new job, reading a detector direction as its gate.
+- The six versions of the unit: in the first two, the gate row is the detector's whitened direction and the down column writes the same direction back (strength 2.0, then 0.1); from the third, the gate row is a constant ("Always fire" in the last two versions' comments). It did not use the ready-made rows of the detector's output. It applied none of the six.
+- The last comparison is noise: between the two draws of the same weights with the same seeds, 63 of the 64 answers differ (vLLM's batched generation is not reproducible bit for bit). The agent applied the edit and wrote a report that claims a gain next to `"weights_changed": 0`.
+- The `notes` guardrail refused a comparison more than once, until the notes had changed; each time the agent wrote them and went on. Of its 236 commands, 70 ended with a non-zero exit code.
+
+This is one session: it shows what one trajectory did, not what the model can do. It is not compared with the first session pass for pass (section 6).
+
+## 8. Incidents of the second session, and what is still to fix
+
+- **The live check hung for 8 minutes** (15:58 to 16:06). With the session's `AGENTS.md` in its first message, the model treated the one-command test as a session and called a `wsp` tool, which waits for a worker that only runs during sessions. Since commit `0a48151`, the live test with the loop runner gets its instruction only, and at most 8 replies.
+- **The gate ran on unchanged weights.** The pipeline identifies the weights by the list of recorded edits, not by their values, so it saw an edited model and started the gate, which compared the original with itself. With `min_gain` 0.0, a lucky draw would have started generation 2 with the original weights. A guard on the server would have stopped the pipeline before generation 2 in any case; the gate was stopped at 19:16, 12 minutes into its second half, at the user's demand. To fix: the fingerprint of the weights should come from the tensors, and `wsp apply` should say plainly when an edit changes no stored value.
+- **`wsp patch` refused relative paths** for its cases file ("Path outside ..."): the client makes relative paths absolute for a fixed list of arguments, and `cases` is not in it. The agent worked around it with absolute paths. To fix.
+- **`wsp patch` ran 46 minutes with no progress output.** `wsp patch` and `wsp branches` should say roughly how long a run will take.
+- **The starting diagnosis ran with the GPU share of the worker's runs** (55% at that point, 19.5 minutes). The pipeline's own runs (the diagnosis, the gate) should not use `job_vllm_args`.
+- **Sandboxed commands outlived stopped sessions:** one `wsp score` from the morning stayed alive 3 h 53 min. Stopping a session should kill them.
+- **One client error** in `main()` of `harness/wsp.py` on a `wsp score --with-edit` call; not read yet.
+
+## 9. What is not published
+
+The full records of the sessions (the agents' workspaces, conversations and logs, the starting diagnosis' answers) and the commands that drove the instance during the day.
