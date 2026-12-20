@@ -384,6 +384,23 @@ class Weights:
     def keys(self):
         return list(self.wm.keys())
 
+def edit_file_error(path, e):
+    """An error raised by an edit file, shown with the lines of that file only: the frames of the harness around
+    them say nothing about the mistake, and read as if the tool itself had failed."""
+    import traceback
+    own = [f for f in traceback.extract_tb(e.__traceback__) if os.path.abspath(f.filename) == os.path.abspath(path)]
+    where = "".join(f"  line {f.lineno}, in {f.name}: {f.line}\n" for f in own)
+    return (f"{os.path.basename(path)} raised an error. Nothing was run, applied or counted.\n{where}"
+            f"{type(e).__name__}: {e}")
+
+def no_change_message(new):
+    """Why an edit is refused when every tensor it writes equals the current one as stored."""
+    kinds = sorted({str(v.dtype).replace("torch.", "") for v in new.values()})
+    note = (" Two neighbouring bfloat16 values are 0.4% to 0.8% apart: a relative change well below that is lost when "
+            "the tensor is stored.") if "bfloat16" in kinds else ""
+    return (f"The edit changes no stored value: the {len(new)} tensor(s) it writes equal the current weights once stored "
+            f"as {', '.join(kinds)}.{note} Nothing was run, applied or counted.")
+
 def prepare_edit(path):
     """Runs edit(W) of an edit file here, inside the sandbox, and saves the resulting tensors for the worker.
     Returns (path of the tensors, DESCRIPTION)."""
@@ -395,14 +412,24 @@ def prepare_edit(path):
         sys.exit(f"File not found: {path}")
     spec = importlib.util.spec_from_file_location("edit_mod", path)
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    try:
+        spec.loader.exec_module(mod)
+    except HarnessError:
+        raise
+    except Exception as e:
+        sys.exit(edit_file_error(path, e))
     if not hasattr(mod, "edit"):
         sys.exit("The file must define a function edit(W).")
     W = Weights(CUR)
-    mod.edit(W)
+    try:
+        mod.edit(W)
+    except HarnessError:
+        raise
+    except Exception as e:
+        sys.exit(edit_file_error(path, e))
     if not W.changed:
         sys.exit("No weight was changed.")
-    delta = {}
+    delta, differs = {}, False
     for k, v in W.changed.items():
         old = get_tensor(CUR, k)
         if tuple(v.shape) != tuple(old.shape):
@@ -410,6 +437,9 @@ def prepare_edit(path):
         if not torch.isfinite(v).all():
             sys.exit(f"Non-finite values (NaN/inf) in {k}")
         delta[k] = v.to(old.dtype).contiguous()
+        differs = differs or bool((delta[k] != old).any())
+    if not differs:                              # e.g. a change smaller than the precision of the stored type
+        sys.exit(no_change_message(delta))
     os.makedirs(PENDING, exist_ok=True)
     dp = os.path.join(PENDING, f"{time.time_ns()}.safetensors")
     save_file(delta, dp)
@@ -487,6 +517,7 @@ class JobModel:
         if not new:
             fail("Empty edit.")
         check_edit_allowed(new, CUR)
+        check_edit_changes(new, CUR)
         if os.path.lexists(TRY_DIR):
             shutil.rmtree(TRY_DIR)
         os.makedirs(TRY_DIR)
@@ -535,6 +566,16 @@ def check_edit_allowed(new, ref_dir):
             same = float(((ratio - r0).abs() <= 0.01 * max(abs(r0), 1e-6)).float().mean())
             if abs(r0 - 1) > 0.01 and same >= 0.999 and bool((v.float()[~nz] == 0).all()):
                 fail(f"The edit of {k} only multiplies the whole tensor by a constant ({r0:.4g}): not allowed.")
+
+def check_edit_changes(new, ref_dir):
+    """An edit must change at least one stored value: tested or applied, one that changes none is the current weights
+    under another name (a comparison with them measures the noise between two draws, and an applied one is a
+    recorded edit of nothing). Shapes and types are checked by write_tensors."""
+    for k, v in new.items():
+        old = get_tensor(ref_dir, k)
+        if tuple(v.shape) != tuple(old.shape) or v.dtype != old.dtype or bool((v != old).any()):
+            return
+    fail(no_change_message(new))
 
 def tmp_file(name):
     d = os.path.join(HARNESS, "tmp")
@@ -1155,6 +1196,7 @@ def job_apply(spec):
         if not new:
             fail("Empty edit.")
         check_edit_allowed(new, CUR)
+        check_edit_changes(new, CUR)
         changed = write_tensors(new)
     except BaseException:
         for p in (ddst, sdst):
@@ -1724,7 +1766,7 @@ def main():
         a.items, a.out = None, a.items
     if a.cmd == "score" and not a.out:
         p.error("score: OUT is required.")
-    for attr in ("prompts", "out", "texts", "file", "items", "forks", "with_edit", "results"):   # relative paths -> absolute
+    for attr in ("prompts", "out", "texts", "file", "items", "forks", "cases", "with_edit", "results"):   # relative paths -> absolute
         v = getattr(a, attr, None)
         if v:
             setattr(a, attr, [os.path.abspath(x) for x in v] if isinstance(v, list) else os.path.abspath(v))

@@ -125,7 +125,7 @@ What the agent did with its 20 passes, in 140 minutes:
 
 **It still set aside what its tests showed to be harmful.** The six versions of the neuron lowered the score, and the agent kept none of them. The notes option refused a comparison more than once, until the notes were written; each time the agent wrote them and went on.
 
-**One flaw of my harness showed up here.** The pipeline identified the weights by the list of recorded edits, not by their values. It therefore saw an edited model and started the validation test, which compared the original with itself. I stopped it half-way: with a threshold of zero, a lucky draw would have let the recursion start with an unchanged model. This is to be fixed.
+**One flaw of my harness showed up here.** The pipeline identified the weights by the list of recorded edits, not by their values. It therefore saw an edited model and started the validation test, which compared the original with itself. I stopped it half-way: with a threshold of zero, a lucky draw would have let the recursion start with an unchanged model. This is fixed since: the pipeline now compares the stored values, and the tools refuse an edit that changes none.
 
 ## 6. What I take from it
 

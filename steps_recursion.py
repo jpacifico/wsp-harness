@@ -105,14 +105,34 @@ def gate_items(cfg: dict) -> list[dict]:
 
 
 # ---------- weights and their record ----------
-def weights_fingerprint(st: dict) -> str:
-    """Identifies the current weights by the edits recorded for them, in order (as the exported model's fingerprint)."""
-    if not st["edits"]:
-        return "original"
-    h = hashlib.sha256()
-    for e in st["edits"]:
-        h.update(file_sha(Path(e["delta"]), 64).encode())
-    return h.hexdigest()[:16]
+def model_tensor(d: Path, name: str):
+    """One tensor of a model folder (one .safetensors file, or several with their index)."""
+    from safetensors import safe_open
+    idx = d / "model.safetensors.index.json"
+    shard = json.loads(idx.read_text(encoding="utf-8"))["weight_map"][name] if idx.exists() else "model.safetensors"
+    with safe_open(str(d / shard), "pt") as h:
+        return h.get_tensor(name)
+
+
+def weights_fingerprint(p, st: dict) -> str:
+    """Identifies the current weights by their values, not by the list of recorded edits. "original" when every
+    tensor a recorded edit wrote equals the original's: no edit, an edit that changed no stored value, or edits that
+    cancel each other. Otherwise a hash of the names and values of the tensors that differ from the original, so that
+    two records of edits ending in the same weights have the same fingerprint. (Until 2026-12-20 this was a hash of
+    the edit files: an edit below the precision of the stored type then counted as a change, and the gate compared
+    the original with itself. The exported model's fingerprint, in steps_eval.export, is still a hash of the edit
+    files, with "original" when no tensor differs.)"""
+    import torch
+    keys = sorted({k for e in st["edits"] for k in e["keys"]})
+    h, differs = hashlib.sha256(), False
+    for k in keys:
+        cur, orig = model_tensor(p.current, k), model_tensor(p.original, k)
+        if cur.shape == orig.shape and cur.dtype == orig.dtype and bool((cur == orig).all()):
+            continue
+        differs = True
+        h.update(f"{k} {cur.dtype} {tuple(cur.shape)} ".encode())
+        h.update(cur.contiguous().to(torch.float32).numpy().tobytes())      # exact for float16 and bfloat16
+    return h.hexdigest()[:16] if differs else "original"
 
 
 def snapshot_edits(p, d: Path) -> None:
@@ -237,7 +257,7 @@ def recurse(ctx):
     agent_dir = p.models / "agent"                    # the weights of the last kept generation, served as the agent
     for g in range(len(record["generations"]) + 1, rec["generations"] + 1):
         st = harness_state(p)
-        parent_fp = weights_fingerprint(st)
+        parent_fp = weights_fingerprint(p, st)
         used = st["runs_used"].get("edit", 0)
         started = used > allowed(rec, g - 1)          # this generation's session began before an interruption
         snap = p.harness / "generations" / f"g{g:02d}"
@@ -284,7 +304,7 @@ def recurse(ctx):
             log.warning("Generation %d: %s. Its weights go through the gate all the same.", g, summary)
         review_step(gctx)
         st = harness_state(p)
-        new_fp = weights_fingerprint(st)
+        new_fp = weights_fingerprint(p, st)
         entry = {"generation": g, "agent": parent_fp, "session": summary, "session_min": round((time.time() - t0) / 60),
                  "runs_used": st["runs_used"].get("edit", 0), "edits": len(st["edits"]), "weights": new_fp,
                  "changed": new_fp != parent_fp, "gate": None, "kept": parent_fp}
@@ -294,10 +314,12 @@ def recurse(ctx):
                 entry["kept"] = new_fp
             else:
                 rollback(p, snap, g)
-                if weights_fingerprint(harness_state(p)) != parent_fp:
+                if weights_fingerprint(p, harness_state(p)) != parent_fp:
                     raise StepError(f"Generation {g}: after removing its edits, the weights are not the parent's.")
         else:
-            log.info("Generation %d left the weights unchanged: no gate.", g)
+            extra = len(st["edits"]) - len(json.loads((snap / "edits.json").read_text(encoding="utf-8")))
+            log.info("Generation %d left the weights unchanged%s: no gate.", g,
+                     f" ({extra} edit(s) recorded, with no effect on the stored values)" if extra > 0 else "")
         record["generations"].append(entry)
         record_f.write_text(json.dumps(record, indent=1, ensure_ascii=False), encoding="utf-8")
         backup(cfg, p, f"generation_{g}")
