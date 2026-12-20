@@ -385,11 +385,13 @@ class Weights:
         return list(self.wm.keys())
 
 def edit_file_error(path, e):
-    """An error raised by an edit file, shown with the lines of that file only: the frames of the harness around
-    them say nothing about the mistake, and read as if the tool itself had failed."""
+    """An error raised by an edit file, shown with the lines of that file and of the workspace's other files only:
+    the frames of the harness around them say nothing about the mistake, and read as if the tool itself had failed."""
     import traceback
-    own = [f for f in traceback.extract_tb(e.__traceback__) if os.path.abspath(f.filename) == os.path.abspath(path)]
-    where = "".join(f"  line {f.lineno}, in {f.name}: {f.line}\n" for f in own)
+    root, me = os.path.realpath(WORK) + os.sep, os.path.realpath(path)
+    own = [f for f in traceback.extract_tb(e.__traceback__)
+           if os.path.realpath(f.filename) == me or os.path.realpath(f.filename).startswith(root)]
+    where = "".join(f"  {os.path.basename(f.filename)}, line {f.lineno}, in {f.name}: {f.line}\n" for f in own)
     return (f"{os.path.basename(path)} raised an error. Nothing was run, applied or counted.\n{where}"
             f"{type(e).__name__}: {e}")
 
