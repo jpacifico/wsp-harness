@@ -1,6 +1,6 @@
 # Qwen3.5-9B as its own agent in WSP-Harness: two sessions, no edit kept
 
-**In WSP-Harness, I gave Qwen3.5-9B its own weights to edit, with the model itself as the agent, twice, with 20 passes each time. It kept no edit: the model that comes out is the original. An edit that helps this model does exist, and I measured it without any agent (+6.1 points on hard practice problems). Between the two sessions I revised the harness: the agent worked very differently, and the outcome did not change. What limited the agent was its reasoning, not its tools.**
+**In WSP-Harness, I gave Qwen3.5-9B its own weights to edit, with the model itself as the agent, twice, with 20 passes each time. It kept no edit: the model that comes out is the original. An edit that helps this model does exist, and I measured it without any agent (+6.1 points on hard practice problems). Between the two sessions I revised the harness: the agent worked very differently, and the outcome did not change. The main limitation appears to lie in the agent's reasoning ability, even with access to dedicated interpretability and weight-editing tools.**
 
 At the end of its second session, the agent wrote this in its final report:
 
@@ -26,7 +26,7 @@ In my [previous article](https://huggingface.co/blog/jpacifico/fanning-the-spark
 
 Two of their results matter here:
 
-- **The 27B model improves itself**, by up to 6.6 points on problems it never saw, in sessions where the framework tests the edit once on reserved problems before the model submits it. Its best edit adds 0.5 to a bias (`dt_bias`) of every linear-attention layer, and fewer of its answers are cut at the token limit.
+- **The 27B model improves itself**, by up to 6.6 points on problems it never saw. This result comes from the study's second protocol: during the session, answers are limited to 4,096 tokens and a forward pass to 128 answers, and the framework tests the edit once on reserved problems before the model submits it; the submitted edit is then evaluated at 16,384 tokens. Its best edit adds 0.5 to a bias (`dt_bias`) of every linear-attention layer, and fewer of its answers are cut at the token limit.
 - **The 9B model breaks itself**: the edit it submits takes it from 47.5% to 0.0%. This is one complete session, in which the model alone decides what it submits.
 
 **My question: with WSP-Harness and its tools in place of that framework, does the 9B do better?**
@@ -133,7 +133,7 @@ What the agent did with its 20 passes, in 140 minutes:
 
 **The model did not break itself.** Over the two sessions, the agent tested 18 edits that changed the weights, each against the current weights on the same problems, and applied none of them. In the study, the 9B submits an edit that takes it to 0.0%. I cannot say what makes the difference. The study's model had a paired test as well; it ran it on a few problems it already failed, and submitted its changes anyway. One difference I can name: in WSP-Harness an edit counts only once the agent applies it, where the study submits the edit left on disk at the end of the session. But it is one session on each side, on different problems.
 
-**What limits the agent is its reasoning.** I see it in three places:
+**The main limitation appears to be the agent's reasoning.** I see it in three places:
 
 - **It does not hold a construction of several steps.** The detector gives ready-made input weights for the neuron; the agent looked at them and wrote its own.
 - **It repeats itself.** Four runs of `wsp branches` in a row on the same 20 texts, asking the same question; six versions of the same neuron.
