@@ -58,7 +58,7 @@ This is one session: it shows what one trajectory did, not what the model can do
 ## 4. How to run it again
 
 ```bash
-bash tools/lambda_setup.sh qwen35-9b-self-edit            # on a new Lambda instance
+bash tools/lambda_setup.sh                                # on a new Lambda instance
 source /content/venv/bin/activate && cd /content/chocolatine-wsp
 
 python pipeline.py --config configs/qwen35_9b_dt_bias_check.toml check download setup eval-refs

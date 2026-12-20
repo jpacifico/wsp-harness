@@ -157,7 +157,7 @@ A four-step exercise run afterwards, outside any session, shows the same pattern
 
 ## 8. Reproduce
 
-- Code: [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness), branch `qwen35-9b-self-edit`. The check with no agent ran at commit `4ba74fc`, the first session at `302a0b1`, the second at `88c31c9`.
+- Code: [github.com/jpacifico/wsp-harness](https://github.com/jpacifico/wsp-harness). The check with no agent ran at commit `4ba74fc`, the first session at `302a0b1`, the second at `88c31c9`.
 - Model: Qwen/Qwen3.5-9B, revision `c2022362`. Answers: thinking enabled, at most 16,384 new tokens, temperature 0.6, top-p 0.95, top-k 20. The agent is sampled with the same temperature, top-p and top-k.
 - Configurations: `configs/qwen35_9b_dt_bias_check.toml` (section 2), `configs/qwen35_9b_self_recursive.toml` (section 3), `configs/qwen35_9b_self_recursive_hard.toml` (section 5).
 - Server set-up, versions of every package, the record of both sessions and what is still to fix in the harness: [the results note](2026-12-19-qwen35-9b-self-editing.md), in the same folder.
